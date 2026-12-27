@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { Prisma } from "@prisma/client";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { OrganizationsService } from "../src/organizations/organizations.service";
@@ -8,8 +7,14 @@ import { AuditService } from "../src/audit/audit.service";
 import { SalesService } from "../src/sales/sales.service";
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
-import { FiscalTrialService } from "../src/fiscal/fiscal-trial.service";
-import { FiscalSalesService } from "../src/fiscal/fiscal-sales.service";
+import { ConfiguracionFiscalService } from "../src/fiscal/configuracion-fiscal.service";
+import { CredentialVault } from "../src/fiscal/credential-vault";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
+import {
+  arcaSimulada,
+  dentroDeLaTransaccion,
+  puntoHabilitado,
+} from "./support/arca-simulada";
 
 describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () => {
   let app: TestingModule;
@@ -133,15 +138,7 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
               openingAmountMinor: 0n,
             },
           });
-          const scoped = new Proxy(tx, {
-            get(target, key) {
-              return key === "$transaction"
-                ? (
-                    fn: (client: Prisma.TransactionClient) => Promise<unknown>,
-                  ) => fn(tx)
-                : Reflect.get(target, key);
-            },
-          }) as unknown as PrismaService;
+          const scoped = dentroDeLaTransaccion(tx);
           const connection = app.get(ArcaConnectionService);
           const access = jest.spyOn(connection, "access").mockResolvedValue({
             token: "mock",
@@ -151,49 +148,35 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
           });
           const points = jest
             .spyOn(connection, "points")
-            .mockResolvedValue([
-              { number: 1, blocked: "N", type: "CAE", closed: "" },
-            ]);
+            .mockResolvedValue([puntoHabilitado(1)]);
           const soap = new ArcaSoap();
-          let sends = 0;
-          let timeout = false;
+          const arca = arcaSimulada(profile.cuit, 1);
           const external = jest
             .spyOn(soap, "call")
-            .mockImplementation(async (_kind, op, body) => {
-              if (op === "FECompUltimoAutorizado")
-                return { CbteNro: String(sends) };
-              if (op === "FECAESolicitar") {
-                sends++;
-                expect(body).toContain("<ImpTotal>190.00</ImpTotal>");
-                expect(body).toContain("<ImpNeto>190.00</ImpNeto>");
-                if (timeout) throw new Error("Mock timeout");
-                return {
-                  FeCabResp: { PtoVta: "1", CbteTipo: "11", Resultado: "A" },
-                  FeDetResp: {
-                    FECAEDetResponse: {
-                      Resultado: "A",
-                      CbteDesde: String(sends),
-                      CbteHasta: String(sends),
-                      CAE: "12345678901234",
-                      CAEFchVto: "20261007",
-                    },
-                  },
-                };
-              }
-              throw new Error("Unexpected SOAP operation");
-            });
-          const trials = new FiscalTrialService(
+            .mockImplementation(arca.call);
+          const organizations = new OrganizationsService(scoped);
+          const configuracion = new ConfiguracionFiscalService(
             scoped,
-            new OrganizationsService(scoped),
+            organizations,
             connection,
-            soap,
+            app.get(CredentialVault),
           );
-          const fiscal = new FiscalSalesService(scoped, connection, trials);
           const sales = new SalesService(
             scoped,
             new AuditService(scoped),
-            fiscal,
+            new EmisionFiscalService(
+              scoped,
+              configuracion,
+              connection,
+              soap,
+              organizations,
+            ),
+            configuracion,
           );
+          const factura = (saleId: string) =>
+            tx.fiscalDocument.findFirstOrThrow({
+              where: { sourceSaleId: saleId, environment: "HOMOLOGATION" },
+            });
           const input = {
             documentType: "INVOICE" as const,
             confirmHomologation: true,
@@ -219,18 +202,24 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
             expect(
               await tx.sale.count({ where: { organizationId: org.id } }),
             ).toBe(0);
-            const first = await sales.complete(user.id, org.id, branch.id, {
+            const conReceptor = {
               ...input,
               fiscalOptions: {
-                recipient: "FINAL_CONSUMER",
-                voucherType: 11,
+                recipient: "FINAL_CONSUMER" as const,
+                voucherType: 11 as const,
                 consumerName: "Receptor original",
                 consumerDocument: "12345678",
               },
-            });
+            };
+            const first = await sales.complete(
+              user.id,
+              org.id,
+              branch.id,
+              conReceptor,
+            );
             expect(first.documentType).toBe("INVOICE");
             expect(first.fiscalTrial?.status).toBe("AUTHORIZED");
-            expect(first.fiscalTrial?.saleSnapshot).toMatchObject({
+            expect((await factura(first.id)).saleSnapshot).toMatchObject({
               recipient: {
                 name: "Receptor original",
                 vatId: 5,
@@ -238,11 +227,15 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
                 docNumber: "12345678",
               },
             });
-            expect(
-              external.mock.calls.find(
-                (call) => call[1] === "FECAESolicitar",
-              )?.[2],
-            ).toContain("<DocTipo>96</DocTipo><DocNro>12345678</DocNro>");
+            const enviado = external.mock.calls.find(
+              (call) => call[1] === "FECAESolicitar",
+            );
+            expect(enviado?.[2]).toContain(
+              "<DocTipo>96</DocTipo><DocNro>12345678</DocNro>",
+            );
+            expect(enviado?.[2]).toContain("<ImpTotal>190.00</ImpTotal>");
+            expect(enviado?.[2]).toContain("<ImpNeto>190.00</ImpNeto>");
+            expect(enviado?.[3]).toBe("HOMOLOGATION");
             expect(
               await sales.fiscalOptions(user.id, org.id, branch.id),
             ).toMatchObject({
@@ -250,7 +243,12 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
               voucherTypes: [{ code: 11, label: "Factura C" }],
             });
             expect(first.totalMinor).toBe("19000");
-            expect(access).toHaveBeenCalledWith(user.id, org.id, "sale");
+            expect(access).toHaveBeenCalledWith(
+              user.id,
+              org.id,
+              "sale",
+              "HOMOLOGATION",
+            );
             expect(
               (await tx.productLot.findUniqueOrThrow({ where: { id: lot.id } }))
                 .quantity,
@@ -260,9 +258,15 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
             });
             expect(cashCount).toBeGreaterThan(0);
             expect(
-              (await sales.complete(user.id, org.id, branch.id, input)).id,
+              (await sales.complete(user.id, org.id, branch.id, conReceptor))
+                .id,
             ).toBe(first.id);
-            expect(sends).toBe(1);
+            // La misma clave con otro receptor no es la misma venta: se avisa
+            // en vez de devolver la primera como si nada (SISTEMA-207).
+            await expect(
+              sales.complete(user.id, org.id, branch.id, input),
+            ).rejects.toThrow("ya quedó registrada");
+            expect(arca.estado.emisiones).toBe(1);
             expect(
               (await sales.invoice(user.id, org.id, branch.id, first.id))
                 .saleSnapshot,
@@ -311,7 +315,7 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
             expect(printed.ticket.items[0]?.name).toBe("Original product");
             expect(printed.ticket.changeMinor).toBe("1000");
             expect(printed.ticket.totalMinor).toBe("19000");
-            timeout = true;
+            arca.estado.envio = "respuesta-perdida";
             const uncertain = await sales.complete(user.id, org.id, branch.id, {
               ...input,
               clientOperationId: randomUUID(),
@@ -321,26 +325,7 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
               (await tx.productLot.findUniqueOrThrow({ where: { id: lot.id } }))
                 .quantity,
             ).toBe(6);
-            external.mockImplementation(async (_kind, op) => {
-              if (op !== "FECompConsultar") throw new Error("Must not reissue");
-              return {
-                ResultGet: {
-                  Resultado: "A",
-                  CbteDesde: "2",
-                  CbteHasta: "2",
-                  PtoVta: "1",
-                  CbteTipo: "11",
-                  CbteFch: uncertain.fiscalTrial!.date,
-                  ImpTotal: "190.00",
-                  DocTipo: "99",
-                  DocNro: "0",
-                  Concepto: "1",
-                  MonId: "PES",
-                  CodAutorizacion: "12345678901235",
-                  FchVto: "20261007",
-                },
-              };
-            });
+            arca.estado.envio = "ok";
             expect(
               (
                 await sales.invoice(
@@ -352,7 +337,8 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
                 )
               ).status,
             ).toBe("AUTHORIZED");
-            expect(sends).toBe(2);
+            // Se recuperó consultando: no se volvió a emitir.
+            expect(arca.estado.emisiones).toBe(2);
             expect(
               (await tx.productLot.findUniqueOrThrow({ where: { id: lot.id } }))
                 .quantity,
@@ -393,25 +379,6 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
               cuit: profile.cuit,
               version: 1,
             });
-            external.mockImplementation(async (_kind, op) => {
-              if (op === "FECompUltimoAutorizado") return { CbteNro: "2" };
-              if (op === "FECAESolicitar") {
-                sends++;
-                return {
-                  FeCabResp: { PtoVta: "1", CbteTipo: "11", Resultado: "A" },
-                  FeDetResp: {
-                    FECAEDetResponse: {
-                      Resultado: "A",
-                      CbteDesde: "3",
-                      CbteHasta: "3",
-                      CAE: "12345678901236",
-                      CAEFchVto: "20261007",
-                    },
-                  },
-                };
-              }
-              throw new Error("Unexpected SOAP operation");
-            });
             expect(
               (await sales.invoice(user.id, org.id, branch.id, retry.id, true))
                 .status,
@@ -420,7 +387,7 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
               (await sales.invoice(user.id, org.id, branch.id, retry.id, true))
                 .status,
             ).toBe("AUTHORIZED");
-            expect(sends).toBe(3);
+            expect(arca.estado.emisiones).toBe(3);
             expect(
               (await tx.productLot.findUniqueOrThrow({ where: { id: lot.id } }))
                 .quantity,
@@ -443,12 +410,9 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
                 payments: [{ method: "TRANSFER", amountMinor: 1200 }],
               },
             );
-            const manualTrial = await tx.fiscalTrial.findFirstOrThrow({
-              where: { sourceSaleId: manualSale.id },
-            });
-            expect(JSON.stringify(manualTrial.saleSnapshot)).toContain(
-              "Concepto fiscal puntual",
-            );
+            expect(
+              JSON.stringify((await factura(manualSale.id)).saleSnapshot),
+            ).toContain("Concepto fiscal puntual");
             expect(
               await tx.inventoryMovement.count({
                 where: { referenceId: manualSale.id },
@@ -473,11 +437,9 @@ describe("Sales with homologation (rollback fixtures, no real ARCA calls)", () =
                 payments: [{ method: "TRANSFER", amountMinor: 9000 }],
               },
             );
-            const specialTrial = await tx.fiscalTrial.findFirstOrThrow({
-              where: { sourceSaleId: specialPriceSale.id },
-            });
-            expect(specialTrial.totalMinor).toBe(9000);
-            expect(specialTrial.saleSnapshot).toMatchObject({
+            const especial = await factura(specialPriceSale.id);
+            expect(especial.totalMinor).toBe(9000n);
+            expect(especial.saleSnapshot).toMatchObject({
               items: [
                 // La rebaja se ve como descuento (SISTEMA-184).
                 expect.objectContaining({

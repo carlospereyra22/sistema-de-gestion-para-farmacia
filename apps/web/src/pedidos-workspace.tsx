@@ -68,6 +68,7 @@ import {
   type PedidoUnificado,
 } from "./lib/pedidos-api";
 import { diaLocal, fechaHora, mensajeDe, pesos } from "./lib/preventa";
+import { avisoDeEntrega } from "./lib/use-comprobante-del-pedido";
 import {
   preventaApi,
   type ContextoPreventa,
@@ -870,21 +871,21 @@ export function PedidosWorkspace({
           pedido={pedidoAbierto.pedido}
           canManage={canManageCatalog}
           descuentaStock={datos.descuentaStock}
-          onDecidir={async (accion, nota) => {
+          onDecidir={async (accion, datosDeLaDecision) => {
             try {
               const nuevo = await decidirPedido(
                 token,
                 organizationId,
                 pedidoAbierto.pedido,
                 accion,
-                nota,
+                datosDeLaDecision,
               );
               reemplazar(
                 { origen: "catalogo", pedido: nuevo },
                 accion === "confirmar"
                   ? "Pedido confirmado."
                   : accion === "entregar"
-                    ? "Pedido entregado."
+                    ? avisoDeEntrega(datosDeLaDecision?.factura)
                     : "Pedido rechazado.",
               );
             } catch (causa) {

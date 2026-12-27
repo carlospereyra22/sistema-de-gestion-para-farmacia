@@ -2,13 +2,16 @@ import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 
 import { AuthModule } from "../auth/auth.module";
-import { CredentialVault } from "../fiscal/credential-vault";
+import { FiscalModule } from "../fiscal/fiscal.module";
 import { ModuloInterceptor } from "../organizations/modulos";
 import { PlatformAdminGuard } from "./platform-admin.guard";
+import { PlatformArcaController } from "./platform-arca.controller";
 import { PlatformBillingService } from "./platform-billing.service";
 import { PlatformController } from "./platform.controller";
+import { PlatformEmpresasFiscalesService } from "./platform-empresas-fiscales.service";
 import { PlatformPadronController } from "./platform-padron.controller";
 import { PlatformPadronService } from "./platform-padron.service";
+import { PlatformProveedorFiscalService } from "./platform-proveedor-fiscal.service";
 import { PlatformIdentityService } from "./platform-identity.service";
 import { PlatformOrganizationsController } from "./platform-organizations.controller";
 import { PlatformOrganizationsService } from "./platform-organizations.service";
@@ -22,9 +25,10 @@ import {
 } from "./subscription-status.controller";
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, FiscalModule],
   controllers: [
     PlatformController,
+    PlatformArcaController,
     PlatformPadronController,
     PlatformOrganizationsController,
     PlatformSoporteController,
@@ -37,9 +41,10 @@ import {
     PlatformOrganizationsService,
     PlatformSoporteService,
     PlatformTokenService,
+    PlatformEmpresasFiscalesService,
     PlatformPadronService,
+    PlatformProveedorFiscalService,
     SubscriptionStatusService,
-    CredentialVault,
     // Global: aplica el estado comercial a toda ruta con :organizationId.
     { provide: APP_INTERCEPTOR, useClass: SubscriptionAccessInterceptor },
     // Global: corta las rutas de un módulo apagado en la empresa (SISTEMA-178).

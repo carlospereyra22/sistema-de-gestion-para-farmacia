@@ -147,6 +147,15 @@ describe("A4 document", () => {
   });
 });
 
+describe("nota de débito interna en el A4 (SISTEMA-207)", () => {
+  it("dice qué es y que no vale como factura", () => {
+    const html = a4DocumentHtml({ ...ticket, debitNote: true }, template);
+    expect(html).toContain("Nota de débito");
+    expect(html).toContain("Documento no válido como factura");
+    expect(a4DocumentHtml(ticket, template)).not.toContain("Nota de débito");
+  });
+});
+
 describe("ofertas en el A4 (SISTEMA-103)", () => {
   it("lista las ofertas y el ahorro sin cambiar el total", () => {
     const html = a4DocumentHtml(

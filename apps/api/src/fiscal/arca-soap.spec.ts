@@ -1,11 +1,14 @@
 import {
   ArcaSoap,
+  arcaCaida,
   communicationHint,
+  motivoDelRechazo,
   parseXml,
   escapeXml,
   signedLogin,
 } from "./arca-soap";
-import { argentinaDate, trialBody } from "./fiscal-trial.service";
+import { argentinaDate } from "./fecha-fiscal";
+import { trialBody } from "./fiscal-trial.service";
 import { createCertificateRequest } from "./certificate-files";
 import * as forge from "node-forge";
 import * as productionTransport from "./arca-production-transport";
@@ -53,7 +56,7 @@ describe("ARCA homologation transport", () => {
         "secret",
         "PRODUCTION",
       ),
-    ).rejects.toThrow("ARCA producción. No se emitió ningún comprobante");
+    ).rejects.toThrow("ARCA no respondió. No se emitió ningún comprobante");
   });
   it("con la emisión apagada permite consultar el último número, pero nunca emitir", async () => {
     const previous = process.env.FISCAL_PRODUCTION_ISSUANCE;
@@ -109,10 +112,48 @@ describe("ARCA homologation transport", () => {
     await expect(
       new ArcaSoap().call("wsaa", "loginCms", "<in0>test</in0>"),
     ).rejects.toThrow("En WSASS");
+    // Así contesta de verdad: el código va aparte de la explicación.
+    mock.mockResolvedValue(
+      new Response(
+        '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><soapenv:Fault><faultcode xmlns:ns1="http://xml.apache.org/axis/">ns1:cms.cert.untrusted</faultcode><faultstring>Certificado no emitido por AC de confianza</faultstring></soapenv:Fault></soapenv:Body></soapenv:Envelope>',
+      ),
+    );
+    await expect(
+      new ArcaSoap().call("wsaa", "loginCms", "<in0>test</in0>"),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining("No reconoce el certificado") as string,
+      arcaFault:
+        "ns1:cms.cert.untrusted Certificado no emitido por AC de confianza",
+    });
     expect(mock.mock.calls[0]?.[0]).toBe(
       "https://wsaahomo.afip.gov.ar/ws/services/LoginCms",
     );
     expect(mock.mock.calls[0]?.[1]?.redirect).toBe("error");
+  });
+  it("dice qué revisar según el código, distinto en prueba y en real", () => {
+    const motivo = (codigo: string, real = false) =>
+      motivoDelRechazo(codigo, real ? "PRODUCTION" : "HOMOLOGATION");
+    expect(
+      motivo("ns1:coe.alreadyAuthenticated El CEE ya posee un TA"),
+    ).toMatch(/ya emitió un acceso/);
+    expect(motivo("ns1:coe.notAuthorized")).toContain("WSASS");
+    expect(motivo("ns1:coe.notAuthorized", true)).toContain(
+      "Administrador de Relaciones",
+    );
+    expect(motivo("ns1:cms.cert.untrusted", true)).toContain(
+      "el de facturación real y no el de prueba",
+    );
+    expect(motivo("ns1:cms.cert.expired")).toContain("venció");
+    expect(motivo("ns1:xml.generationTime.invalid")).toContain("hora");
+    expect(motivo("")).toContain("Revisá certificado");
+  });
+  it("que ARCA esté caída no es un rechazo", () => {
+    for (const codigo of ["ns1:wsaa.unavailable", "ns1:wsn.unavailable"]) {
+      expect(arcaCaida(codigo)).toBe(true);
+      expect(motivoDelRechazo(codigo, "PRODUCTION")).not.toContain("rechazó");
+    }
+    expect(arcaCaida("ns1:coe.notAuthorized")).toBe(false);
+    expect(arcaCaida("")).toBe(false);
   });
   it("uses Argentine date, consumer final condition and correct C/B totals/order", () => {
     expect(argentinaDate(new Date("2026-09-27T01:00:00Z"))).toBe("20260926");

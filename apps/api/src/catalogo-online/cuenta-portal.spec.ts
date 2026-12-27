@@ -241,6 +241,7 @@ describe("Mi cuenta del catálogo (SISTEMA-124)", () => {
   it("nombra la factura y el día de Argentina", () => {
     expect(nombreDeFactura(1, 3, 12)).toBe("Factura A 00003-00000012");
     expect(nombreDeFactura(6, 1, 5)).toBe("Factura B 00001-00000005");
+    expect(nombreDeFactura(7, 1, 2)).toBe("Nota de débito B 00001-00000002");
     // 01:00 UTC del 28 todavía es el 27 en Argentina.
     expect(hoyEnArgentina(fecha("2026-11-28T01:00:00Z"))).toBe("2026-11-27");
   });

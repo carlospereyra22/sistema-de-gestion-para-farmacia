@@ -67,6 +67,7 @@ import {
   campo,
 } from "./preventa-ui";
 import { useEnPantalla } from "./lib/en-pantalla";
+import { fichaDePreventa } from "./lib/ficha-producto";
 
 type Renglon = RenglonBorrador;
 
@@ -835,6 +836,7 @@ function ElegirProductos({
                 productId={producto.id}
                 version={producto.imageVersion ?? undefined}
                 name={producto.name}
+                ficha={fichaDePreventa(producto)}
               />
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">

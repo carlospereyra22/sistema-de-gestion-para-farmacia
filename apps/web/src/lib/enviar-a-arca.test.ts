@@ -42,6 +42,17 @@ describe("enviar a ARCA un comprobante interno", () => {
     ).toBe("La venta ya tiene factura.");
   });
 
+  it("una nota de débito interna espera a la factura de su venta", () => {
+    const nota = (factura?: string) =>
+      venta(1, { notaDeDebitoDe: { saleId: "v0", factura } });
+    expect(motivoParaNoEnviarAArca(nota(), habilitada, ahora)).toContain(
+      "Primero enviá a ARCA la venta original",
+    );
+    expect(
+      motivoParaNoEnviarAArca(nota("Fact. C 1-1"), habilitada, ahora),
+    ).toBeNull();
+  });
+
   it("sin facturación configurada explica el motivo", () => {
     expect(motivoParaNoEnviarAArca(venta(1), null, ahora)).toContain(
       "Configurá la facturación",

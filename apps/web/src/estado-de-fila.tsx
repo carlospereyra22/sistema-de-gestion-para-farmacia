@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
-import { Ban, Check, Clock, FileMinus2, PackageCheck, X } from "lucide-react";
+import {
+  Ban,
+  Check,
+  Clock,
+  FileMinus2,
+  FilePlus2,
+  PackageCheck,
+  X,
+} from "lucide-react";
 
 const TONOS = {
   verde: { recuadro: "bg-emerald-50 text-emerald-700", Icono: Check },
@@ -18,11 +26,28 @@ export const ICONO_ENTREGADO = <PackageCheck size={16} />;
  * distinga del resto de la lista de una mirada (SISTEMA-211).
  */
 export const ICONO_NOTA_DE_CREDITO = <FileMinus2 size={16} />;
-export function ConNotaDeCredito({ cuantas }: { cuantas: number }) {
-  return (
-    <span className="mt-0.5 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">
-      {cuantas === 1 ? "1 nota de crédito" : `${cuantas} notas de crédito`}
-    </span>
+/** Una nota de débito, o la venta que la tiene (SISTEMA-207). */
+export const ICONO_NOTA_DE_DEBITO = <FilePlus2 size={16} />;
+export function NotasDeLaFila({
+  notasCredito,
+  notasDebito,
+}: {
+  notasCredito?: number;
+  notasDebito?: number;
+}) {
+  const notas = [
+    ["crédito", notasCredito ?? 0],
+    ["débito", notasDebito ?? 0],
+  ] as const;
+  return notas.map(([cual, cuantas]) =>
+    cuantas ? (
+      <span
+        key={cual}
+        className="mt-0.5 block w-fit rounded-md bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800"
+      >
+        {cuantas} {cuantas === 1 ? "nota" : "notas"} de {cual}
+      </span>
+    ) : null,
   );
 }
 

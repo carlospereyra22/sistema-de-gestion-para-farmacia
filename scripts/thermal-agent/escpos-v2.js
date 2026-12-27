@@ -330,7 +330,11 @@ function buildTicketV2(input, options = {}) {
   b.line("-".repeat(WIDTH));
   if (s.kind === "account") b.line("RECIBO DE CUENTA CORRIENTE");
   if (s.cancelled) b.line("*** VENTA ANULADA ***");
-  printMetadata(b, s.kind === "account" ? "RECIBO" : "TICKET", `#${s.number}`);
+  printMetadata(
+    b,
+    s.kind === "account" ? "RECIBO" : s.debitNote ? "NOTA DE DEBITO" : "TICKET",
+    `#${s.number}`,
+  );
   b.line(
     lrRaw("FECHA", s.date, WIDTH).left +
       lrRaw("FECHA", s.date, WIDTH).spaces +
@@ -459,9 +463,10 @@ function buildTicketV2(input, options = {}) {
       printSegmentsLine(b, splitMoneySegments(line));
 
   b.line("-".repeat(WIDTH));
-  b.alignCenter()
-    .bold(true)
-    .line(
+  b.alignCenter().bold(true);
+  // Una nota de débito no es una compra (SISTEMA-207).
+  if (!s.debitNote)
+    b.line(
       s.kind === "account"
         ? "!GRACIAS POR TU PAGO!"
         : "!GRACIAS POR TU COMPRA!",

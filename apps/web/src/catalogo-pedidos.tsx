@@ -438,7 +438,7 @@ export function CatalogoPedidos({
           pedido={pedido}
           canManage={canManage}
           descuentaStock={descuentaStock}
-          onDecidir={async (accion, nota) => {
+          onDecidir={async (accion, datos) => {
             try {
               actualizar(
                 await decidirPedido(
@@ -446,7 +446,7 @@ export function CatalogoPedidos({
                   organizationId,
                   pedido,
                   accion,
-                  nota,
+                  datos,
                 ),
               );
             } finally {

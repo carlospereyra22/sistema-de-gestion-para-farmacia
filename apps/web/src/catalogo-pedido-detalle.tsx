@@ -26,6 +26,8 @@ import {
   TotalFinal,
   VentanaDeDetalle,
 } from "./detalle-piezas";
+import { ComprobanteDelPedido } from "./comprobante-del-pedido";
+import { readCashRegisterChoice } from "./lib/active-cash-register";
 import {
   CLASES_TONO,
   ESTADOS_PEDIDO,
@@ -34,6 +36,7 @@ import {
 } from "./lib/catalogo-online";
 import {
   marcarPagoRecibido,
+  type DatosDeLaDecision,
   type DecisionPedido,
   type EstadoPedido,
   type PedidoDeLaFarmacia,
@@ -46,6 +49,10 @@ import {
 } from "./lib/cobro-online";
 import { fechaYHora } from "./lib/finanzas";
 import { useUnaVez } from "./lib/una-vez";
+import {
+  avisoDeEntrega,
+  useComprobanteDelPedido,
+} from "./lib/use-comprobante-del-pedido";
 import {
   faltaElegirCuenta,
   useCuentasDelPago,
@@ -66,12 +73,12 @@ export const FORMA_DE_PAGO = {
 } as const;
 
 /** Lo que se dice al terminar cada paso, al lado de los botones. */
-const LISTO: Record<DecisionPedido, string> = {
-  confirmar:
-    "Pedido confirmado: el cliente ya lo ve así. Cuando se lo entregues, volvé a abrirlo y marcalo entregado.",
-  entregar: "Pedido entregado.",
-  rechazar: "Pedido rechazado: el cliente ya lo ve así.",
-};
+const loQueSeHizo = (accion: DecisionPedido, datos: DatosDeLaDecision) =>
+  accion === "confirmar"
+    ? "Pedido confirmado: el cliente ya lo ve así. Cuando se lo entregues, volvé a abrirlo y marcalo entregado."
+    : accion === "entregar"
+      ? avisoDeEntrega(datos.factura)
+      : "Pedido rechazado: el cliente ya lo ve así.";
 
 export function EstadoPedidoEtiqueta({
   estado,
@@ -108,7 +115,10 @@ export function DetallePedidoCatalogo({
   canManage: boolean;
   descuentaStock: boolean;
   /** Si no se pudo, falla con el motivo. */
-  onDecidir: (accion: DecisionPedido, nota?: string) => Promise<void>;
+  onDecidir: (
+    accion: DecisionPedido,
+    datos?: DatosDeLaDecision,
+  ) => Promise<void>;
   /** Comprobantes y «Pago recibido» de la transferencia (SISTEMA-179). */
   acceso?: AccesoAlPago;
   onClose: () => void;
@@ -119,7 +129,7 @@ export function DetallePedidoCatalogo({
   const [paso, setPaso] = useState<"rechazar" | "cobro">();
   // Lo que se acaba de hacer: se avisa, y el botón que queda bajo el mouse es
   // «Listo», no el paso siguiente (SISTEMA-211, pedido del usuario).
-  const [hecho, setHecho] = useState<DecisionPedido>();
+  const [hecho, setHecho] = useState("");
   const [nota, setNota] = useState("");
   const [posicion, setPosicion] = useState("");
   const { enviando, unaVez } = useUnaVez();
@@ -127,6 +137,18 @@ export function DetallePedidoCatalogo({
     ...accesoDeLaPantalla,
     onError: setError,
   };
+  // Factura o comprobante interno, sólo si entregarlo registra la venta
+  // (SISTEMA-207). Lo ya cobrado por internet propone factura, como el QR.
+  const comprobante = useComprobanteDelPedido({
+    token: acceso?.token,
+    organizationId: acceso?.organizationId,
+    modulo: "catalogo-online",
+    pedidoId:
+      canManage && pedido.status === "CONFIRMED" && pedido.paymentMethod
+        ? pedido.id
+        : null,
+    propuesto: pedido.pagoOnline ? "INVOICE" : "INTERNAL",
+  });
   const intentar = (accion: () => Promise<void>) =>
     void unaVez(async () => {
       setError("");
@@ -135,6 +157,8 @@ export function DetallePedidoCatalogo({
         setPaso(undefined);
       } catch (causa) {
         setError(causa instanceof Error ? causa.message : String(causa));
+        // Si no se entregó, pudo cambiar con qué se factura.
+        comprobante.releer();
       }
     });
 
@@ -149,9 +173,27 @@ export function DetallePedidoCatalogo({
   const elegirCuenta =
     transferenciaSinControlar && faltaElegirCuenta(pedido, cuentas);
   const decidir = async (accion: DecisionPedido, motivo?: string) => {
-    await onDecidir(accion, motivo);
-    setHecho(accion);
+    const datos: DatosDeLaDecision =
+      accion === "entregar"
+        ? {
+            factura: comprobante.paraEnviar(),
+            // La misma caja en la que este equipo cobra en Ventas, si eligió una.
+            cashRegisterId:
+              (acceso &&
+                pedido.branchId &&
+                readCashRegisterChoice(
+                  acceso.organizationId,
+                  pedido.branchId,
+                )) ||
+              undefined,
+          }
+        : { nota: motivo };
+    await onDecidir(accion, datos);
+    setHecho(loQueSeHizo(accion, datos));
   };
+  const elegirComprobante = (
+    <ComprobanteDelPedido comprobante={comprobante} disabled={enviando} />
+  );
   const entregarCobrado = async () => {
     if (elegirCuenta && acceso)
       acceso.onActualizado(
@@ -188,7 +230,7 @@ export function DetallePedidoCatalogo({
               role="status"
               icono={<Check size={16} aria-hidden />}
             >
-              {LISTO[hecho]}
+              {hecho}
             </AvisoDeDetalle>
             <div className="flex justify-end">
               <Boton
@@ -220,6 +262,7 @@ export function DetallePedidoCatalogo({
                   onPosicion={setPosicion}
                 />
               ) : null}
+              {elegirComprobante}
               <div className="flex flex-wrap justify-end gap-2">
                 <Boton
                   icono={<ArrowLeft size={15} />}
@@ -281,44 +324,47 @@ export function DetallePedidoCatalogo({
               </div>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Boton
-                variante="peligro"
-                icono={<Ban size={15} />}
-                disabled={enviando}
-                onClick={() => setPaso("rechazar")}
-                className="sm:mr-auto"
-              >
-                Rechazar
-              </Boton>
-              {pedido.status === "RECEIVED" ? (
+            <div className="space-y-3">
+              {elegirComprobante}
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <Boton
-                  variante="primario"
-                  icono={<Check size={15} />}
-                  // Se paga al enviarlo (SISTEMA-179): se confirma ya pagado.
-                  disabled={
-                    enviando ||
-                    pedido.paymentStatus === "ESPERANDO_PAGO" ||
-                    pedido.paymentStatus === "REVISAR"
-                  }
-                  onClick={() => intentar(() => decidir("confirmar"))}
-                >
-                  Confirmar pedido
-                </Boton>
-              ) : (
-                <Boton
-                  variante="primario"
-                  icono={<PackageCheck size={15} />}
+                  variante="peligro"
+                  icono={<Ban size={15} />}
                   disabled={enviando}
-                  onClick={() =>
-                    transferenciaSinControlar
-                      ? setPaso("cobro")
-                      : intentar(() => decidir("entregar"))
-                  }
+                  onClick={() => setPaso("rechazar")}
+                  className="sm:mr-auto"
                 >
-                  Marcar entregado
+                  Rechazar
                 </Boton>
-              )}
+                {pedido.status === "RECEIVED" ? (
+                  <Boton
+                    variante="primario"
+                    icono={<Check size={15} />}
+                    // Se paga al enviarlo (SISTEMA-179): se confirma ya pagado.
+                    disabled={
+                      enviando ||
+                      pedido.paymentStatus === "ESPERANDO_PAGO" ||
+                      pedido.paymentStatus === "REVISAR"
+                    }
+                    onClick={() => intentar(() => decidir("confirmar"))}
+                  >
+                    Confirmar pedido
+                  </Boton>
+                ) : (
+                  <Boton
+                    variante="primario"
+                    icono={<PackageCheck size={15} />}
+                    disabled={enviando}
+                    onClick={() =>
+                      transferenciaSinControlar
+                        ? setPaso("cobro")
+                        : intentar(() => decidir("entregar"))
+                    }
+                  >
+                    Marcar entregado
+                  </Boton>
+                )}
+              </div>
             </div>
           )
         ) : undefined

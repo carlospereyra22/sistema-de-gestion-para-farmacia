@@ -44,7 +44,7 @@ import {
   removeEquivalentBarcode,
 } from "./equivalent-barcode";
 import { assertMedicineReferenceBarcode } from "./medicine-reference-barcode";
-import { ivaPredeterminado, type AlicuotaIva } from "./iva-producto";
+import { ivaPredeterminado, type AlicuotaIva } from "@gestion/fiscal";
 import {
   branchProductAccess,
   changeBranchProduct,

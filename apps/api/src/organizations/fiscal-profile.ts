@@ -1,5 +1,13 @@
 import { BadRequestException } from "@nestjs/common";
-import { IsIn, IsString, Matches, MaxLength } from "class-validator";
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from "class-validator";
+import type { Emisor } from "@gestion/fiscal";
 
 export class FiscalProfileDto {
   @IsString() @MaxLength(160) legalName!: string;
@@ -19,6 +27,8 @@ export class FiscalProfileDto {
     message: "La fecha de inicio de actividades no es válida.",
   })
   activityStart!: string;
+  /** Inscripta a la que ARCA le autorizó la A «Operación sujeta a retención». */
+  @IsOptional() @IsBoolean() aConRetencion?: boolean;
 }
 
 export function readFiscalProfile(value: unknown): FiscalProfileDto {
@@ -38,8 +48,15 @@ export function readFiscalProfile(value: unknown): FiscalProfileDto {
     postalCode: string("postalCode"),
     grossIncomeId: string("grossIncomeId"),
     activityStart: string("activityStart"),
+    ...(source.aConRetencion === true ? { aConRetencion: true } : {}),
   };
 }
+
+/** Lo que hace falta del perfil para decidir la letra de una factura. */
+export const emisorDelPerfil = (perfil: FiscalProfileDto): Emisor => ({
+  condicionIva: perfil.vatCondition,
+  aConRetencion: perfil.aConRetencion === true,
+});
 
 export function validateFiscalDraft(data: FiscalProfileDto) {
   if (data.cuit) {

@@ -299,7 +299,7 @@ export function PanelVentasPorLaboratorio({
   );
 }
 
-/** Con factura C o sólo comprobante interno: parte del total y evolución. */
+/** Con factura o sólo comprobante interno: parte del total y evolución. */
 export function PanelComprobantes({
   documents,
   trend,

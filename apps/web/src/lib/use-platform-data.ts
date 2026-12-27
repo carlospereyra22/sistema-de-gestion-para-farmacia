@@ -8,6 +8,8 @@ import { useRecordado } from "./recordado";
  * Con `recordar` (el nombre de la consulta), al volver a la sección se ve lo
  * último y se actualiza por detrás (SISTEMA-194). Sólo en listados: donde se
  * edita, los campos tienen que arrancar de lo recién leído.
+ *
+ * `poner` deja lo que contestó un cambio, sin volver a consultar.
  */
 export function usePlatformData<T>(
   load: () => Promise<T>,
@@ -17,6 +19,7 @@ export function usePlatformData<T>(
   const [recordada, setRecordada] = useRecordado<T>("plataforma", recordar);
   const [leida, setLeida] = useState<T>();
   const data = recordar ? recordada : leida;
+  const poner = recordar ? setRecordada : setLeida;
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -24,8 +27,7 @@ export function usePlatformData<T>(
     load()
       .then((value) => {
         if (!active) return;
-        if (recordar) setRecordada(value);
-        else setLeida(value);
+        poner(value);
         setError("");
       })
       .catch((cause: unknown) => {
@@ -43,7 +45,7 @@ export function usePlatformData<T>(
     return () => {
       active = false;
     };
-  }, [load, onVerificationExpired, revision, recordar, setRecordada]);
+  }, [load, onVerificationExpired, revision, poner]);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
-  return { data, error, reload };
+  return { data, error, reload, poner };
 }

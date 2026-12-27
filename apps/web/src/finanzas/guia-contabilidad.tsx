@@ -885,9 +885,9 @@ export default function GuiaContabilidad({
                 </Figura>
               </DosColumnas>
               <Nota>
-                el sistema emite factura C. Si elegís responsable inscripto, el
-                IVA se calcula para la contabilidad, pero la facturación
-                electrónica sigue igual.
+                esto sólo cambia las cuentas de la contabilidad. La letra de tus
+                facturas sale de la condición frente al IVA que cargaste en
+                Organización → Facturación.
               </Nota>
               <Subtitulo>Ingresos brutos</Subtitulo>
               <Texto>

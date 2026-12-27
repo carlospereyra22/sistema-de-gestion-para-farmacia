@@ -32,11 +32,14 @@ import type { SubscriptionStage } from "./platform-subscription";
 export class PlatformApiError extends Error {
   readonly status: number;
   readonly code?: string;
+  /** Código de falla de ARCA, para el detalle técnico. */
+  readonly falla?: string;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, falla?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.falla = falla;
   }
 }
 
@@ -262,12 +265,13 @@ export type PlatformNewOrganization = {
   discountedCharges?: number;
 };
 
-async function platformRequest<T>(
+/** Pide algo del panel con el token de plataforma, y avisa por qué no se pudo. */
+async function platformFetch(
   token: string,
   path: string,
   body?: object,
   method = body ? "POST" : "GET",
-): Promise<T> {
+): Promise<Response> {
   const pedir = (headers: HeadersInit) =>
     fetch(`${apiBaseUrl}/platform${path}`, {
       method,
@@ -286,13 +290,11 @@ async function platformRequest<T>(
     const renovados = await renovarTrasRechazo(headers);
     if (renovados) response = await pedir(renovados);
   }
-  if (response.ok)
-    return response.status === 204
-      ? (undefined as T)
-      : ((await response.json()) as T);
+  if (response.ok) return response;
   const result = (await response.json().catch(() => ({}))) as {
     message?: string | string[];
     code?: string;
+    details?: { codigo?: unknown };
   };
   // Venció o se revocó: el token ya no sirve, se pide el código otra vez.
   if (result.code === "PLATFORM_VERIFICATION_REQUIRED")
@@ -306,8 +308,31 @@ async function platformRequest<T>(
         : Array.isArray(result.message)
           ? result.message.join(", ")
           : (result.message ?? "No se pudo completar la operación.");
-  throw new PlatformApiError(message, response.status, result.code);
+  throw new PlatformApiError(
+    message,
+    response.status,
+    result.code,
+    typeof result.details?.codigo === "string"
+      ? result.details.codigo
+      : undefined,
+  );
 }
+
+export async function platformRequest<T>(
+  token: string,
+  path: string,
+  body?: object,
+  method?: string,
+): Promise<T> {
+  const response = await platformFetch(token, path, body, method);
+  return response.status === 204
+    ? (undefined as T)
+    : ((await response.json()) as T);
+}
+
+/** Un archivo del panel: se baja con la sesión, un enlace común no la manda. */
+export const platformFile = async (token: string, path: string) =>
+  (await platformFetch(token, path)).blob();
 
 export const getPlatformSession = (token: string) =>
   platformRequest<PlatformSession>(token, "/session");

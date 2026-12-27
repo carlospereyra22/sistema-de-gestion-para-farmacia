@@ -78,6 +78,15 @@ const MESES = [
   "Diciembre",
 ];
 
+/** Ene, Feb…: para elegir el mes de un año. */
+export const MESES_CORTOS = MESES.map((mes) => mes.slice(0, 3));
+
+/** Los 12 años que se ven juntos: 2016 a 2027, 2004 a 2015… */
+export function aniosAlrededor(anio: number): number[] {
+  const primero = Math.floor(anio / 12) * 12;
+  return Array.from({ length: 12 }, (_, numero) => primero + numero);
+}
+
 export function nombreDelMes(anio: number, mes: number): string {
   return `${MESES[mes - 1] ?? ""} ${anio}`;
 }

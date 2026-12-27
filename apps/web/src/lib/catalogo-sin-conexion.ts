@@ -1,4 +1,5 @@
-import type { AlicuotaIva, CatalogOptions, CatalogProduct } from "./api";
+import type { AlicuotaIva } from "@gestion/fiscal";
+import type { CatalogOptions, CatalogProduct } from "./api";
 import type { VentaPendiente } from "./bandeja-ventas";
 import { guardarEnLaPc } from "./guardar-en-la-pc";
 import { categoryPath } from "./category-tree";

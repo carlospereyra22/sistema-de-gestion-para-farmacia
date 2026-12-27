@@ -111,6 +111,8 @@ export function DetalleDeNota({
   const mercaderia = mercaderiaNota(nota);
   const fiscal = nota.fiscal ? estadoFiscal(nota.fiscal) : null;
   const sinAutorizar = nota.fiscal && nota.fiscal.status !== "AUTHORIZED";
+  // En revisión la resuelve el encargado: ni se reenvía ni se imprime.
+  const enRevision = nota.fiscal?.status === "REVIEW";
   const enPlata = BigInt(nota.refundMinor) > 0n;
   const aCuenta = BigInt(nota.accountMinor) > 0n;
   return (
@@ -144,7 +146,7 @@ export function DetalleDeNota({
               Devolver otro producto
             </Boton>
           ) : null}
-          {sinAutorizar ? (
+          {enRevision ? null : sinAutorizar ? (
             <Boton
               variante="suave"
               icono={<RotateCcw size={15} />}

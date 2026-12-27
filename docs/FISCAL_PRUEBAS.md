@@ -44,40 +44,80 @@ Nada de esta guía toca producción ni emite facturas con validez fiscal.
    `FISCAL_QUEUE_WORKER=off`. En la auditoría queda sin usuario y con
    `origen: AUTOMATICO`.
 
-## Preparar homologación con tu CUIT
+## Preparar la PC para probar con la ARCA de prueba
 
-Una sola vez por persona:
+Se usa `Iniciar Gestion - Docker.cmd` (ver `DOCKER.md`). Todo lo que sigue es en
+**homologación**: no tiene validez fiscal ni usa certificados reales.
 
-1. Entrá a ARCA con tu clave fiscal: https://auth.afip.gob.ar/contribuyente_/login.xhtml
-2. **Administrador de Relaciones de Clave Fiscal → Adherir servicio → ARCA →
-   Servicios interactivos → "WSASS - Autogestión Certificados Homologación"**.
+Una sola vez por persona, en ARCA:
+
+1. Entrá con tu clave fiscal: https://auth.afip.gob.ar/contribuyente_/login.xhtml
+2. **Administrador de Relaciones de Clave Fiscal → Adherir Servicio → ARCA →
+   Servicios Interactivos → «WSASS - Autogestión Certificados Homologación»**.
    Confirmá, salí y volvé a entrar.
 
-En el sistema local (`Iniciar Gestion - Pruebas.cmd`):
+Hay dos caminos, los mismos que tiene una farmacia (ver `FISCAL_BILLING.md`).
 
-3. **Organización → Facturación → Configurar facturación → Tu farmacia**: poné
-   tu CUIT (con o sin guiones) y "Monotributista". Guardá.
-4. **No tengo certificado**: en "CUIT de la persona que ingresa a WSASS" poné tu
-   CUIT y tocá **Descargar mi solicitud** (`.csr`). No hace falta OpenSSL.
+### Con la autorización (el recomendado)
 
-En WSASS:
+**A. El certificado, en el panel de plataforma → Facturación → Mi certificado.**
 
-5. **Nuevo Certificado**: un nombre (por ejemplo `gestion-pruebas`) y pegá el
-   contenido del `.csr`. Guardá el texto que devuelve como `certificado.pem`.
-6. **Crear autorización a servicio**: tu certificado, tu CUIT como
-   representado y el servicio **wsfe**.
+1. Cargá a nombre de quién te autorizan: tu CUIT y tu nombre como figura en ARCA.
+2. **Generar la solicitud** y descargarla.
+3. En WSASS: **Nuevo Certificado**, el mismo nombre que muestra el panel y el
+   contenido de la solicitud. Lo que devuelve se pega en el panel.
+4. En WSASS: **Crear autorización a servicio**, ese certificado, el servicio
+   `wsfe` y el CUIT a representar. Una vez por cada CUIT que vayas a probar.
+5. En el panel: **Probar con ARCA** y **Empezar a usarlo**.
 
-De vuelta en el sistema:
+**B. La empresa, en Organización → Facturación.**
 
-7. Subí `certificado.pem` y tocá **Probar conexión con ARCA**. Si no aparecen
-   puntos de venta (error 602) es normal en homologación: escribí `1`.
+6. Completá los datos con el CUIT que autorizaste en el paso 4 y pedí la conexión.
+7. En el panel → Facturación → Empresas, **Aprobar**. En la de prueba no se pide
+   constancia ni motivo.
+8. De vuelta en la empresa: elegí un punto de venta. La ARCA de prueba no informa
+   los puntos, así que va cualquier número; por ejemplo 1.
+9. Mandá la **factura de prueba**. Autorizada, queda lista para vender.
+
+Un certificado sirve en una sola instalación: ARCA no le da dos permisos a la vez.
+Tu PC y preproducción llevan cada una el suyo, con otro nombre en WSASS.
+
+### Con un certificado propio
+
+1. **Organización → Facturación**: completá los datos y elegí «Certificado propio».
+2. Seguí la guía de «Es la primera vez»: descargar el pedido, llevarlo a WSASS,
+   autorizar `wsfe` y subir el certificado.
+3. **Probar la conexión**, elegir el punto y mandar la factura de prueba.
+
+### Mismo CUIT en varias empresas o sucursales
+
+- En ARCA se autoriza una sola vez por CUIT. La segunda empresa del mismo dueño
+  ofrece copiar los datos, y el panel la aprueba en un paso.
+- Cada sucursal usa su punto, también en la de prueba: no se puede elegir uno que
+  ya usa otra sucursal u otra empresa con ese CUIT.
 
 ## Probar desde la pantalla
 
-- **Factura de prueba de $100** (Conexión ARCA): no mueve stock ni caja.
-- **Venta con "Factura · prueba"** en Ventas: mueve stock y caja de la base
-  local; el comprobante dice SIN VALIDEZ FISCAL. Se reimprime desde
-  Ventas → Historial.
+- **Factura de prueba** (Organización → Facturación): no mueve stock ni caja.
+- **Venta con factura** en Ventas: mueve stock y caja de la base local. El
+  comprobante dice SIN VALIDEZ FISCAL. Se reimprime desde Ventas → Historial.
+
+## Probar sin ARCA: la ARCA simulada
+
+Para recorrer todo sin certificados ni internet, incluida la **factura real**, que
+en la PC no se puede probar de otra manera:
+
+```powershell
+node scripts/fluidez/entorno.mjs                  # como en la PC: ARCA de prueba
+node scripts/fluidez/entorno.mjs --factura-real   # como en producción
+```
+
+Levanta la gestión (`http://127.0.0.1:4180`) con una base propia que se borra al
+cerrar. La ARCA simulada escucha en `http://127.0.0.1:3012` y se maneja con
+`curl`: firmar un certificado, autorizar o revocar un CUIT, crear puntos, decir por
+qué número va otro programa, rechazar una factura o dejar de contestar. Los
+comandos están al principio de `scripts/fluidez/arca-simulada.cjs`. Nada sale hacia
+la ARCA de verdad.
 
 ## Probar desde la consola
 
@@ -124,10 +164,16 @@ Para ver "No llegó a ARCA" y "Volver a emitir" sin cortar la red: tomar la
 que ARCA no tiene y como si hubieran pasado 11 minutos:
 
 ```sql
-UPDATE "FiscalTrial" SET status = 'UNCERTAIN', number = COALESCE(number, 0) + 500,
-  cae = NULL, "caeExpires" = NULL, "updatedAt" = now() - interval '11 minutes'
-WHERE id = (SELECT id FROM "FiscalTrial" WHERE "sourceSaleId" IS NOT NULL
-            ORDER BY "createdAt" DESC LIMIT 1);
+WITH ultima AS (
+  UPDATE "FiscalDocument" SET status = 'UNCERTAIN', number = COALESCE(number, 0) + 500,
+    cae = NULL, "caeExpires" = NULL, "updatedAt" = now() - interval '11 minutes'
+  WHERE id = (SELECT id FROM "FiscalDocument"
+              WHERE environment = 'HOMOLOGATION' AND kind = 'INVOICE'
+              ORDER BY "createdAt" DESC LIMIT 1)
+  RETURNING id, number, "attemptCount")
+UPDATE "FiscalAttempt" a
+SET number = u.number, "sentAt" = now() - interval '11 minutes'
+FROM ultima u WHERE a."documentId" = u.id AND a.sequence = u."attemptCount";
 ```
 
 Después abrir esa venta y tocar **Consultar resultado** (o esperar a la cola).
@@ -135,22 +181,28 @@ Nunca correr esto fuera de `gestion_dev`.
 
 ## Problemas frecuentes
 
-- **"En WSASS autorizá el alias para el servicio wsfe"**: falta el paso 6.
-- **"El certificado no fue aceptado por homologación"**: se subió un
-  certificado de producción o de otro CUIT.
+- **«Falta autorizar la factura electrónica»**: en WSASS falta «Crear autorización
+  a servicio» para ese certificado, ese CUIT y `wsfe`.
+- **«ARCA no acepta este certificado»**: se subió uno de producción en la de
+  prueba, o al revés.
+- **«ARCA todavía no muestra la autorización»**: se autorizó recién. En la de
+  prueba hay que esperar hasta 10 minutos; la pantalla dice desde qué hora probar.
 - **"ARCA ya emitió un acceso vigente"** (`alreadyAuthenticated`): otra
   instalación pidió acceso con el mismo certificado. Esperar a que venza
   (hasta 12 horas) o usar la misma base.
-- **"Cambió el CUIT de la farmacia"**: el CUIT del perfil no es el del
-  certificado.
+- **«Cambió el CUIT de la empresa»**: el de Datos de la empresa no es el que se
+  aprobó o el del certificado.
 - **"Hay un comprobante sin confirmar en este punto"**: esperar a la cola o
   tocar Consultar resultado; a los 10 minutos se resuelve.
+- **"Hay una diferencia de numeración"**: ARCA tiene ese número con otros datos,
+  o va por un número menor que el nuestro. Otro programa puede estar usando el
+  mismo punto de venta. Lo resuelve quien configura la facturación.
 
 ## Producción
 
 - No se prueba en producción. Un CAE de producción es una factura real.
-- Para ver el estado sin emitir: Organización → Facturación → Facturación real
-  · Producción → Verificar producción (consulta puntos; no emite).
+- Para ver el estado sin emitir: Organización → Facturación → Conexión con ARCA →
+  «Verificar con ARCA» o «Probar la conexión» (consultan los puntos; no emiten).
 - El servidor sólo emite con `FISCAL_PRODUCTION_ISSUANCE=enabled`; el entorno
   local fuerza `FISCAL_LOCAL_TESTING=true`, que bloquea toda llamada a
   producción.

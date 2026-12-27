@@ -30,10 +30,10 @@ export function CashPendingConfirmation({
       {action === "incorporate" && row.facturaEnEspera && (
         <p
           role="status"
-          className="mt-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs text-amber-800"
+          className="mt-3 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800"
         >
           Esta venta tiene una factura en espera de caja. Al incorporar el cobro
-          se emite la factura C en ARCA, con la fecha de hoy.
+          se emite en ARCA, con la fecha de hoy.
         </p>
       )}
       <p className="mt-3 text-xs text-slate-500">

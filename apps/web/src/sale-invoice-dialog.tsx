@@ -1,9 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { nombreDelTipo } from "@gestion/fiscal";
+import {
+  FileCheck2,
+  FileText,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  X,
+} from "lucide-react";
+import { A4PreviewDialog } from "./a4-preview-dialog";
+import { Boton } from "./boton";
+import { Espera } from "./espera";
+import { a4DocumentHtml, type A4Template } from "./lib/a4-document";
 import { requeueSaleInvoice, saleInvoice, type FiscalTrial } from "./lib/api";
-import { trialTicket } from "./lib/fiscal-trial-ticket";
 import { printTicketFrame } from "./lib/browser-ticket-print";
+import type { PrintFormat } from "./lib/document-template-api";
+import { avisoDeLaFactura } from "./lib/estado-de-la-factura";
+import { trialTicketData } from "./lib/fiscal-trial-ticket";
+import { numeroDeComprobante } from "./lib/puntos-de-venta";
 import { thermalTicketHtml } from "./lib/thermal-ticket";
+import { PayableDialog } from "./supplier-payables/dialog";
+import { HojaA4EnChico } from "./vista-previa-comprobante";
 
 const INVOICE_REFRESH_MS = 20_000;
 
@@ -22,28 +41,24 @@ export function SaleInvoiceDialog({
   organizationId,
   branchId,
   saleId,
+  template,
   onClose,
 }: {
   token: string;
   organizationId: string;
   branchId: string;
   saleId: string;
+  /** Diseño A4 de la sucursal y en qué formato imprime; sin él, sólo 80 mm. */
+  template?: A4Template & { defaultFormat: PrintFormat };
   onClose: () => void;
 }) {
   const [trial, setTrial] = useState<FiscalTrial>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmRequeue, setConfirmRequeue] = useState(false);
+  const [a4Abierta, setA4Abierta] = useState(false);
   const pending = useRef(false);
   const frame = useRef<HTMLIFrameElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    return () => {
-      if (element?.open) element.close();
-    };
-  }, []);
   useEffect(() => {
     let active = true;
     void saleInvoice(token, organizationId, branchId, saleId)
@@ -99,205 +114,212 @@ export function SaleInvoiceDialog({
       setBusy(false);
     }
   }
+  const imprimirTicket = () => {
+    if (!frame.current) return;
+    setError("");
+    void printTicketFrame(frame.current).catch((cause) =>
+      setError(
+        `${trial?.status === "AUTHORIZED" ? `${titulo} autorizada. ` : ""}No se pudo imprimir: ${cause instanceof Error ? cause.message : "la impresora no respondió."}`,
+      ),
+    );
+  };
+
+  const autorizada = trial?.status === "AUTHORIZED";
+  const aviso = trial && avisoDeLaFactura(trial);
+  // Mientras espera la caja, el cliente se lleva el comprobante interno con la
+  // leyenda "no válido como factura" y el aviso de que se emite luego.
+  const impreso = autorizada
+    ? trialTicketData(trial)
+    : trial?.status === "HELD" && trial.ticket
+      ? { ticket: trial.ticket, fiscal: undefined }
+      : null;
+  const enA4 = template?.defaultFormat === "A4";
+  const hojaA4 =
+    impreso && template
+      ? a4DocumentHtml(impreso.ticket, template, impreso.fiscal)
+      : null;
+  const titulo = trial ? nombreDelTipo(trial.voucherType) : "Factura";
+
   return createPortal(
-    // <dialog> modal propio: el navegador lo apila arriba del detalle de venta
-    // (otro <dialog> modal) y al cerrarlo se vuelve a ese detalle.
-    <dialog
-      ref={dialog}
-      aria-labelledby="sale-invoice-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      className="m-auto max-h-[95vh] w-[calc(100%-2rem)] max-w-md overflow-visible rounded-2xl border-0 bg-transparent p-0 backdrop:bg-velo/40"
-    >
-      <section className="max-h-[95vh] w-full overflow-auto rounded-2xl bg-white p-5 shadow-xl">
-        <div className="flex items-center justify-between gap-4">
-          <h2 id="sale-invoice-title" className="text-lg font-semibold">
-            Factura
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border px-3 py-2"
-          >
-            Cerrar
-          </button>
-        </div>
-        {trial?.status === "AUTHORIZED" ? (
-          <p className="mt-2 text-xs text-amber-800">
-            {trial.environment === "PRODUCTION"
-              ? "Autorizada por ARCA · Producción"
-              : "Homologación · Sin validez fiscal"}
-          </p>
-        ) : trial?.status === "HELD" ? (
-          <div className="my-3 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm text-amber-900">
-            <p className="font-semibold">Factura en espera de caja</p>
-            <p className="mt-1">
-              La venta se cobró sin caja abierta. La factura se emite cuando
-              incorpores el cobro a una caja, en Caja → Cobros pendientes.
-              Todavía no se envió nada a ARCA; no repitas la venta.
-            </p>
-          </div>
-        ) : (
-          <p className="my-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-            Venta registrada. La factura está pendiente; no repitas la venta.
-            {waiting &&
-              " Se envía sola cuando ARCA responde; esta ventana se actualiza sola."}
-          </p>
-        )}
-        {trial?.deferredReason &&
-          trial.ticket &&
-          trial.status !== "REJECTED" && (
-            <p className="text-xs text-slate-500">
-              Facturada después · venta del {fechaVenta(trial.ticket.date)}
+    <>
+      <PayableDialog
+        title={titulo}
+        icono={<FileCheck2 size={20} />}
+        onClose={onClose}
+      >
+        <div className="space-y-4 text-sm text-slate-600">
+          {!trial && !error && (
+            <p role="status" className="min-h-40">
+              <Espera>Consultando la factura…</Espera>
             </p>
           )}
-        {!trial && !error && (
-          <p role="status" className="aparece-si-tarda">
-            Consultando comprobante…
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="my-3 text-red-700">
-            {error}
-          </p>
-        )}
-        {trial && trial.status !== "AUTHORIZED" && trial.status !== "HELD" && (
-          <>
-            <p className="font-semibold">
-              {
-                {
-                  QUEUED: "Pendiente de envío",
-                  PENDING: "Esperando confirmación de ARCA",
-                  UNCERTAIN: "Resultado por confirmar",
-                  REJECTED: "Rechazada: la venta local permanece registrada",
-                }[trial.status]
-              }
-            </p>
-            <p className="my-3 text-sm">{trial.detail}</p>
-          </>
-        )}
-        {trial?.status === "AUTHORIZED" ? (
-          <>
-            <button
-              type="button"
-              className="my-3 rounded-lg bg-teal-700 px-4 py-2 text-white"
-              onClick={() => {
-                if (frame.current)
-                  void printTicketFrame(frame.current).catch((cause) =>
-                    setError(
-                      cause instanceof Error
-                        ? cause.message
-                        : "No se pudo imprimir.",
-                    ),
-                  );
-              }}
-            >
-              Imprimir · 80 mm
-            </button>
-            <iframe
-              ref={frame}
-              title="Factura de la venta"
-              srcDoc={trialTicket(trial)}
-              className="h-[60vh] w-full rounded-lg border border-slate-200 bg-white"
-            />
-          </>
-        ) : trial?.status === "HELD" ? (
-          // Mientras espera, el cliente se lleva el comprobante interno con la
-          // leyenda "no válido como factura" y el aviso de que se emite luego.
-          <>
-            <div className="my-3 flex flex-wrap gap-2">
-              {trial.ticket && (
-                <button
-                  type="button"
-                  className="rounded-lg bg-teal-700 px-4 py-2 text-white"
-                  onClick={() => {
-                    if (frame.current)
-                      void printTicketFrame(frame.current).catch((cause) =>
-                        setError(
-                          cause instanceof Error
-                            ? cause.message
-                            : "No se pudo imprimir.",
-                        ),
-                      );
-                  }}
-                >
-                  Imprimir comprobante · 80 mm
-                </button>
+          {trial && autorizada && (
+            <div>
+              <p className="text-base font-semibold text-slate-900">
+                {trial.number
+                  ? numeroDeComprobante(trial.point, trial.number)
+                  : ""}{" "}
+                · Autorizada por ARCA
+              </p>
+              {trial.environment !== "PRODUCTION" && (
+                <p className="mt-0.5 text-amber-800">
+                  De prueba, sin validez fiscal.
+                </p>
               )}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void refresh(false)}
-                className="rounded-lg border border-teal-700 px-4 py-2 text-teal-800 disabled:opacity-50"
-              >
-                {busy ? "Consultando…" : "Actualizar"}
-              </button>
             </div>
-            {trial.ticket && (
+          )}
+          {aviso && (
+            <div
+              className={`rounded-xl border p-4 ${aviso.tono === "problema" ? "border-rose-200 bg-rose-50 text-rose-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}
+            >
+              <p className="text-base font-semibold">{aviso.titulo}</p>
+              <p className="mt-1 leading-6">{aviso.texto}</p>
+              {aviso.detalle && (
+                <p className="mt-2 break-words leading-6">{aviso.detalle}</p>
+              )}
+            </div>
+          )}
+          {trial?.deferredReason &&
+            trial.ticket &&
+            trial.status !== "REJECTED" && (
+              <p>
+                {trial.kind === "DEBIT_NOTE"
+                  ? "Enviada a ARCA después: la nota es del "
+                  : "Facturada después: la venta es del "}
+                {fechaVenta(trial.ticket.date)}.
+              </p>
+            )}
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800"
+            >
+              {error}
+            </p>
+          )}
+          {confirmRequeue && (
+            <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 leading-6">
+              Se pide un número nuevo a ARCA para este mismo comprobante. No se
+              registra otra venta ni otro cobro.
+            </p>
+          )}
+          {impreso && (
+            <div className="rounded-xl border border-slate-200 bg-slate-100 p-3">
+              {enA4 && hojaA4 ? (
+                <div className="h-[50dvh] overflow-y-auto">
+                  <div className="mx-auto max-w-[480px]">
+                    <HojaA4EnChico
+                      titulo="Vista previa de la factura A4"
+                      html={hojaA4}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              {/* Con el A4 a la vista queda afuera, a su ancho: es lo que se
+                  manda a la impresora de tickets. */}
               <iframe
                 ref={frame}
                 title="Comprobante de la venta"
-                srcDoc={thermalTicketHtml(trial.ticket, "")}
-                className="h-[50vh] w-full rounded-lg border border-slate-200 bg-white"
+                srcDoc={thermalTicketHtml(impreso.ticket, "", impreso.fiscal)}
+                className={
+                  enA4 && hojaA4
+                    ? "pointer-events-none fixed -left-[2000px] top-0 h-[600px] w-[340px]"
+                    : "mx-auto h-[50dvh] w-full max-w-[340px] rounded-lg bg-white"
+                }
               />
-            )}
-          </>
-        ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void refresh(Boolean(trial && trial.status !== "REJECTED"))
-            }
-            className="mt-3 rounded-lg border border-teal-700 px-4 py-2 text-teal-800 disabled:opacity-50"
-          >
-            {busy
-              ? "Consultando…"
-              : trial?.status === "QUEUED"
-                ? "Enviar factura pendiente"
-                : "Consultar resultado"}
-          </button>
-        )}
-        {trial?.status === "REJECTED" &&
-          (confirmRequeue ? (
-            <div className="mt-3 rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
-              <p>
-                Se pide un número nuevo a ARCA para esta misma venta. No se
-                registra otra venta ni otro cobro.
-              </p>
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void refresh("requeue")}
-                  className="rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50"
-                >
-                  Sí, volver a emitir
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setConfirmRequeue(false)}
-                  className="rounded-lg border px-4 py-2"
-                >
-                  Cancelar
-                </button>
-              </div>
             </div>
+          )}
+        </div>
+        <footer className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
+          {confirmRequeue ? (
+            <>
+              <Boton
+                icono={<X size={15} />}
+                disabled={busy}
+                onClick={() => setConfirmRequeue(false)}
+              >
+                Cancelar
+              </Boton>
+              <Boton
+                variante="primario"
+                icono={<RotateCcw size={15} />}
+                disabled={busy}
+                onClick={() => void refresh("requeue")}
+              >
+                {busy ? "Enviando…" : "Sí, volver a emitir"}
+              </Boton>
+            </>
           ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setConfirmRequeue(true)}
-              className="mt-3 ml-2 rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50"
-            >
-              Volver a emitir factura
-            </button>
-          ))}
-      </section>
-    </dialog>,
+            <>
+              <Boton icono={<X size={15} />} onClick={onClose}>
+                Cerrar
+              </Boton>
+              {trial && !autorizada && (
+                <Boton
+                  icono={
+                    trial.status === "QUEUED" ? (
+                      <Send size={15} />
+                    ) : (
+                      <RefreshCw size={15} />
+                    )
+                  }
+                  disabled={busy}
+                  onClick={() =>
+                    void refresh(
+                      trial.status !== "REJECTED" && trial.status !== "HELD",
+                    )
+                  }
+                >
+                  {busy
+                    ? "Consultando…"
+                    : trial.status === "QUEUED"
+                      ? "Enviar ahora"
+                      : waiting
+                        ? "Consultar a ARCA"
+                        : "Actualizar"}
+                </Boton>
+              )}
+              {trial?.status === "REJECTED" && (
+                <Boton
+                  variante="primario"
+                  icono={<RotateCcw size={15} />}
+                  disabled={busy}
+                  onClick={() => setConfirmRequeue(true)}
+                >
+                  Volver a emitir
+                </Boton>
+              )}
+              {impreso && (
+                <Boton
+                  variante={enA4 ? "secundario" : "primario"}
+                  icono={<Printer size={15} />}
+                  onClick={imprimirTicket}
+                >
+                  Imprimir en 80 mm
+                </Boton>
+              )}
+              {hojaA4 && (
+                <Boton
+                  variante={enA4 ? "primario" : "secundario"}
+                  icono={<FileText size={15} />}
+                  onClick={() => setA4Abierta(true)}
+                >
+                  Imprimir en A4
+                </Boton>
+              )}
+            </>
+          )}
+        </footer>
+      </PayableDialog>
+      {a4Abierta && hojaA4 && (
+        <A4PreviewDialog
+          title={titulo}
+          html={hojaA4}
+          autoPrint
+          onClose={() => setA4Abierta(false)}
+        />
+      )}
+    </>,
     document.body,
   );
 }

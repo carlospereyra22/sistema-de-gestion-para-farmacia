@@ -102,6 +102,7 @@ import {
   type CuentaDelPortal,
 } from "./cuenta-portal";
 import { facturaParaElPortal } from "./comprobante-portal";
+import { COMPROBANTE_DE_LA_VENTA } from "../fiscal/factura-de-la-venta";
 import type {
   ComprobanteParaElAsistente,
   RenglonDelComprobante,
@@ -2639,28 +2640,17 @@ export class CatalogoPublicoService {
       where: { organizationId, catalogOrderId: { in: ids } },
       select: { id: true, catalogOrderId: true },
     });
-    const conFactura = new Set(
-      [
-        ...(await this.prisma.fiscalDocument.findMany({
-          where: {
-            organizationId,
-            kind: "INVOICE",
-            status: "AUTHORIZED",
-            sourceSaleId: { in: ventas.map((v) => v.id) },
-          },
-          select: { sourceSaleId: true },
-        })),
-        ...(await this.prisma.fiscalTrial.findMany({
-          where: {
-            organizationId,
-            kind: "INVOICE",
-            status: "AUTHORIZED",
-            sourceSaleId: { in: ventas.map((v) => v.id) },
-          },
-          select: { sourceSaleId: true },
-        })),
-      ].map((f) => f.sourceSaleId),
-    );
+    // Los dos ambientes: la farmacia que prueba en homologación ve las suyas.
+    const facturas = await this.prisma.fiscalDocument.findMany({
+      where: {
+        organizationId,
+        kind: COMPROBANTE_DE_LA_VENTA,
+        status: "AUTHORIZED",
+        sourceSaleId: { in: ventas.map((v) => v.id) },
+      },
+      select: { sourceSaleId: true },
+    });
+    const conFactura = new Set(facturas.map((f) => f.sourceSaleId));
     return new Map(
       ventas.map((v) => [
         v.catalogOrderId!,
@@ -3521,6 +3511,7 @@ export class CatalogoPublicoService {
       accountDueDate: true,
       totalMinor: true,
       catalogOrderId: true,
+      debitNoteOfId: true,
       payments: { select: { method: true, amountMinor: true } },
     } as const;
     const [ventas, comprasTotales, notas, conCuenta] = await Promise.all([
@@ -3573,19 +3564,6 @@ export class CatalogoPublicoService {
       v.catalogOrderId ? [v.catalogOrderId] : [],
     );
     const notaIds = notas.map((n) => n.id);
-    const facturas = {
-      organizationId,
-      kind: "INVOICE",
-      status: "AUTHORIZED",
-      sourceSaleId: { in: saleIds },
-      number: { not: null },
-    };
-    const notasFiscales = {
-      organizationId,
-      status: "AUTHORIZED",
-      customerReturnId: { in: notaIds },
-      number: { not: null },
-    };
     const datosFiscales = {
       sourceSaleId: true,
       customerReturnId: true,
@@ -3593,52 +3571,52 @@ export class CatalogoPublicoService {
       point: true,
       number: true,
     } as const;
-    const [pedidos, facturasArca, facturasPrueba, notasArca, notasPrueba] =
-      await Promise.all([
-        pedidoIds.length
-          ? this.prisma.catalogOrder.findMany({
-              where: { organizationId, id: { in: pedidoIds } },
-              select: { id: true, number: true, portalUserId: true },
-            })
-          : [],
-        this.prisma.fiscalDocument.findMany({
-          where: facturas,
-          select: datosFiscales,
-        }),
-        // Facturas de prueba (homologación), si la farmacia no factura en producción.
-        this.prisma.fiscalTrial.findMany({
-          where: facturas,
-          select: datosFiscales,
-        }),
-        notaIds.length
-          ? this.prisma.fiscalDocument.findMany({
-              where: notasFiscales,
-              select: datosFiscales,
-            })
-          : [],
-        notaIds.length
-          ? this.prisma.fiscalTrial.findMany({
-              where: notasFiscales,
-              select: datosFiscales,
-            })
-          : [],
-      ]);
-    // La de producción pisa a la de prueba.
+    const [pedidos, facturas, notasFiscales] = await Promise.all([
+      pedidoIds.length
+        ? this.prisma.catalogOrder.findMany({
+            where: { organizationId, id: { in: pedidoIds } },
+            select: { id: true, number: true, portalUserId: true },
+          })
+        : [],
+      // Los dos ambientes: la farmacia que prueba en homologación ve las suyas.
+      this.prisma.fiscalDocument.findMany({
+        where: {
+          organizationId,
+          kind: COMPROBANTE_DE_LA_VENTA,
+          status: "AUTHORIZED",
+          sourceSaleId: { in: saleIds },
+          number: { not: null },
+        },
+        select: datosFiscales,
+      }),
+      notaIds.length
+        ? // Los dos ambientes: la nota sale en el mismo que su factura.
+          this.prisma.fiscalDocument.findMany({
+            where: {
+              organizationId,
+              status: "AUTHORIZED",
+              customerReturnId: { in: notaIds },
+              number: { not: null },
+            },
+            select: datosFiscales,
+          })
+        : [],
+    ]);
     const facturaDe = new Map<string, string>();
-    for (const f of [...facturasPrueba, ...facturasArca])
-      if (f.sourceSaleId && f.number !== null)
+    for (const f of facturas)
+      if (f.number !== null)
         facturaDe.set(
           f.sourceSaleId,
           nombreDeFactura(f.voucherType, f.point, f.number),
         );
     const notaFiscalDe = new Map<string, string>();
-    for (const f of [...notasPrueba, ...notasArca])
+    for (const f of notasFiscales)
       if (f.customerReturnId && f.number !== null)
         notaFiscalDe.set(
           f.customerReturnId,
           // "NC C 00001-…", como en Comprobantes de la gestión.
           nombreDeFactura(f.voucherType, f.point, f.number).replace(
-            /^Factura/,
+            /^Nota de crédito/,
             "NC",
           ),
         );
@@ -3659,6 +3637,7 @@ export class CatalogoPublicoService {
         pedidoId:
           pedido?.portalUserId === sesion.portalUserId ? pedido.id : null,
         factura: facturaDe.get(v.id) ?? null,
+        notaDeDebito: v.debitNoteOfId !== null,
         fecha: v.completedAt ?? v.createdAt,
         totalMinor: v.totalMinor,
         pagos: v.payments,
@@ -3778,7 +3757,7 @@ export class CatalogoPublicoService {
         ];
         const factura = {
           organizationId,
-          kind: "INVOICE",
+          kind: COMPROBANTE_DE_LA_VENTA,
           status: "AUTHORIZED",
           sourceSaleId: { in: saleIds },
         };
@@ -3788,25 +3767,25 @@ export class CatalogoPublicoService {
           point: true,
           number: true,
         } as const;
-        const [ventas, facturas, pruebas] = await Promise.all([
+        const [ventas, facturas] = await Promise.all([
           tx.sale.findMany({
             where: { id: { in: saleIds }, organizationId, customerId },
-            select: { id: true, completedAt: true, accountDueDate: true },
+            select: {
+              id: true,
+              completedAt: true,
+              accountDueDate: true,
+              debitNoteOfId: true,
+            },
           }),
+          // Los dos ambientes: la farmacia que prueba en homologación ve las suyas.
           tx.fiscalDocument.findMany({
-            where: factura,
-            select: datosDeFactura,
-          }),
-          // Facturas de prueba (homologación), si la farmacia no factura en producción.
-          tx.fiscalTrial.findMany({
             where: factura,
             select: datosDeFactura,
           }),
         ]);
         const facturaDe = new Map<string, string>();
-        // La de producción pisa a la de prueba.
-        for (const f of [...pruebas, ...facturas])
-          if (f.sourceSaleId && f.number !== null)
+        for (const f of facturas)
+          if (f.number !== null)
             facturaDe.set(
               f.sourceSaleId,
               nombreDeFactura(f.voucherType, f.point, f.number),
@@ -3825,6 +3804,7 @@ export class CatalogoPublicoService {
             pedidoNumero: null,
             pedidoId: null,
             factura: facturaDe.get(v.id) ?? null,
+            notaDeDebito: v.debitNoteOfId !== null,
           })),
           hoy: hoyEnArgentina(),
           limiteMinor: cliente.creditLimitMinor,
@@ -3863,41 +3843,22 @@ export class CatalogoPublicoService {
     const cuantos = 20;
     const factura = {
       organizationId,
-      kind: "INVOICE",
+      kind: COMPROBANTE_DE_LA_VENTA,
       status: "AUTHORIZED",
-    } as const;
-    const datosDeFactura = {
-      sourceSaleId: true,
-      voucherType: true,
-      point: true,
-      number: true,
     } as const;
     let saleIds: string[];
     if (buscar.numero) {
-      const conEseNumero = {
-        ...factura,
-        sourceSale: { customerId },
-        number: buscar.numero,
-      };
-      const [facturas, pruebas] = await Promise.all([
-        this.prisma.fiscalDocument.findMany({
-          where: conEseNumero,
-          take: cuantos,
-          select: { sourceSaleId: true },
-        }),
-        this.prisma.fiscalTrial.findMany({
-          where: conEseNumero,
-          take: cuantos,
-          select: { sourceSaleId: true },
-        }),
-      ]);
-      saleIds = [
-        ...new Set(
-          [...facturas, ...pruebas].flatMap((f) =>
-            f.sourceSaleId ? [f.sourceSaleId] : [],
-          ),
-        ),
-      ];
+      // Los dos ambientes: la farmacia que prueba en homologación ve las suyas.
+      const conEseNumero = await this.prisma.fiscalDocument.findMany({
+        where: {
+          ...factura,
+          sourceSale: { customerId },
+          number: buscar.numero,
+        },
+        take: cuantos,
+        select: { sourceSaleId: true },
+      });
+      saleIds = conEseNumero.map((f) => f.sourceSaleId);
       if (!saleIds.length) return [];
     } else if (buscar.pedido) {
       const pedido = await this.prisma.catalogOrder.findFirst({
@@ -3946,26 +3907,21 @@ export class CatalogoPublicoService {
       select: { id: true, number: true },
     });
     const numeroDePedido = new Map(pedidos.map((p) => [p.id, p.number]));
-    const deEsasVentas = {
-      ...factura,
-      sourceSaleId: { in: ventas.map((v) => v.id) },
-      number: { not: null },
-    };
-    const [facturas, pruebas] = await Promise.all([
-      this.prisma.fiscalDocument.findMany({
-        where: deEsasVentas,
-        select: datosDeFactura,
-      }),
-      // Mientras la farmacia factura en homologación.
-      this.prisma.fiscalTrial.findMany({
-        where: deEsasVentas,
-        select: datosDeFactura,
-      }),
-    ]);
-    // La de producción pisa a la de prueba.
-    const facturaDe = new Map<string, (typeof pruebas)[number]>();
-    for (const f of [...pruebas, ...facturas])
-      if (f.sourceSaleId) facturaDe.set(f.sourceSaleId, f);
+    // Los dos ambientes: la farmacia que prueba en homologación ve las suyas.
+    const facturas = await this.prisma.fiscalDocument.findMany({
+      where: {
+        ...factura,
+        sourceSaleId: { in: ventas.map((v) => v.id) },
+        number: { not: null },
+      },
+      select: {
+        sourceSaleId: true,
+        voucherType: true,
+        point: true,
+        number: true,
+      },
+    });
+    const facturaDe = new Map(facturas.map((f) => [f.sourceSaleId, f]));
     return ventas.map((venta) => {
       const fiscal = facturaDe.get(venta.id);
       return {
@@ -4089,6 +4045,7 @@ export class CatalogoPublicoService {
       number: true,
       date: true,
       totalMinor: true,
+      vatDetail: true,
       cae: true,
       caeExpires: true,
       issuer: true,
@@ -4096,24 +4053,19 @@ export class CatalogoPublicoService {
       docType: true,
       docNumber: true,
     } as const;
-    const deLaVenta = {
-      organizationId,
-      sourceSaleId: venta.id,
-      kind: "INVOICE",
-      status: "AUTHORIZED",
-    };
-    const [produccion, prueba, organizacion] = await Promise.all([
+    const [guardada, organizacion] = await Promise.all([
+      // Los dos ambientes: la de prueba se imprime como tal.
       this.prisma.fiscalDocument.findFirst({
-        where: deLaVenta,
-        select: datosDeFactura,
-      }),
-      this.prisma.fiscalTrial.findFirst({
-        where: deLaVenta,
+        where: {
+          organizationId,
+          sourceSaleId: venta.id,
+          kind: COMPROBANTE_DE_LA_VENTA,
+          status: "AUTHORIZED",
+        },
         select: datosDeFactura,
       }),
       this.plantillaDeDocumentos(organizationId),
     ]);
-    const guardada = produccion ?? prueba;
     const factura = guardada ? facturaParaElPortal(guardada) : null;
     return {
       remito: null,
@@ -4312,7 +4264,10 @@ export class CatalogoPublicoService {
       OTHER: "Otro",
     };
     return {
-      clase: "INTERNO" as const,
+      // Un cargo sumado a una venta sin factura (SISTEMA-207).
+      clase: venta.debitNoteOfId
+        ? ("NOTA_DEBITO" as const)
+        : ("INTERNO" as const),
       letra: "X",
       numero: venta.id.slice(0, 8).toUpperCase(),
       fecha: (venta.completedAt ?? venta.createdAt).toISOString(),
@@ -4322,7 +4277,17 @@ export class CatalogoPublicoService {
         documento: cliente?.billingTaxId || cliente?.document || null,
         condicionIva: cliente?.billingVatCondition ?? null,
       },
-      operacion: [["Sucursal", sucursal?.name ?? ""]] as [string, string][],
+      operacion: [
+        ["Sucursal", sucursal?.name ?? ""],
+        ...(venta.debitNoteOfId
+          ? [
+              [
+                "Se suma a la venta",
+                venta.debitNoteOfId.slice(0, 8).toUpperCase(),
+              ],
+            ]
+          : []),
+      ] as [string, string][],
       renglones: [...renglones.values()].map((r) => ({
         descripcion: r.descripcion,
         cantidad: r.cantidad,

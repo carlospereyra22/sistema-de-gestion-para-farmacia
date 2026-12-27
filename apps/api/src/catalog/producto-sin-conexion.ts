@@ -1,5 +1,5 @@
 import type { BranchProductChange } from "./branch-product-lifecycle";
-import type { AlicuotaIva } from "./iva-producto";
+import type { AlicuotaIva } from "@gestion/fiscal";
 
 // Productos sin conexión (SISTEMA-79; categorías, laboratorios y listas de
 // precios en SISTEMA-80). Sin internet se puede dar de alta y

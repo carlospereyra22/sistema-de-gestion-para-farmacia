@@ -20,7 +20,6 @@ import { CashMetrics, CashStatusBar, CashTimeline } from "./cash-overview";
 import { CashPendingCollections } from "./cash-pending-collections";
 import { CashRegisterIcon } from "./cash-register-icon";
 import { CashRegisterPicker } from "./cash-register-picker";
-import { ownOpenRegisterNotice } from "./lib/active-cash-register";
 import { formatAmountTyping } from "./lib/amount-typing";
 import {
   cashSettingsRequest,
@@ -415,7 +414,6 @@ export function CashWorkspace({
         }
       : { desde: hoy, hasta: hoy, cajaId: registerId };
   };
-  const ownOpenNotice = ownOpenRegisterNotice(openSessions, registers);
   const noPermission = management && !management.canManage && (
     <p className="mt-3 text-xs text-slate-500">
       No tenés permiso para abrir ni cerrar cajas.
@@ -715,6 +713,7 @@ export function CashWorkspace({
               <CashCloseForm
                 key={session.id}
                 session={session}
+                registerName={register?.name}
                 token={token}
                 organizationId={organizationId}
                 branchId={branchId}
@@ -773,16 +772,11 @@ export function CashWorkspace({
                   </>
                 )}
                 <button
-                  disabled={
-                    cashBusy || !management?.canManage || Boolean(ownOpenNotice)
-                  }
+                  disabled={cashBusy || !management?.canManage}
                   className="mt-5 w-full bg-teal-700 py-2 text-sm text-white disabled:opacity-50"
                 >
                   {register ? `Abrir ${register.name}` : "Abrir caja"}
                 </button>
-                {ownOpenNotice && (
-                  <p className="mt-3 text-xs text-amber-800">{ownOpenNotice}</p>
-                )}
               </form>
             )}
             {noPermission}

@@ -23,6 +23,9 @@ describe("manual sale concepts", () => {
       quantity: 1,
       unitPriceMinor: 12500n,
       discountMinor: 500n,
+      // Sin elegir nada es un producto al 21 %.
+      vatRate: "IVA_21",
+      isService: false,
     });
   });
   it.each([

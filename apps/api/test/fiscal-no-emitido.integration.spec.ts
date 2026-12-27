@@ -6,10 +6,9 @@ import { PrismaService } from "../src/prisma/prisma.service";
 import { AuditService } from "../src/audit/audit.service";
 import { OrganizationsService } from "../src/organizations/organizations.service";
 import { SalesService } from "../src/sales/sales.service";
-import { FiscalSalesService } from "../src/fiscal/fiscal-sales.service";
 import { FiscalTrialService } from "../src/fiscal/fiscal-trial.service";
-import { ProductionSalesService } from "../src/fiscal/production-sales.service";
-import { ProductionConfigurationService } from "../src/fiscal/production-configuration.service";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
+import { ConfiguracionFiscalService } from "../src/fiscal/configuracion-fiscal.service";
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
 import { CredentialVault } from "../src/fiscal/credential-vault";
@@ -18,6 +17,7 @@ import {
   arcaSimulada,
   dentroDeLaTransaccion as scope,
   envejecer,
+  puntoHabilitado,
 } from "./support/arca-simulada";
 
 describe("comprobantes que no llegaron a ARCA (base local con rollback, ARCA simulada)", () => {
@@ -175,15 +175,10 @@ describe("comprobantes que no llegaron a ARCA (base local con rollback, ARCA sim
               cuit: profile.cuit,
               version: 1,
             });
-            jest.spyOn(connection, "points").mockResolvedValue([
-              {
-                number: 99997,
-                type: "CAE - Monotributo",
-                blocked: "N",
-                closed: "",
-              },
-            ]);
-            const config = new ProductionConfigurationService(
+            jest
+              .spyOn(connection, "points")
+              .mockResolvedValue([puntoHabilitado(99997)]);
+            const config = new ConfiguracionFiscalService(
               scoped,
               organizations,
               connection,
@@ -192,7 +187,7 @@ describe("comprobantes que no llegaron a ARCA (base local con rollback, ARCA sim
             const soap = new ArcaSoap();
             const arca = arcaSimulada(profile.cuit, 99997);
             jest.spyOn(soap, "call").mockImplementation(arca.call);
-            const production = new ProductionSalesService(
+            const production = new EmisionFiscalService(
               scoped,
               config,
               connection,
@@ -202,7 +197,6 @@ describe("comprobantes que no llegaron a ARCA (base local con rollback, ARCA sim
             const sales = new SalesService(
               scoped,
               new AuditService(scoped),
-              app.get(FiscalSalesService),
               production,
               config,
             );
@@ -369,13 +363,13 @@ describe("comprobantes que no llegaron a ARCA (base local con rollback, ARCA sim
     }
   }, 70000);
 
-  it("homologación: libera la prueba que no llegó y nunca la que ARCA registró", async () => {
+  it("prueba suelta: libera la que no llegó y nunca la que ARCA registró", async () => {
     const rollback = new Error("ROLLBACK_NO_EMITIDO_HOMO");
     try {
       await expect(
         prisma.$transaction(
           async (tx) => {
-            const { profile, org, branch, user } = await fixture(tx);
+            const { profile, org, user } = await fixture(tx);
             const scoped = scope(tx);
             const connection = app.get(ArcaConnectionService);
             jest.spyOn(connection, "access").mockResolvedValue({
@@ -393,12 +387,11 @@ describe("comprobantes que no llegaron a ARCA (base local con rollback, ARCA sim
               connection,
               soap,
             );
-            const prueba = (number: number, sourceSaleId?: string) =>
+            const prueba = (number: number) =>
               tx.fiscalTrial.create({
                 data: {
                   organizationId: org.id,
-                  requestId: sourceSaleId ?? randomUUID(),
-                  sourceSaleId,
+                  requestId: randomUUID(),
                   status: "UNCERTAIN",
                   point: 1,
                   voucherType: 11,
@@ -427,38 +420,13 @@ describe("comprobantes que no llegaron a ARCA (base local con rollback, ARCA sim
             await arca.call(
               "wsfe",
               "FECAESolicitar",
-              "<CbteTipo>11</CbteTipo><CbteDesde>2</CbteDesde><CbteFch>20261106</CbteFch><ImpTotal>100.00</ImpTotal><DocTipo>99</DocTipo><DocNro>0</DocNro>",
+              "<CbteTipo>11</CbteTipo><CbteDesde>2</CbteDesde><CbteFch>20261106</CbteFch><ImpTotal>100.00</ImpTotal><ImpNeto>100.00</ImpNeto><DocTipo>99</DocTipo><DocNro>0</DocNro>",
             );
             const distinta = await prueba(2);
             await envejecer(tx, "FiscalTrial", distinta.id);
             expect(
               (await trials.reconcile(user.id, org.id, distinta.id)).status,
             ).toBe("UNCERTAIN");
-
-            // La factura de prueba de una venta se puede volver a poner en cola.
-            const sale = await tx.sale.create({
-              data: {
-                organizationId: org.id,
-                branchId: branch.id,
-                status: "COMPLETED",
-                documentType: "INVOICE",
-                totalMinor: 10000n,
-                completedAt: new Date(),
-              },
-            });
-            const deVenta = await tx.fiscalTrial.update({
-              where: { id: (await prueba(9, sale.id)).id },
-              data: { status: "REJECTED" },
-            });
-            await trials.requeue(user.id, org.id, branch.id, sale.id);
-            const enCola = await tx.fiscalTrial.findUniqueOrThrow({
-              where: { id: deVenta.id },
-            });
-            expect(enCola.status).toBe("QUEUED");
-            expect(enCola.number).toBeNull();
-            await expect(
-              trials.requeue(user.id, org.id, branch.id, sale.id),
-            ).rejects.toThrow("rechazada");
             throw rollback;
           },
           { timeout: 60000 },

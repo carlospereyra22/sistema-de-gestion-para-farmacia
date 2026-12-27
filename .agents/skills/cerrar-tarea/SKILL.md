@@ -60,6 +60,7 @@ pnpm build
   prueba andando, que nada aparezca y se vaya ni se salga en celular:
   ```powershell
   node scripts/fluidez/entorno.mjs                                   # en otra terminal
+                                                                     # --factura-real: ARCA simulada como en producción
   node scripts/probar-titileos.mjs --modo entrar --pantallas "Productos"
   node scripts/probar-titileos.mjs --modo adentro --pantallas "Productos"
   node scripts/probar-titileos.mjs --modo escribir --pantallas "Productos" # los buscadores

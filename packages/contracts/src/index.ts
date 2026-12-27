@@ -4,6 +4,7 @@ import type {
   ReportTab,
 } from "./reports";
 
+export type { NotaDebito, NotasDebitoVenta } from "./notas-debito";
 export type { ThermalTicket } from "./thermal-ticket";
 export type {
   MoneyMinor,
@@ -114,6 +115,8 @@ export const REPORT_DEFAULTS = {
 /** Valor de `branchId` para pedir todas las sucursales autorizadas del usuario. */
 export const ALL_BRANCHES = "all";
 export type {
+  FacturaDelPedido,
+  FacturacionDelPedido,
   SaleFiscalOptions,
   SaleFiscalCapabilities,
 } from "./sale-fiscal-options";
@@ -203,6 +206,7 @@ export type {
 export type * from "./mascotas";
 export type * from "./optica";
 export type * from "./transferencias";
+export type * from "./vinculo-arca";
 export const ESPECIES = [
   { codigo: "PERRO", nombre: "Perro" },
   { codigo: "GATO", nombre: "Gato" },

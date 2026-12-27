@@ -72,6 +72,8 @@ módulo**, que siguen siendo la autoridad (estados, permisos, stock, cobros).
   o el de preventa (compartir, editar, pasar a reparto, entregar y cobrar,
   cancelar), en un diálogo. **Editar** un pedido de preventa abre Preventa → Nuevo
   pedido y, al terminar o cancelar, vuelve a Pedidos.
+- **Factura al entregar** (SISTEMA-207): si la empresa factura, al entregar se elige
+  Factura o comprobante interno, igual que en cada módulo.
 - **Una sola ventana a la vista**: entregar, cobrar, asignar o cancelar ocupan el
   lugar del detalle, y al cerrarlas se vuelve a él. Al confirmar, entregar o
   rechazar un pedido del catálogo se avisa en la misma ventana y queda «Listo», no

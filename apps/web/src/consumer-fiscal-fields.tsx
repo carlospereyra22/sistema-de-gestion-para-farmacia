@@ -15,7 +15,7 @@ export function ConsumerFiscalFields({
   );
   return (
     <section
-      className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+      className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
       aria-label="Datos del consumidor final"
     >
       <div className="flex items-start gap-3">
@@ -28,7 +28,7 @@ export function ConsumerFiscalFields({
               ? "Datos del comprador"
               : "Consumidor final sin identificar"}
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500">
+          <p className="mt-1 text-sm leading-relaxed text-slate-500">
             {expanded
               ? "Completá sólo los datos que correspondan a esta venta."
               : "No necesitás completar DNI o CUIT para guardar esta opción. Si la operación requiere identificación, el sistema te lo indicará."}
@@ -39,7 +39,7 @@ export function ConsumerFiscalFields({
         type="button"
         aria-expanded={expanded}
         aria-controls={`${id}-fields`}
-        className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-teal-800 transition hover:border-teal-300 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-teal-600"
+        className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-teal-800 transition hover:border-teal-300 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-teal-600"
         onClick={() => {
           if (expanded)
             onChange({
@@ -64,7 +64,7 @@ export function ConsumerFiscalFields({
           <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">
             <label className="block text-sm" htmlFor={`${id}-name`}>
               Nombre o razón social{" "}
-              <span className="text-xs text-slate-500">(opcional)</span>
+              <span className="text-slate-500">(opcional)</span>
             </label>
             <input
               id={`${id}-name`}
@@ -78,7 +78,7 @@ export function ConsumerFiscalFields({
             />
             <label className="block text-sm" htmlFor={`${id}-document`}>
               DNI o CUIT{" "}
-              <span className="text-xs text-slate-500">
+              <span className="text-slate-500">
                 (opcional, salvo identificación requerida)
               </span>
             </label>
@@ -94,7 +94,7 @@ export function ConsumerFiscalFields({
               aria-describedby={`${id}-hint`}
               className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-sm"
             />
-            <p id={`${id}-hint`} className="text-xs text-slate-500">
+            <p id={`${id}-hint`} className="text-sm text-slate-500">
               Sin puntos ni guiones. No es necesario que sea CUIT: también podés
               ingresar DNI.
             </p>

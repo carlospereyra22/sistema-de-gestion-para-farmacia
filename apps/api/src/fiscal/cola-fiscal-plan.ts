@@ -1,91 +1,92 @@
 // Decide qué comprobantes intenta la cola fiscal en cada vuelta. Es puro para
 // poder probarlo con un reloj falso; el envío real lo hace ColaFiscalService.
 
-/** Después de un intento fallido, la cola espera esto antes de reintentar. */
-export const ESPERA_ENTRE_INTENTOS_MS = 5 * 60_000;
+/**
+ * Minutos de espera según los intentos seguidos sin resultado. Los primeros son
+ * iguales para resolver pronto un corte corto o un número dudoso, que ARCA
+ * recién confirma a los 10 minutos; después se espacian.
+ */
+const ESPERAS_MIN = [5, 5, 5, 10, 15];
 /** La venta recién hecha intenta enviar su factura sola: la cola no se adelanta. */
 export const GRACIA_VENTA_NUEVA_MS = 60_000;
 /** Un envío en curso (PENDING) se respeta este tiempo, igual que al conciliar. */
 export const ENVIO_EN_CURSO_MS = 2 * 60_000;
-/** Fallos seguidos en un mismo punto que hacen pensar en ARCA caída. */
+/** Fallos seguidos en una misma serie que hacen pensar en ARCA caída. */
 export const FALLOS_SEGUIDOS_PARA_FRENAR = 3;
 
-export type EstadoPendiente = "QUEUED" | "PENDING" | "UNCERTAIN";
+/** Cuánto esperar después de otro intento sin resultado. */
+export const esperaTrasIntento = (intentosPrevios: number) =>
+  ESPERAS_MIN[Math.min(intentosPrevios, ESPERAS_MIN.length - 1)]! * 60_000;
+
+/** REVIEW: ARCA tiene ese número con otros datos y lo resuelve una persona. */
+export type EstadoPendiente = "QUEUED" | "PENDING" | "UNCERTAIN" | "REVIEW";
 
 export type Pendiente = {
   id: string;
-  /**
-   * Comprobantes que comparten numeración y se bloquean entre sí: el punto de
-   * venta en producción, la organización en homologación.
-   */
-  grupo: string;
+  /** Comparten numeración: uno sin confirmar traba a los demás. */
+  serie: string;
   estado: EstadoPendiente;
   creado: Date;
   actualizado: Date;
-  ventaAnulada: boolean;
+  /** La cola no lo toca antes de esta hora. */
+  proximoIntento: Date | null;
 };
 
+const leToca = (p: Pendiente, ahora: number) =>
+  !p.proximoIntento || p.proximoIntento.getTime() <= ahora;
+
 /**
- * Devuelve, por grupo, los comprobantes a intentar en orden: primero los que
- * esperan confirmación (traban el punto), después los que están en cola, del
- * más viejo al más nuevo.
+ * ¿Este comprobante deja a su serie esperando esta vuelta? Está en revisión,
+ * alguien lo está enviando ahora mismo o se consultó hace poco.
+ */
+export const trabaLaSerie = (p: Pendiente, ahora: number) =>
+  p.estado === "REVIEW" ||
+  (p.estado === "PENDING" &&
+    ahora - p.actualizado.getTime() < ENVIO_EN_CURSO_MS) ||
+  (p.estado !== "QUEUED" && !leToca(p, ahora));
+
+/**
+ * Devuelve, por serie, los comprobantes a intentar en orden: primero los que
+ * esperan confirmación, que traban la serie, y después los que están en cola,
+ * del más viejo al más nuevo.
  */
 export function planificarCola(
   pendientes: Pendiente[],
   ahora: number,
-  ultimoIntento: (id: string) => number | undefined,
 ): Pendiente[][] {
-  const grupos = new Map<string, Pendiente[]>();
+  const series = new Map<string, Pendiente[]>();
   for (const pendiente of pendientes) {
-    const grupo = grupos.get(pendiente.grupo) ?? [];
-    grupo.push(pendiente);
-    grupos.set(pendiente.grupo, grupo);
+    const serie = series.get(pendiente.serie) ?? [];
+    serie.push(pendiente);
+    series.set(pendiente.serie, serie);
   }
-  const reciente = (id: string) => {
-    const intento = ultimoIntento(id);
-    return intento !== undefined && ahora - intento < ESPERA_ENTRE_INTENTOS_MS;
-  };
+  const porAntiguedad = (a: Pendiente, b: Pendiente) =>
+    a.creado.getTime() - b.creado.getTime() || a.id.localeCompare(b.id);
   const plan: Pendiente[][] = [];
-  for (const grupo of grupos.values()) {
-    const sinConfirmar = grupo.filter((p) => p.estado !== "QUEUED");
-    // Alguien lo está enviando ahora mismo: no se toca el punto en esta vuelta.
-    if (
-      sinConfirmar.some(
-        (p) =>
-          p.estado === "PENDING" &&
-          ahora - p.actualizado.getTime() < ENVIO_EN_CURSO_MS,
-      )
-    )
-      continue;
-    // Uno sin confirmar traba al resto: si se consultó hace poco, se espera.
-    if (sinConfirmar.some((p) => reciente(p.id))) continue;
-    const enCola = grupo
-      .filter(
-        (p) =>
-          p.estado === "QUEUED" &&
-          !p.ventaAnulada &&
-          ahora - p.creado.getTime() >= GRACIA_VENTA_NUEVA_MS &&
-          !reciente(p.id),
-      )
-      .sort(
-        (a, b) =>
-          a.creado.getTime() - b.creado.getTime() || a.id.localeCompare(b.id),
-      );
+  for (const serie of series.values()) {
+    if (serie.some((p) => trabaLaSerie(p, ahora))) continue;
     const orden = [
-      ...sinConfirmar.sort((a, b) => a.creado.getTime() - b.creado.getTime()),
-      ...enCola,
+      ...serie.filter((p) => p.estado !== "QUEUED").sort(porAntiguedad),
+      ...serie
+        .filter(
+          (p) =>
+            p.estado === "QUEUED" &&
+            ahora - p.creado.getTime() >= GRACIA_VENTA_NUEVA_MS &&
+            leToca(p, ahora),
+        )
+        .sort(porAntiguedad),
     ];
     if (orden.length) plan.push(orden);
   }
   return plan;
 }
 
-/** Qué hacer con el resto del grupo según cómo terminó un comprobante. */
-export function seguirConElGrupo(
+/** Qué hacer con el resto de la serie según cómo terminó un comprobante. */
+export function seguirConLaSerie(
   estadoFinal: string,
   fallosSeguidos: number,
 ): boolean {
-  // Si quedó sin confirmar, traba el punto: no se puede enviar otro.
-  if (estadoFinal === "PENDING" || estadoFinal === "UNCERTAIN") return false;
+  // Si quedó sin confirmar, traba la serie: no se puede enviar otro.
+  if (["PENDING", "UNCERTAIN", "REVIEW"].includes(estadoFinal)) return false;
   return fallosSeguidos < FALLOS_SEGUIDOS_PARA_FRENAR;
 }

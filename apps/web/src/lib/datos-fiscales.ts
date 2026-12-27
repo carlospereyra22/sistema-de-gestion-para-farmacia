@@ -1,3 +1,4 @@
+import type { DatosDeOtraEmpresa } from "@gestion/contracts";
 import type { DatosDePadron, FiscalProfile } from "./api";
 import { avisoCuit } from "./cuit";
 
@@ -7,7 +8,8 @@ import { avisoCuit } from "./cuit";
  * la hace el servidor al guardar.
  */
 
-export type CampoFiscal = keyof FiscalProfile;
+/** Los que se escriben; `aConRetencion` es una opción. */
+export type CampoFiscal = Exclude<keyof FiscalProfile, "aConRetencion">;
 
 /** Condiciones del padrón → las del perfil fiscal. */
 const condiciones: Record<string, string> = {
@@ -16,9 +18,12 @@ const condiciones: Record<string, string> = {
   "Responsable inscripto": "REGISTERED",
 };
 
-/** Hoy el sistema sólo emite factura C (monotributo o exento). */
-export const SOLO_FACTURA_C =
-  "Hoy el sistema sólo emite factura C (monotributo o exento). Con Responsable inscripto no se puede seguir con la configuración.";
+/** Condición del perfil fiscal, como se lee en pantalla. */
+export const NOMBRE_DE_CONDICION: Record<string, string> = {
+  MONOTAX: "Monotributista",
+  EXEMPT: "Exento",
+  REGISTERED: "Responsable inscripto",
+};
 
 export function esResponsableInscripto(vatCondition: string): boolean {
   return vatCondition === "REGISTERED";
@@ -60,15 +65,51 @@ export function avisosDeDatosFiscales(
   )
     avisos.postalCode =
       "Revisá el código postal (por ejemplo 3300 o N3300ABC).";
-  if (esResponsableInscripto(perfil.vatCondition))
-    avisos.vatCondition = SOLO_FACTURA_C;
   return avisos;
 }
 
-/** ¿Se puede guardar y continuar al paso siguiente? (el borrador siempre). */
-export function puedeContinuar(perfil: FiscalProfile, hoy = new Date()) {
-  return Object.keys(avisosDeDatosFiscales(perfil, hoy)).length === 0;
+/** Cómo llama el servidor a cada dato que falta y qué campo es. */
+const CAMPO_DE: Record<string, CampoFiscal> = {
+  "Razón social": "legalName",
+  CUIT: "cuit",
+  "Condición frente al IVA": "vatCondition",
+  "Domicilio fiscal": "address",
+  Localidad: "city",
+  Provincia: "province",
+  "Inicio de actividades": "activityStart",
+};
+
+/** Marca los campos vacíos entre los que el servidor dijo que faltan. */
+export function camposSinCompletar(
+  faltan: string[],
+  perfil: FiscalProfile,
+): Partial<Record<CampoFiscal, string>> {
+  return Object.fromEntries(
+    faltan
+      .map((dato) => CAMPO_DE[dato])
+      .filter((campo) => campo && !perfil[campo].trim())
+      .map((campo) => [campo, "Falta completar este dato."]),
+  );
 }
+
+/**
+ * Los de otra empresa del mismo dueño que factura con el mismo CUIT: todos estos
+ * datos son del CUIT, también el domicilio fiscal.
+ */
+export const perfilDesdeOtraEmpresa = (
+  otra: DatosDeOtraEmpresa,
+): FiscalProfile => ({
+  cuit: otra.cuit,
+  legalName: otra.razonSocial,
+  vatCondition: otra.condicionIva,
+  aConRetencion: otra.aConRetencion,
+  grossIncomeId: otra.ingresosBrutos,
+  activityStart: otra.inicioActividades,
+  address: otra.domicilio,
+  city: otra.localidad,
+  province: otra.provincia,
+  postalCode: otra.codigoPostal,
+});
 
 /** Completa el perfil con lo que devolvió el padrón de ARCA. */
 export function perfilDesdePadron(

@@ -34,7 +34,7 @@ export function facturaParaImprimir(
 ): ComprobanteParaImprimir {
   const foto = datos.remito?.foto;
   return {
-    clase: "FACTURA",
+    clase: f.clase ?? "FACTURA",
     letra: f.letra,
     codigo: f.codigo,
     numero: f.numero,
@@ -52,6 +52,7 @@ export function facturaParaImprimir(
       nombre: f.receptor.nombre ?? "—",
       documento: f.receptor.documento,
       condicionIva: f.receptor.condicionIva,
+      domicilio: f.receptor.domicilio,
     },
     operacion: foto
       ? [
@@ -61,6 +62,7 @@ export function facturaParaImprimir(
       : [],
     renglones: f.renglones.map((r) => ({
       descripcion: r.descripcion,
+      detalle: r.alicuota,
       cantidad: r.cantidad,
       precioUnitarioMinor: r.precioUnitarioMinor,
       descuentoMinor: r.descuentoMinor,
@@ -73,11 +75,14 @@ export function facturaParaImprimir(
         : []),
       { etiqueta: "Total", minor: f.totalMinor, fuerte: true },
     ],
+    iva: f.iva,
+    leyendas: f.leyendas,
     fiscal: {
       cae: f.cae,
       vencimientoCae: f.vencimientoCae,
       qrUrl: f.qrUrl,
       prueba: f.prueba,
+      asociado: f.asociado,
     },
   };
 }

@@ -9,6 +9,7 @@ import {
 import { hash } from "@node-rs/argon2";
 import { PaymentMethod, Prisma } from "@prisma/client";
 
+import type { FacturaDelPedido } from "@gestion/contracts";
 import { PuntosService } from "../accounts/puntos.service";
 import { pesos as pesosDeCentavos } from "../offers/ofertas-motor";
 import { esFormaOnline } from "../cobros-online/reglas";
@@ -1204,7 +1205,13 @@ export class CatalogoOnlineService {
     organizationId: string,
     orderId: string,
     accion: DecisionPedido,
-    datos: { expectedStatus: EstadoPedido; note?: string },
+    datos: {
+      expectedStatus: EstadoPedido;
+      note?: string;
+      factura?: FacturaDelPedido;
+      /** Caja en la que está trabajando el equipo que entrega. */
+      cashRegisterId?: string;
+    },
   ) {
     await this.exigir(actorId, organizationId, ["SALE_MANAGE"]);
     // Un pedido de otra sucursal no existe para ese usuario (SISTEMA-173).
@@ -1230,6 +1237,8 @@ export class CatalogoOnlineService {
             organizationId,
             orderId,
             datos.expectedStatus,
+            datos.factura,
+            datos.cashRegisterId,
           )
         : null;
     const resultado = await this.prisma.$transaction(async (tx) => {
@@ -1247,6 +1256,10 @@ export class CatalogoOnlineService {
       const estado = siguienteEstado(pedido.status, accion);
       if (!estado)
         throw new ConflictException("Este pedido ya no admite ese cambio.");
+      if (datos.factura && accion === "entregar" && !saleId)
+        throw new BadRequestException(
+          "Este pedido no registra una venta al entregarlo, así que no lleva factura. Hacela desde Ventas.",
+        );
       // Cobro online (SISTEMA-179): un pedido que se paga al enviarlo no se
       // confirma hasta que se acredita; uno que esperaba la confirmación
       // (receta o sin stock) pasa a esperar el pago del cliente.
@@ -1636,6 +1649,8 @@ export class CatalogoOnlineService {
     organizationId: string,
     orderId: string,
     estadoEsperado: EstadoPedido,
+    factura?: FacturaDelPedido,
+    cajaDelEquipo?: string,
   ): Promise<string | null> {
     const pedido = await this.prisma.catalogOrder.findFirst({
       where: { id: orderId, organizationId },
@@ -1744,7 +1759,7 @@ export class CatalogoOnlineService {
     const caja =
       metodo === PaymentMethod.ACCOUNT
         ? undefined
-        : await this.cajaAbierta(pedido.branchId, actorId);
+        : await this.cajaAbierta(pedido.branchId, actorId, cajaDelEquipo);
     const venta = await this.sales.completeFromCatalog(
       actorId,
       organizationId,
@@ -1770,17 +1785,51 @@ export class CatalogoOnlineService {
         ],
         catalogOrderId: pedido.id,
         ...(puntos ? { pointsToRedeem: puntos } : {}),
+        factura,
       },
       caja,
     );
     return venta.id;
   }
 
+  /** Con qué se puede facturar el pedido al entregarlo (SISTEMA-207). */
+  async facturacionDelPedido(
+    actorId: string,
+    organizationId: string,
+    orderId: string,
+  ) {
+    await this.exigir(actorId, organizationId, ["SALE_MANAGE"]);
+    const pedido = await this.prisma.catalogOrder.findFirst({
+      where: {
+        id: orderId,
+        organizationId,
+        branchId: {
+          in: await this.sucursalesDelUsuario(actorId, organizationId),
+        },
+      },
+      select: { branchId: true, customerId: true, paymentMethod: true },
+    });
+    if (!pedido || !this.sales)
+      throw new NotFoundException("No encontramos ese pedido.");
+    return this.sales.facturacionDelPedido(
+      organizationId,
+      pedido.branchId,
+      pedido.customerId,
+      pedido.paymentMethod !== PaymentMethod.ACCOUNT &&
+        !(await this.cajaAbierta(pedido.branchId, actorId)),
+    );
+  }
+
   /**
-   * Caja abierta de la sucursal para el cobro: la de quien entrega o, si no
-   * tiene, la que se abrió último. Sin caja abierta, el cobro queda pendiente.
+   * Caja abierta de la sucursal para el cobro: la que eligió el equipo, como en
+   * Ventas; si no, la última que abrió quien entrega (puede tener varias) o la
+   * última de la sucursal. Sin caja abierta, el cobro queda pendiente.
    */
-  private async cajaAbierta(branchId: string, actorId: string) {
+  private async cajaAbierta(
+    branchId: string,
+    actorId: string,
+    cajaDelEquipo?: string,
+  ) {
     const cajas = await this.prisma.cashRegister.findMany({
       where: { branchId, active: true },
       select: { id: true },
@@ -1791,10 +1840,12 @@ export class CatalogoOnlineService {
         closedAt: null,
       },
       orderBy: { openedAt: "desc" },
-      select: { id: true, openedById: true },
+      select: { id: true, cashRegisterId: true, openedById: true },
     });
     return (
-      abiertas.find((sesion) => sesion.openedById === actorId) ?? abiertas[0]
+      abiertas.find((sesion) => sesion.cashRegisterId === cajaDelEquipo) ??
+      abiertas.find((sesion) => sesion.openedById === actorId) ??
+      abiertas[0]
     )?.id;
   }
 

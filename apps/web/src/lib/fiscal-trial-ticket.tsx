@@ -1,4 +1,11 @@
 import type { ThermalTicket } from "@gestion/contracts";
+import {
+  CONDICIONES_DEL_RECEPTOR,
+  leerDesglose,
+  letraDelTipo,
+  leyendasDelComprobante,
+  renglonImpresoSegunLetra,
+} from "@gestion/fiscal";
 import type { FiscalTrial } from "./api";
 import { thermalTicketHtml, type ThermalFiscalDetails } from "./thermal-ticket";
 
@@ -6,6 +13,10 @@ const date = (value: string | null) =>
   value?.length === 8
     ? `${value.slice(6, 8)}/${value.slice(4, 6)}/${value.slice(0, 4)}`
     : "—";
+const condicionDelReceptor = (codigo: number) =>
+  Object.entries(CONDICIONES_DEL_RECEPTOR).find(
+    ([, valor]) => valor === codigo,
+  )?.[0];
 export function trialTicket(trial: FiscalTrial) {
   const { ticket, fiscal } = trialTicketData(trial);
   return thermalTicketHtml(ticket, "", fiscal);
@@ -63,18 +74,31 @@ export function trialTicketData(trial: FiscalTrial): {
         : undefined
       : trial.kind === "CREDIT_NOTE"
         ? `NOTA DE CRÉDITO DE PRUEBA · ${trial.reason ?? ""}`
-        : trial.sourceSaleId
-          ? "VENTA DE PRUEBA · STOCK Y COBROS REGISTRADOS"
-          : "PRUEBA · SIN MOVIMIENTOS DE STOCK NI CAJA",
+        : trial.kind === "DEBIT_NOTE"
+          ? "NOTA DE DÉBITO DE PRUEBA · COBRO REGISTRADO"
+          : trial.sourceSaleId
+            ? "VENTA DE PRUEBA · STOCK Y COBROS REGISTRADOS"
+            : "PRUEBA · SIN MOVIMIENTOS DE STOCK NI CAJA",
   };
   const document = trial.saleSnapshot?.recipient.docNumber;
+  const letra = letraDelTipo(trial.voucherType);
+  const receptor =
+    trial.saleSnapshot?.recipient.vatId ??
+    CONDICIONES_DEL_RECEPTOR["Consumidor final"];
   const fiscal: ThermalFiscalDetails = {
     // La letra sale del tipo de comprobante (SISTEMA-124): una factura A salía "B".
-    letter: [1, 3].includes(trial.voucherType)
-      ? "A"
-      : [11, 13].includes(trial.voucherType)
-        ? "C"
-        : "B",
+    letter: letra || "C",
+    iva: leerDesglose(trial.vatDetail),
+    renglones:
+      letra === "A"
+        ? items?.map((item) => ({
+            name: item.name,
+            quantity: item.quantity,
+            ...renglonImpresoSegunLetra(trial.voucherType, item),
+          }))
+        : undefined,
+    leyendas: leyendasDelComprobante(trial.voucherType, receptor),
+    serviceDate: trial.serviceDate ? date(trial.serviceDate) : undefined,
     voucherType: trial.voucherType,
     number: `${String(trial.point).padStart(5, "0")}-${String(trial.number).padStart(8, "0")}`,
     date: date(trial.date),
@@ -90,24 +114,17 @@ export function trialTicketData(trial: FiscalTrial): {
           ? "IVA exento"
           : "Responsable inscripto",
     grossIncomeId: trial.issuer.grossIncomeId,
-    activityStart: trial.issuer.activityStart,
+    activityStart: date(trial.issuer.activityStart.replaceAll("-", "")),
     recipientDocument: document && document !== "0" ? document : undefined,
+    recipientAddress: trial.saleSnapshot?.recipient.address || undefined,
     cae: trial.cae,
     caeExpires: date(trial.caeExpires),
     demo: !production,
     qrUrl: trial.qrUrl ?? undefined,
     creditNote: trial.kind === "CREDIT_NOTE",
+    debitNote: trial.kind === "DEBIT_NOTE",
     originalNumber: trial.saleSnapshot?.originalNumber,
-    recipientVatCondition:
-      trial.saleSnapshot?.recipient.vatId === 5
-        ? "A CONSUMIDOR FINAL"
-        : (
-            {
-              1: "Responsable inscripto",
-              4: "IVA exento",
-              6: "Monotributista",
-            } as Record<number, string>
-          )[trial.saleSnapshot?.recipient.vatId ?? 5],
+    recipientVatCondition: condicionDelReceptor(receptor),
   };
   return { ticket, fiscal };
 }

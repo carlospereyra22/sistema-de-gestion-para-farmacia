@@ -42,7 +42,7 @@ import { productImageCache, productImageKey } from "./lib/product-image-cache";
 import { useContext } from "react";
 import { ImageCacheContext } from "./lib/image-cache-context";
 import { Espera } from "./espera";
-import type { DatoFicha } from "./lib/ficha-producto";
+import { DESCRIPCION, type DatoFicha } from "./lib/ficha-producto";
 
 type ImageProps = {
   token: string;
@@ -166,9 +166,9 @@ export function ImagePreview({
           onClose();
         pressedOutside.current = false;
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${lado ? "max-w-4xl" : "max-w-lg"} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl outline-none backdrop:bg-velo/40 backdrop:backdrop-blur-sm`}
+      className={`m-auto w-[calc(100%-2rem)] ${lado ? "max-w-4xl" : "max-w-lg"} max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl outline-none backdrop:bg-velo/40 backdrop:backdrop-blur-sm open:flex`}
     >
-      <div className="grid grid-cols-[2.25rem_minmax(0,1fr)_2.25rem] items-center gap-2 border-b border-teal-100 bg-gradient-to-r from-teal-50 to-white px-4 py-4">
+      <div className="grid shrink-0 grid-cols-[2.25rem_minmax(0,1fr)_2.25rem] items-center gap-2 border-b border-teal-100 bg-gradient-to-r from-teal-50 to-white px-4 py-4">
         <span aria-hidden="true" />
         <h2 className="break-words text-center text-lg font-semibold text-slate-900">
           {name}
@@ -183,7 +183,11 @@ export function ImagePreview({
           <X size={18} />
         </button>
       </div>
-      <div className={lado ? "grid md:grid-cols-2" : undefined}>
+      {/* Si no entra todo, se desplaza esto: el nombre y los botones quedan
+          siempre a la vista, también en el celular con un texto largo. */}
+      <div
+        className={`min-h-0 overflow-y-auto ${lado ? "grid md:grid-cols-2" : ""}`}
+      >
         <div
           className={`relative grid w-full shrink-0 place-items-center overflow-hidden ${lado ? "h-[min(40dvh,320px)] md:h-[min(62dvh,460px)]" : children ? "h-[min(45dvh,420px)]" : "h-[min(70dvh,560px)]"}`}
         >
@@ -227,12 +231,12 @@ export function ImagePreview({
           )}
         </div>
         {lado && (
-          <div className="max-h-[min(62dvh,460px)] overflow-y-auto border-t border-slate-100 md:border-l md:border-t-0">
+          <div className="border-t border-slate-100 md:max-h-[min(62dvh,460px)] md:overflow-y-auto md:border-l md:border-t-0">
             {lado}
           </div>
         )}
       </div>
-      {children}
+      {children && <div className="shrink-0">{children}</div>}
     </dialog>
   );
 }
@@ -281,13 +285,15 @@ function VerFotos({
 /**
  * Ficha del producto a la derecha de la foto (SISTEMA-127): precio y stock
  * destacados arriba y los datos en dos columnas, con la etiqueta chica arriba
- * del valor; un valor largo ocupa el renglón entero.
+ * del valor; un valor largo ocupa el renglón entero. Al final, la descripción
+ * con los renglones que escribió el negocio.
  */
 function FichaAlLado({ datos }: { datos: DatoFicha[] }) {
   const de = (etiqueta: string) =>
     datos.find((dato) => dato.etiqueta === etiqueta)?.valor;
   const precio = de("Precio");
   const stock = de("Stock");
+  const descripcion = de(DESCRIPCION);
   const t = useTextosDelRubro();
   // En otro rubro el laboratorio es la marca: no va dos veces (SISTEMA-192).
   const marcaRepetida =
@@ -296,6 +302,7 @@ function FichaAlLado({ datos }: { datos: DatoFicha[] }) {
     (dato) =>
       dato.etiqueta !== "Precio" &&
       dato.etiqueta !== "Stock" &&
+      dato.etiqueta !== DESCRIPCION &&
       !(marcaRepetida && dato.etiqueta === "Marca"),
   );
   return (
@@ -334,6 +341,19 @@ function FichaAlLado({ datos }: { datos: DatoFicha[] }) {
           </div>
         ))}
       </dl>
+      {descripcion && (
+        <section
+          aria-label={DESCRIPCION}
+          className="border-t border-slate-100 pt-4"
+        >
+          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            {DESCRIPCION}
+          </h3>
+          <p className="mt-1 whitespace-pre-line break-words text-sm leading-relaxed text-slate-700">
+            {descripcion}
+          </p>
+        </section>
+      )}
     </div>
   );
 }

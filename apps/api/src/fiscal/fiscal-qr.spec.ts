@@ -35,6 +35,10 @@ describe("production fiscal QR payload preparation", () => {
       codAut: 70417054367476,
     });
     expect(decode({ ...document, totalMinor: 1n }).importe).toBe(0.01);
+    // Más de $21.474.836,47: el total ya no se guarda en un entero de 32 bits.
+    expect(decode({ ...document, totalMinor: 3_000_000_099n }).importe).toBe(
+      30000000.99,
+    );
   });
   it("includes identified recipients and omits anonymous recipient fields", () => {
     expect(
@@ -75,7 +79,7 @@ describe("production fiscal QR payload preparation", () => {
     { voucherType: 0 },
     { totalMinor: 0n },
     { totalMinor: -1n },
-    { totalMinor: 2147483648n },
+    { totalMinor: 1_000_000_000_000_000n },
     { currency: "USD" },
     { cae: "" },
     { cae: "00000000000000" },

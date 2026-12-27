@@ -16,6 +16,7 @@ const money = (minor: number) =>
 
 export function CashCloseForm({
   session,
+  registerName,
   token,
   organizationId,
   branchId,
@@ -28,6 +29,8 @@ export function CashCloseForm({
   onRejected,
 }: {
   session: CashSession;
+  /** Con varias abiertas, la confirmación dice cuál se cierra. */
+  registerName?: string;
   token: string;
   organizationId: string;
   branchId: string;
@@ -238,7 +241,7 @@ export function CashCloseForm({
       </footer>
       {confirmation && (
         <CashDialog
-          title="Confirmar cierre de caja"
+          title={`Confirmar cierre de ${registerName ?? "caja"}`}
           busy={busy}
           onClose={() => setConfirmation(undefined)}
         >

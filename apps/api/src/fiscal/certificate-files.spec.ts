@@ -161,20 +161,44 @@ describe("credential encryption", () => {
   );
 });
 
-it("rejects remote HTTP uploads and spoofed proxy headers", () => {
-  expect(() =>
-    assertCredentialTransport(false, "192.0.2.1", "https", true),
-  ).toThrow();
-  expect(() =>
-    assertCredentialTransport(false, "127.0.0.1", undefined, true),
-  ).toThrow();
-  expect(() =>
-    assertCredentialTransport(true, "192.0.2.1", undefined, true),
-  ).not.toThrow();
-  expect(() =>
-    assertCredentialTransport(false, "127.0.0.1", "https", true),
-  ).not.toThrow();
-  expect(() =>
-    assertCredentialTransport(false, "::1", undefined, false),
-  ).not.toThrow();
+describe("por dónde se puede cargar un certificado", () => {
+  const pasa = (
+    produccion: boolean,
+    desde: string,
+    pedido: { seguro?: boolean; proto?: string; host?: string } = {},
+  ) => {
+    try {
+      assertCredentialTransport(
+        {
+          secure: pedido.seguro ?? false,
+          socket: { remoteAddress: desde },
+          headers: { host: pedido.host, "x-forwarded-proto": pedido.proto },
+        },
+        produccion,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it("en producción sólo por HTTPS, y el aviso vale si viene del proxy", () => {
+    expect(pasa(true, "192.0.2.1", { seguro: true })).toBe(true);
+    expect(pasa(true, "127.0.0.1", { proto: "https" })).toBe(true);
+    expect(pasa(true, "192.0.2.1", { proto: "https" })).toBe(false);
+    expect(pasa(true, "127.0.0.1")).toBe(false);
+    expect(pasa(true, "172.18.0.1", { host: "localhost:3000" })).toBe(false);
+  });
+
+  it("en la PC de pruebas, entrando por localhost también con Docker", () => {
+    expect(pasa(false, "::1")).toBe(true);
+    expect(pasa(false, "172.18.0.1", { host: "localhost:3000" })).toBe(true);
+    expect(pasa(false, "172.18.0.1", { host: "127.0.0.1:3002" })).toBe(true);
+    expect(pasa(false, "192.168.0.7", { host: "192.168.0.5:3000" })).toBe(
+      false,
+    );
+    expect(pasa(false, "192.168.0.7", { host: "localhost.ajeno.com" })).toBe(
+      false,
+    );
+  });
 });

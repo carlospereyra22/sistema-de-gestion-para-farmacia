@@ -19,12 +19,12 @@ import {
 } from "./fiscal-credentials.dto";
 import { assertCredentialTransport } from "./credential-transport";
 import { ArcaConnectionService } from "./arca-connection.service";
-import { PrismaService } from "../prisma/prisma.service";
 import { IsBoolean, IsInt, IsUUID, Min, Max } from "class-validator";
-import { ProductionConfigurationService } from "./production-configuration.service";
+import { ConfiguracionFiscalService } from "./configuracion-fiscal.service";
+import { PUNTO_MAXIMO } from "./puntos-arca";
 class ActivateProductionDto {
   @IsUUID() branchId!: string;
-  @IsInt() @Min(1) @Max(99999) point!: number;
+  @IsInt() @Min(1) @Max(PUNTO_MAXIMO) point!: number;
   @IsBoolean() exclusive!: boolean;
 }
 
@@ -35,8 +35,7 @@ export class FiscalProductionController {
   constructor(
     private readonly credentials: FiscalCredentialsService,
     private readonly connection: ArcaConnectionService,
-    private readonly prisma: PrismaService,
-    private readonly configurations: ProductionConfigurationService,
+    private readonly configurations: ConfiguracionFiscalService,
   ) {}
   @Post("activate")
   @Header("Cache-Control", "no-store")
@@ -55,12 +54,7 @@ export class FiscalProductionController {
     );
   }
   private secure(req: AuthenticatedRequest) {
-    assertCredentialTransport(
-      req.secure,
-      req.socket.remoteAddress,
-      req.headers["x-forwarded-proto"],
-      process.env.NODE_ENV === "production",
-    );
+    assertCredentialTransport(req);
   }
   @Get("credentials")
   @Header("Cache-Control", "no-store")
@@ -99,7 +93,8 @@ export class FiscalProductionController {
     this.secure(req);
     return this.credentials.upload(req.auth!.sub, org, input, "PRODUCTION");
   }
-  // Separate calls fit the public web proxy timeout. Tokens never reach the browser.
+  // Las dos prueban el certificado de la empresa, aunque hoy facture con la
+  // autorización. Van separadas: juntas pasan el tiempo máximo del servidor web.
   @Post("authenticate")
   @Header("Cache-Control", "no-store")
   async authenticate(
@@ -108,7 +103,7 @@ export class FiscalProductionController {
   ) {
     this.secure(req);
     await conRechazoDeArca(
-      this.connection.access(req.auth!.sub, org, "setup", "PRODUCTION"),
+      this.connection.accesoConCertificado(req.auth!.sub, org, "PRODUCTION"),
     );
     return {
       environment: "PRODUCTION",
@@ -124,18 +119,15 @@ export class FiscalProductionController {
   ) {
     this.secure(req);
     const access = await conRechazoDeArca(
-      this.connection.access(req.auth!.sub, org, "setup", "PRODUCTION", true),
+      this.connection.accesoConCertificado(
+        req.auth!.sub,
+        org,
+        "PRODUCTION",
+        true,
+      ),
     );
     const points = await conRechazoDeArca(this.connection.points(access));
-    await this.prisma.fiscalCredential.updateMany({
-      where: {
-        organizationId: org,
-        environment: "PRODUCTION",
-        version: access.version,
-        representedCuit: access.cuit,
-      },
-      data: { verifiedAt: new Date() },
-    });
+    await this.connection.anotarCertificado(org, "PRODUCTION", access);
     return {
       environment: "PRODUCTION",
       points: points.map((p) => ({ number: p.number })),

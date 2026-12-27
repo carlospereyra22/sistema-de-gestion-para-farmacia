@@ -162,7 +162,7 @@ export class ReportDetalleData {
       .map((row) => sinClave(row, "amount"));
   }
 
-  /** Vendido con factura C o sólo comprobante interno, total y por tramo. */
+  /** Vendido con factura o sólo comprobante interno, total y por tramo. */
   async comprobantes(sales: Prisma.Sql, unit: string, buckets: string[]) {
     const rows = await this.prisma.$queryRaw<
       { kind: string; bucket: string; tickets: number; amount: bigint }[]

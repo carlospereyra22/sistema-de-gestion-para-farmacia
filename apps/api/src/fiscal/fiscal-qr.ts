@@ -3,6 +3,8 @@ import {
   readFiscalProfile,
   validateFiscalDraft,
 } from "../organizations/fiscal-profile";
+import { TOPE_COMPROBANTE_MINOR } from "./comprobante-arca";
+import { PUNTO_MAXIMO } from "./puntos-arca";
 
 // Pure preparation utility: no endpoint, authorization, or issuance side effects.
 // Only consume a persisted, authorized production document, never a browser draft.
@@ -49,7 +51,7 @@ export function fiscalQrUrl(document: FiscalQrDocument): string {
     document.currency !== "PES" ||
     typeof document.totalMinor !== "bigint" ||
     document.totalMinor <= 0n ||
-    document.totalMinor > 2147483647n ||
+    document.totalMinor > TOPE_COMPROBANTE_MINOR ||
     !/^[1-9]\d{13}$/.test(document.cae)
   )
     invalid();
@@ -77,7 +79,7 @@ export function fiscalQrUrl(document: FiscalQrDocument): string {
     ver: 1,
     fecha: document.date,
     cuit: Number(document.issuerCuit),
-    ptoVta: integer(document.point, 99999),
+    ptoVta: integer(document.point, PUNTO_MAXIMO),
     tipoCmp: integer(document.voucherType, 999),
     nroCmp: integer(document.number, 99999999),
     importe: Number(document.totalMinor) / 100,

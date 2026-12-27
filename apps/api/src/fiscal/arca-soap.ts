@@ -98,7 +98,7 @@ export function communicationHint(operation: string) {
     return "No repitas la venta: consultá el resultado de la factura.";
   if (operation === "FECompConsultar")
     return "No se emitió nada en esta consulta. Volvé a consultar en unos minutos.";
-  return "No se emitió ningún comprobante en este paso. Volvé a intentarlo.";
+  return "No se emitió ningún comprobante en este paso. Se puede volver a probar en unos minutos.";
 }
 /** Código y texto corto de una falla SOAP de ARCA, sin datos sensibles. */
 export function codigoDeFalla(fault: unknown) {
@@ -107,6 +107,57 @@ export function codigoDeFalla(fault: unknown) {
     .replace(/[^\w .:,áéíóúñÁÉÍÓÚÑ-]/g, "")
     .trim()
     .slice(0, 160);
+}
+/** No es un rechazo: el acceso de ARCA o el servicio están caídos. */
+export const arcaCaida = (codigo: string) =>
+  /\bwsaa\.|\bwsn\.unavailable/i.test(codigo);
+/**
+ * Por qué ARCA no dio el acceso y qué hacer. ARCA manda el código en
+ * `faultcode` y la explicación en `faultstring`: acá llegan los dos juntos.
+ */
+export function motivoDelRechazo(
+  codigo: string,
+  environment: FiscalEnvironment,
+) {
+  if (arcaCaida(codigo))
+    return "ARCA no está disponible en este momento. No se emitió ningún comprobante: probá de nuevo en unos minutos.";
+  const real = environment === "PRODUCTION";
+  const motivos: [RegExp, string][] = [
+    [
+      /alreadyAuthenticated/i,
+      "ARCA ya emitió un acceso vigente para este certificado. Esperá su vencimiento o usá la instalación que lo solicitó.",
+    ],
+    [
+      /notAuthorized|not\.authorized/i,
+      real
+        ? "En el Administrador de Relaciones de ARCA autorizá este Computador Fiscal para «Facturación Electrónica»."
+        : "En WSASS autorizá el alias para el servicio wsfe y el CUIT representado.",
+    ],
+    [
+      /cert\.untrusted/i,
+      real
+        ? "No reconoce el certificado. Revisá que sea el de facturación real y no el de prueba, que se saca en WSASS."
+        : "No reconoce el certificado. Revisá que sea el de prueba, que se saca en WSASS, y no el de facturación real.",
+    ],
+    [
+      /cert\.expired/i,
+      "El certificado venció: hay que pedir uno nuevo en ARCA.",
+    ],
+    [
+      /cert\.invalid/i,
+      "El certificado todavía no empezó a valer. Probá de nuevo en unos minutos.",
+    ],
+    [
+      /generationTime|expirationTime/i,
+      "La fecha y la hora del servidor no coinciden con las de ARCA.",
+    ],
+  ];
+  const motivo =
+    motivos.find(([patron]) => patron.test(codigo))?.[1] ??
+    (real
+      ? "Revisá el certificado de PRODUCCIÓN, su asociación a WSFE y el CUIT representado en el Administrador de Relaciones de ARCA. No uses el certificado de WSASS de pruebas."
+      : "Revisá certificado, autorización WSASS y fecha/hora del servidor.");
+  return `ARCA rechazó la conexión. ${motivo}`;
 }
 /** Error del padrón de ARCA, en palabras de la farmacia. Nunca el cuerpo SOAP. */
 export function padronFault(fault: string) {
@@ -148,6 +199,7 @@ export class ArcaSoap {
       !(
         kind === "wsfe" &&
         [
+          "FEDummy",
           "FEParamGetPtosVenta",
           "FECompConsultar",
           "FECompUltimoAutorizado",
@@ -219,33 +271,20 @@ export class ArcaSoap {
       }
     } catch {
       throw new BadGatewayException(
-        `No se pudo completar la comunicación con ARCA ${environment === "PRODUCTION" ? "producción" : "homologación"}. ${communicationHint(operation)}`,
+        `${environment === "PRODUCTION" ? "ARCA" : "La ARCA de prueba"} no respondió. ${communicationHint(operation)}`,
       );
     }
     const envelope = obj(parseXml(xml).Envelope);
     const payload = obj(envelope.Body);
     if (payload.Fault) {
-      const fault = str(obj(payload.Fault).faultstring);
-      if (kind === "padron") throw padronFault(fault);
-      const hint =
-        environment === "PRODUCTION"
-          ? /alreadyAuthenticated/i.test(fault)
-            ? "ARCA ya emitió un acceso vigente. Usá la instalación que lo solicitó o esperá su vencimiento."
-            : "Revisá el certificado de PRODUCCIÓN, su asociación a WSFE y el CUIT representado en el Administrador de Relaciones de ARCA. No uses el certificado de WSASS de pruebas."
-          : /alreadyAuthenticated/i.test(fault)
-            ? "ARCA ya emitió un acceso vigente para este certificado. Esperá su vencimiento o usá la instalación que lo solicitó."
-            : /notAuthorized|not.authorized/i.test(fault)
-              ? "En WSASS autorizá el alias para el servicio wsfe y el CUIT representado."
-              : /untrusted/i.test(fault)
-                ? "El certificado no fue aceptado por homologación. Revisá que sea el certificado de pruebas de WSASS."
-                : "Revisá certificado, autorización WSASS y fecha/hora del servidor.";
+      const codigo = codigoDeFalla(payload.Fault);
+      if (kind === "padron") throw padronFault(codigo);
       // Never return SOAP bodies: they can contain credentials. El código de
       // ARCA (p. ej. coe.notAuthorized) sí, para saber qué pasó.
-      const error = new BadGatewayException(
-        `ARCA rechazó la conexión. ${hint}`,
+      throw Object.assign(
+        new BadGatewayException(motivoDelRechazo(codigo, environment)),
+        { arcaFault: codigo },
       );
-      Object.assign(error, { arcaFault: codigoDeFalla(payload.Fault) });
-      throw error;
     }
     const result = obj(payload[`${operation}Response`]);
     if (!Object.keys(result).length)

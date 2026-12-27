@@ -9,7 +9,8 @@ export type FiltroHistorialVentas = {
   from?: string;
   to?: string;
   status?: "COMPLETED" | "CANCELLED";
-  documentType?: "INTERNAL" | "INVOICE";
+  /** NOTA_DEBITO: un cargo sumado a una factura (SISTEMA-207). */
+  documentType?: "INTERNAL" | "INVOICE" | "NOTA_DEBITO";
   method?: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER" | "MERCADO_PAGO";
   /** Comienzo del código interno (los primeros caracteres del id). */
   q?: string;
@@ -65,7 +66,12 @@ export function whereHistorialVentas(
       ...(filtro.to ? { lt: diaSiguiente(filtro.to) } : {}),
     };
   if (filtro.status) where.status = filtro.status;
-  if (filtro.documentType) where.documentType = filtro.documentType;
+  if (filtro.documentType === "NOTA_DEBITO")
+    where.debitNoteOfId = { not: null };
+  else if (filtro.documentType) {
+    where.documentType = filtro.documentType;
+    where.debitNoteOfId = null;
+  }
   if (filtro.method) where.payments = { some: { method: filtro.method } };
   if (filtro.customerId)
     where.customerId =

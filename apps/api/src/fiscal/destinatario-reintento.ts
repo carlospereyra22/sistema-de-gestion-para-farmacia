@@ -34,6 +34,9 @@ export async function destinatarioParaReintento(
           billingVatCondition: true,
           billingTaxId: true,
           document: true,
+          billingAddress: true,
+          billingCity: true,
+          billingProvince: true,
         },
       })
     : null;

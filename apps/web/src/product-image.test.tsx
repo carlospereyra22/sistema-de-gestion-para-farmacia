@@ -9,6 +9,7 @@ import {
   ProductFormImage,
 } from "./product-image";
 import { isOutsideDialog } from "./lib/dialog-bounds";
+import type { DatoFicha } from "./lib/ficha-producto";
 import { productImageCache, productImageKey } from "./lib/product-image-cache";
 
 const props = { token: "test", organizationId: "org", name: "ACTRON" };
@@ -124,6 +125,28 @@ describe("manual product images", () => {
       expect(varias).toContain(texto);
     expect(dibujar(["data:a"])).not.toContain("Foto siguiente");
     expect(dibujar([])).toContain("Subir fotos");
+  });
+  it("al lado de la foto se lee la descripción, con sus renglones", () => {
+    const dibujar = (ficha: DatoFicha[]) =>
+      renderToStaticMarkup(
+        <FotosDialog
+          name="ACTRON"
+          ficha={ficha}
+          iniciales={[{ dataUrl: "data:a" }]}
+          immediate
+          onClose={() => undefined}
+          onCommit={() => undefined}
+        />,
+      );
+    const datos = [{ etiqueta: "Presentación", valor: "x 10" }];
+    const html = dibujar([
+      ...datos,
+      { etiqueta: "Descripción", valor: "Alivia el dolor.\nCaja de 10." },
+    ]);
+    expect(html).toContain('<section aria-label="Descripción"');
+    expect(html).toContain("Alivia el dolor.\nCaja de 10.");
+    expect(html).toContain("whitespace-pre-line");
+    expect(dibujar(datos)).not.toContain("Descripción");
   });
   it("offers upload without automatic image lookup", () => {
     const html = renderToStaticMarkup(

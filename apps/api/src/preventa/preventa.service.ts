@@ -696,6 +696,7 @@ export class PreventaService {
           name: true,
           brand: true,
           presentation: true,
+          descripcionCatalogo: true,
           categoryId: true,
           laboratoryId: true,
           isMedication: true,
@@ -726,6 +727,7 @@ export class PreventaService {
           name: producto.name,
           brand: producto.brand ?? producto.laboratory?.name ?? null,
           presentation: producto.presentation,
+          descripcion: producto.descripcionCatalogo,
           hasImage: Boolean(producto.image),
           imageVersion: producto.image
             ? producto.image.updatedAt.getTime().toString(36)

@@ -9,7 +9,7 @@ import { stockLevel } from "./lib/stock-level";
 import { useMinimoDe } from "./lib/stock-minimos";
 import { ProductThumbnail } from "./product-image";
 import { useTextosDelRubro } from "./lib/empresas";
-import { fichaDeProducto } from "./lib/ficha-producto";
+import { fichaDeModelo, fichaDeProducto } from "./lib/ficha-producto";
 import { Espera } from "./espera";
 
 const money = (minor: string | number) =>
@@ -183,7 +183,11 @@ export function SaleCatalogTable({
                       name={nombre}
                       version={product.image?.updatedAt}
                       preview={false}
-                      ficha={fichaDeProducto(product, { stock: available })}
+                      ficha={
+                        grupo
+                          ? fichaDeModelo(product, grupo)
+                          : fichaDeProducto(product, { stock: available })
+                      }
                     />
                     <div className="min-w-0">
                       <span

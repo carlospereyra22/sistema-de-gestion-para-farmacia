@@ -1003,6 +1003,8 @@ export const getMiActividad = (slug: string) =>
 
 /** Factura de ARCA autorizada, con lo que guardó la farmacia al emitirla. */
 export type FacturaDelPortal = {
+  /** Una nota de débito es un cargo que se suma a una factura. */
+  clase?: "FACTURA" | "NOTA_DEBITO";
   letra: "A" | "B" | "C";
   codigo: string;
   numero: string;
@@ -1021,6 +1023,7 @@ export type FacturaDelPortal = {
     nombre: string | null;
     documento: string | null;
     condicionIva: string | null;
+    domicilio?: string | null;
   };
   renglones: {
     descripcion: string;
@@ -1028,13 +1031,19 @@ export type FacturaDelPortal = {
     precioUnitarioMinor: string;
     descuentoMinor: string;
     importeMinor: string;
+    /** Sólo en la A: «IVA 21 %». Los precios van sin IVA. */
+    alicuota?: string | null;
   }[];
   subtotalMinor: string;
   descuentoMinor: string;
   totalMinor: string;
+  iva?: ComprobanteParaImprimir["iva"];
+  leyendas?: string[];
   cae: string;
   vencimientoCae: string | null;
   qrUrl: string | null;
+  /** Nota de débito: el número de la factura a la que se suma. */
+  asociado?: string | null;
 };
 
 export type ComprobanteDeCuenta = {

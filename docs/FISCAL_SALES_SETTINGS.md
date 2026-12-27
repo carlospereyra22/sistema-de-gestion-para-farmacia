@@ -5,7 +5,7 @@ El botón `…` junto a Factura abre un diálogo fuera del panel desplazable de 
 - Receptor por defecto: Consumidor final, con nombre y DNI/CUIT opcionales.
 - Alternativa: datos fiscales del cliente seleccionado, leídos y validados nuevamente por la API. El cliente comercial y su cuenta corriente no se modifican.
 - `GET organizations/:org/branches/:branch/sales/fiscal-options` exige SALE_MANAGE y BranchAccessGuard. Informa sólo los tipos soportados por el emisor y el motor existente. No consulta ARCA ni emite.
-- `fiscalOptions` de la confirmación se valida con DTO y reglas de negocio. El servidor no acepta otros tipos aunque se altere el HTML. Se conserva el receptor en `FiscalTrial.saleSnapshot` dentro de la transacción de venta.
+- `fiscalOptions` de la confirmación se valida con DTO y reglas de negocio. El servidor no acepta otros tipos aunque se altere el HTML. Se conserva el receptor en `FiscalDocument.saleSnapshot` dentro de la transacción de venta.
 - Confirmar, descartar o vaciar restablece las opciones por venta. Cancelar el diálogo no guarda. Las opciones no se guardan en localStorage.
 - Un reintento conserva el comprobante de la operación original. Nunca reemplaza sus datos fiscales ni vuelve a cobrar.
 

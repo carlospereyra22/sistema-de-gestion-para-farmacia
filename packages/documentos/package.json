@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@gestion/fiscal": "workspace:*",
     "qrcode": "1.5.4"
   },
   "devDependencies": {

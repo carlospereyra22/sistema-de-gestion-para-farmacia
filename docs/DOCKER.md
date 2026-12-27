@@ -167,8 +167,9 @@ con una clave propia de esta PC (`.cache/docker-local/clave-fiscal.env`, se crea
 sola y no se versiona), sólo en la copia de Docker. Se convierten, **para cada
 farmacia**, la clave privada del certificado y los tickets de acceso vigentes
 (si Docker pidiera un ticket nuevo mientras el de la app nativa sigue vigente,
-ARCA lo rechazaría); además el certificado del padrón de la plataforma y el
-segundo factor del superadmin. Las credenciales de **producción** no se copian:
+ARCA lo rechazaría); además el certificado del padrón de la plataforma, el del
+proveedor que firma por las empresas (SISTEMA-207) y el segundo factor del
+superadmin. Las credenciales de **producción** no se copian:
 en la PC no se usan.
 
 Si al facturar en Docker aparece "No se pudo abrir la clave técnica protegida",

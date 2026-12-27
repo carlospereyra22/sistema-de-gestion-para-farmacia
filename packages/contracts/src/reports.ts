@@ -272,7 +272,7 @@ export type ReportSales = ReportResponse<
     }[];
     /** Ventas netas por laboratorio, con el período comparado (SISTEMA-137). */
     laboratories?: ReportLaboratorySalesRow[];
-    /** Con factura C o sólo comprobante interno (SISTEMA-137). */
+    /** Con factura o sólo comprobante interno (SISTEMA-137). */
     documents?: ReportDocumentSplit[];
     /** Lo facturado de cada tipo de comprobante por tramo (SISTEMA-137). */
     documentTrend?: {

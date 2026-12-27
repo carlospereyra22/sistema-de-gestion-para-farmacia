@@ -227,7 +227,7 @@ contraseña y se sincroniza con su dueño.
   - un egreso mayor al efectivo se acepta y se marca (`EGRESO_SUPERA_EFECTIVO`);
   - un movimiento que llega con la caja ya cerrada no entra en ese cierre (`MOVIMIENTO_RETENIDO`);
   - un cierre cuyo esperado no es el que vio la PC, o de una caja ya cerrada, queda marcado (`CIERRE_DISTINTO`);
-  - quien abre teniendo otra caja abierta: `OTRA_CAJA_ABIERTA`.
+  - `OTRA_CAJA_ABIERTA`: sólo en avisos anteriores al 27/12/2026; ahora se pueden tener varias cajas abiertas.
 - **Cerrar caja sin conexión** no espera a que se envíen las ventas pendientes: el cierre va después de ellas. Con conexión sigue bloqueado mientras haya ventas por enviar.
 - **Orden**: si la sesión conectada no puede mandar algo (de otro usuario sin firma, o sin permiso), lo que vino después en esa sucursal espera. Una venta nunca llega antes que la apertura de su caja.
 - **Red de seguridad**: si igual una venta llegó antes que la apertura de su caja (quedó en cobros pendientes con aviso `CAJA_CERRADA`), al llegar la apertura pasa sola a esa caja, como venta y con su hora original, y el aviso se resuelve. Fuera de ese caso, los cobros pendientes se siguen asignando a mano (decisión del usuario del 08/11/2026, se mantiene la del 17/10).

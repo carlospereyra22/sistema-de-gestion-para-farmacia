@@ -54,6 +54,8 @@ const RUTAS_NO_GUARDADAS = [
   // Recibir de otra empresa necesita internet: a qué producto entra y con qué
   // precio sólo vale recién consultado (SISTEMA-203).
   /\/transfers\/[^/]+\/recepcion(\/buscar)?$/,
+  // Los puntos de venta y su numeración se le preguntan a ARCA (SISTEMA-207).
+  /\/vinculo-arca\/puntos(\/|$)/,
 ];
 
 // Nombres y cantidades de listas se guardan para selectores. Una página

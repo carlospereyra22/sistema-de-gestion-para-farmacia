@@ -35,6 +35,7 @@ menú) y la skill `selectores-web`.
 | Lista larga con búsqueda    | `SearchableSaleSelect`                                        | `searchable-sale-select.tsx`                       |
 | Fechas                      | `SelectorFecha` (nunca `<input type="date">`)                 | `selector-fecha.tsx`                               |
 | Importes                    | `MoneyInput`                                                  | `money-input.tsx`                                  |
+| Subir un archivo            | `CampoDeArchivo` (nunca `<input type="file">` a la vista)     | `campo-de-archivo.tsx`                             |
 | Botones                     | `Boton` (primario, secundario, suave, peligro) y `botonTexto` | `boton.tsx`, `lib/botones.ts`                      |
 | Botón de la barra de arriba | `BotonEncabezado` (ícono en recuadro + dos líneas)            | `boton-encabezado.tsx`                             |
 | Prender o apagar opciones   | `FilaConLlave` (ícono, texto e interruptor)                   | `fila-con-llave.tsx`                               |

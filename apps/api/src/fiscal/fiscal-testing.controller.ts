@@ -16,9 +16,10 @@ import { ArcaConnectionService } from "./arca-connection.service";
 import { FiscalTrialService } from "./fiscal-trial.service";
 import { AllowWhenReadOnly } from "../platform/subscription-gate";
 import { conRechazoDeArca } from "./arca-rechazo";
+import { PUNTO_MAXIMO } from "./puntos-arca";
 class TrialDto {
   @IsUUID() requestId!: string;
-  @IsInt() @Min(1) @Max(99999) point!: number;
+  @IsInt() @Min(1) @Max(PUNTO_MAXIMO) point!: number;
   @Equals(true) confirmHomologation!: boolean;
 }
 @Controller("organizations/:organizationId/fiscal-testing")

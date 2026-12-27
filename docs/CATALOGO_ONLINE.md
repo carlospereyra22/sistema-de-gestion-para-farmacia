@@ -609,6 +609,12 @@ abierta de la sucursal o, sin caja, a Cobros pendientes; cuenta corriente suma a
 deuda. Ya no hace falta cargarlo a mano en Ventas; los pedidos anteriores, sin forma de
 pago, siguen así.
 
+**Factura al entregar (SISTEMA-207):** si la empresa factura, al marcar Entregado se elige
+Factura o comprobante interno. Viene elegido el que la empresa puso para empezar cada cobro
+(Organización → Facturación) y, si el pedido ya se pagó por internet, Factura.
+La letra sale de los datos de facturación del cliente, que después la ve en Mi cuenta y en
+Mis pedidos.
+
 ## Formas de pago configurables (SISTEMA-179, 20/12/2026)
 
 Pedido del usuario: que cada farmacia elija cómo le pagan en el catálogo. Antes se

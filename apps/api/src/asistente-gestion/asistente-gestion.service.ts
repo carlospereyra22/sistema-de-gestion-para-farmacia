@@ -33,6 +33,10 @@ import { accountToday } from "../accounts/account-due-date";
 import { AccountsService } from "../accounts/accounts.service";
 import { PuntosService } from "../accounts/puntos.service";
 import { CashService } from "../cash/cash.service";
+import {
+  COMPROBANTE_DE_LA_VENTA,
+  numeroDelComprobante,
+} from "../fiscal/factura-de-la-venta";
 import { MedicineCatalogService } from "../catalog/medicine-catalog.service";
 import { readCashSettings } from "../cash/cash-settings";
 import { InventoryService } from "../inventory/inventory.service";
@@ -1758,25 +1762,17 @@ export class AsistenteGestionService {
       ? /(\d{1,5})\s*-\s*(\d{1,8})/.exec(pedido.numero)
       : null;
     if (factura) {
-      const donde = {
-        organizationId: c.organizationId,
-        kind: "INVOICE",
-        point: Number(factura[1]),
-        number: Number(factura[2]),
-      };
-      const [prod, prueba] = await Promise.all([
-        this.prisma.fiscalDocument.findMany({
-          where: donde,
-          select: { sourceSaleId: true },
-        }),
-        this.prisma.fiscalTrial.findMany({
-          where: donde,
-          select: { sourceSaleId: true },
-        }),
-      ]);
-      ids = [...prod, ...prueba].flatMap((f) =>
-        f.sourceSaleId ? [f.sourceSaleId] : [],
-      );
+      // Los dos ambientes: también encuentra una venta con factura de prueba.
+      const encontradas = await this.prisma.fiscalDocument.findMany({
+        where: {
+          organizationId: c.organizationId,
+          kind: COMPROBANTE_DE_LA_VENTA,
+          point: Number(factura[1]),
+          number: Number(factura[2]),
+        },
+        select: { sourceSaleId: true },
+      });
+      ids = encontradas.map((f) => f.sourceSaleId);
     } else if (pedido.numero) {
       rango = rangoDeCodigo(pedido.numero);
       if (!rango)
@@ -1856,27 +1852,23 @@ export class AsistenteGestionService {
         irA: "Ventas",
       };
     const saleIds = ventas.map((v) => v.id);
-    const datosFiscales = {
-      sourceSaleId: true,
-      voucherType: true,
-      point: true,
-      number: true,
-    } as const;
-    const deEsas = {
-      organizationId: c.organizationId,
-      kind: "INVOICE",
-      status: "AUTHORIZED",
-      sourceSaleId: { in: saleIds },
-      number: { not: null },
-    };
-    const [facturas, pruebas, pedidos, clientes] = await Promise.all([
+    const [facturas, pedidos, clientes] = await Promise.all([
+      // Los dos ambientes, como el Historial.
       this.prisma.fiscalDocument.findMany({
-        where: deEsas,
-        select: datosFiscales,
-      }),
-      this.prisma.fiscalTrial.findMany({
-        where: deEsas,
-        select: datosFiscales,
+        where: {
+          organizationId: c.organizationId,
+          kind: COMPROBANTE_DE_LA_VENTA,
+          status: "AUTHORIZED",
+          sourceSaleId: { in: saleIds },
+          number: { not: null },
+        },
+        select: {
+          sourceSaleId: true,
+          status: true,
+          voucherType: true,
+          point: true,
+          number: true,
+        },
       }),
       this.prisma.catalogOrder.findMany({
         where: {
@@ -1900,20 +1892,13 @@ export class AsistenteGestionService {
       }),
     ]);
     const nombreDe = new Map(clientes.map((x) => [x.id, x.name]));
-    // La de producción pisa a la de prueba (como el Historial).
-    const facturaDe = new Map<string, (typeof pruebas)[number]>();
-    for (const f of [...pruebas, ...facturas])
-      if (f.sourceSaleId) facturaDe.set(f.sourceSaleId, f);
+    const facturaDe = new Map(facturas.map((f) => [f.sourceSaleId, f]));
     const pedidoDe = new Map(pedidos.map((p) => [p.id, p.number]));
     const renglones = ventas.map((v) => {
       const f = facturaDe.get(v.id);
       const comprobante =
-        f && f.number !== null
-          ? `Fact. ${f.voucherType === 11 ? "C" : f.voucherType === 6 ? "B" : ""} ${String(f.point).padStart(5, "0")}-${String(f.number).padStart(8, "0")}`.replace(
-              "  ",
-              " ",
-            )
-          : `Compr. interno ${v.id.slice(0, 8).toUpperCase()}`;
+        (f && numeroDelComprobante(f)) ||
+        `Compr. interno ${v.id.slice(0, 8).toUpperCase()}`;
       const fecha = fechaYHora(v.completedAt ?? v.createdAt);
       const origen = v.catalogOrderId
         ? `Catálogo online (pedido #${pedidoDe.get(v.catalogOrderId) ?? "?"})`
@@ -2985,10 +2970,12 @@ export class AsistenteGestionService {
         closedAt: null,
         cashRegisterId: { in: registros.map((r) => r.id) },
       },
-      select: { id: true, cashRegisterId: true },
+      select: { id: true, cashRegisterId: true, openedById: true },
     });
     const sesiones = abiertas.map((x) => ({
       id: x.id,
+      cashRegisterId: x.cashRegisterId,
+      openedByCurrentUser: x.openedById === c.actorId,
       nombre: registros.find((r) => r.id === x.cashRegisterId)?.name ?? "Caja",
     }));
     const cuenta = cuentas?.find((x) => x.id === cliente.uno.id);

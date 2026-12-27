@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { SaleFiscalCapabilities } from "@gestion/contracts";
 
+import { Ayuda } from "./ayuda";
 import { Boton } from "./boton";
 import {
   AvisoDeDetalle,
@@ -32,7 +33,7 @@ import {
 import { EnviarAArca } from "./enviar-a-arca";
 import { FilaConLlave } from "./fila-con-llave";
 import { IconoMercadoPago } from "./icono-mercado-pago";
-import type { Sale } from "./lib/api";
+import { requeueSaleInvoice, type Sale } from "./lib/api";
 import { cobroDeVenta } from "./lib/cobro-de-venta";
 import {
   descuentosDeRenglon,
@@ -41,10 +42,13 @@ import {
 } from "./lib/descuentos-venta";
 import { fechaYHora, pesos } from "./lib/finanzas";
 import type { VentaDelHistorial } from "./lib/historial-con-pendientes";
+import { aQueSeSuma } from "./lib/nota-debito";
 import { facturaRechazada, numeroDeVenta } from "./lib/numero-venta";
+import type { ClienteAFacturar } from "./lib/sale-fiscal-options";
 import { useTaparDetalle } from "./lib/tapar-detalle";
 import { useUnaVez } from "./lib/una-vez";
 import { NotaCreditoBoton } from "./nota-credito-dialogo";
+import { NotaDebitoBoton } from "./nota-debito-dialogo";
 import { ReintentarFactura } from "./reintentar-factura";
 import {
   DescuentoDeRenglonDetalle,
@@ -75,58 +79,94 @@ export function DetalleDeVenta({
   organizationId,
   branchId,
   sale,
-  customerName,
+  cliente,
   origen,
   producto,
   capabilities,
   puedeAnular,
   puedeDevolver,
+  puedeDebitar,
+  puedeFiar,
   onAnular,
   onCreditNote,
   onRetryInvoice,
   onInvoiced,
   onPrint,
+  onVerComprobante,
   onClose,
 }: {
   token: string;
   organizationId: string;
   branchId: string;
   sale: VentaDelHistorial;
-  /** Nombre del cliente; sin él, la venta fue a público general. */
-  customerName?: string;
+  /** Sin cliente, la venta fue a público general. */
+  cliente?: ClienteAFacturar;
   /** De dónde vino: «Mostrador», «Catálogo online · Pedido #12». */
   origen: string;
   producto: (productId: string | null) => ProductoLocal | undefined;
   capabilities?: SaleFiscalCapabilities | null;
   puedeAnular: boolean;
   puedeDevolver: boolean;
+  /** Cobrar conceptos a mano y a cuenta: hacen falta para la nota de débito. */
+  puedeDebitar: boolean;
+  puedeFiar: boolean;
   /** Devuelve el aviso de lo que pasó; si no se pudo, falla con el motivo. */
   onAnular: (motivo: string, devolverMercadoPago?: boolean) => Promise<string>;
   onCreditNote: () => void;
   onRetryInvoice: () => void;
   onInvoiced: () => void;
   onPrint: () => void;
+  /** Abre el comprobante de otra venta: el de una nota de débito. */
+  onVerComprobante: (saleId: string, interna: boolean) => void;
   onClose: () => void;
 }) {
   const [abierto, setAbierto] = useState<"anular" | "reintentar">();
   const [aviso, setAviso] = useState("");
+  const [error, setError] = useState("");
+  const { enviando, unaVez } = useUnaVez();
   // Recién anulada: no vuelve a decir «Confirmada» hasta que llega la página.
   const [anulada, setAnulada] = useState(false);
   const vigente = sale.status === "COMPLETED" && !anulada;
   const porEnviar = Boolean(sale.porEnviar);
   const numero = numeroDeVenta(sale);
   const esFactura = sale.documentType === "INVOICE";
+  // Un cargo sumado a otra venta: se guarda como una más (SISTEMA-207).
+  const debitaA = sale.notaDeDebitoDe;
+  const comprobante = debitaA ? "nota de débito" : "factura";
+  // Quedaría cobrado un cargo de una venta que ya no existe.
+  const conNotaInterna = !esFactura && Boolean(sale.notasDebito);
   const rechazada = vigente && Boolean(facturaRechazada(sale));
   const cobro = cobroDeVenta(sale);
   const unMedio = cobro.partes.length === 1 ? cobro.partes[0] : undefined;
   const IconoDelCobro = unMedio ? MEDIOS[unMedio.method].Icono : Wallet;
   const descuentos = descuentosDeVenta(sale.items);
   const unidades = sale.items.reduce((suma, item) => suma + item.quantity, 0);
+  const reenviada = () => {
+    setAviso(
+      `Se volvió a enviar la ${comprobante} a ARCA. El estado se actualiza solo.`,
+    );
+    onRetryInvoice();
+  };
+  // Una nota de débito sale a nombre de quien dice su factura: no se elige.
+  const reenviar = () =>
+    void unaVez(async () => {
+      setError("");
+      try {
+        await requeueSaleInvoice(token, organizationId, branchId, sale.id);
+        reenviada();
+      } catch (causa) {
+        setError(
+          causa instanceof Error
+            ? causa.message
+            : "No se pudo volver a emitir la nota de débito.",
+        );
+      }
+    });
 
   return (
     <VentanaDeDetalle
       icono={<ReceiptText size={20} />}
-      titulo={`Venta ${numero.interno}`}
+      titulo={`${debitaA ? "Nota de débito" : "Venta"} ${numero.interno}`}
       marcas={
         <>
           {porEnviar ? (
@@ -138,6 +178,9 @@ export function DetalleDeVenta({
           )}
           {sale.notasCredito ? (
             <Marca tono="ambar">Con nota de crédito</Marca>
+          ) : null}
+          {sale.notasDebito ? (
+            <Marca tono="ambar">Con nota de débito</Marca>
           ) : null}
         </>
       }
@@ -152,14 +195,21 @@ export function DetalleDeVenta({
         <div className="flex flex-wrap items-center justify-end gap-2">
           {/* Con una nota de crédito ya no se puede anular (lo rechaza la API). */}
           {vigente && !porEnviar && puedeAnular && !sale.notasCredito ? (
-            <Boton
-              variante="peligro"
-              icono={<Ban size={15} />}
-              onClick={() => setAbierto("anular")}
-              className="sm:mr-auto"
-            >
-              Anular venta
-            </Boton>
+            <span className="inline-flex items-center gap-1.5 sm:mr-auto">
+              <Boton
+                variante="peligro"
+                icono={<Ban size={15} />}
+                disabled={conNotaInterna}
+                onClick={() => setAbierto("anular")}
+              >
+                {debitaA ? "Anular nota" : "Anular venta"}
+              </Boton>
+              {conNotaInterna ? (
+                <Ayuda titulo="Por qué no se puede anular">
+                  Tiene una nota de débito. Anulá primero la nota.
+                </Ayuda>
+              ) : null}
+            </span>
           ) : null}
           {vigente && !porEnviar ? (
             <>
@@ -173,13 +223,23 @@ export function DetalleDeVenta({
                 puedeDevolver={puedeDevolver}
                 onDone={onCreditNote}
               />
+              <NotaDebitoBoton
+                token={token}
+                organizationId={organizationId}
+                branchId={branchId}
+                sale={sale}
+                puedeHacer={puedeDebitar}
+                puedeFiar={puedeFiar}
+                onVer={onVerComprobante}
+                onDone={onCreditNote}
+              />
               <EnviarAArca
                 token={token}
                 organizationId={organizationId}
                 branchId={branchId}
                 sale={sale}
                 capabilities={capabilities}
-                customerName={customerName}
+                cliente={cliente}
                 onSent={onInvoiced}
               />
             </>
@@ -190,10 +250,10 @@ export function DetalleDeVenta({
             onClick={onPrint}
           >
             {rechazada
-              ? "Ver la factura rechazada"
+              ? `Ver la ${comprobante} rechazada`
               : esFactura
-                ? "Ver / imprimir factura"
-                : "Imprimir comprobante"}
+                ? `Ver / imprimir ${debitaA ? "nota" : "factura"}`
+                : `Imprimir ${debitaA ? "nota" : "comprobante"}`}
           </Boton>
         </div>
       }
@@ -201,6 +261,11 @@ export function DetalleDeVenta({
       {aviso ? (
         <AvisoDeDetalle tono="marca" role="status">
           {aviso}
+        </AvisoDeDetalle>
+      ) : null}
+      {error ? (
+        <AvisoDeDetalle tono="mal" role="alert">
+          {error}
         </AvisoDeDetalle>
       ) : null}
       {porEnviar ? (
@@ -224,22 +289,24 @@ export function DetalleDeVenta({
             <Boton
               variante="primario"
               icono={<RotateCcw size={15} />}
-              onClick={() => setAbierto("reintentar")}
+              disabled={enviando}
+              onClick={() => (debitaA ? reenviar() : setAbierto("reintentar"))}
             >
-              Reintentar facturar
+              {debitaA ? "Volver a emitir" : "Reintentar facturar"}
             </Boton>
           }
         >
           <strong className="font-semibold">
-            Ocurrió un error al emitir la factura.
+            Ocurrió un error al emitir la {comprobante}.
           </strong>{" "}
-          La venta está registrada: podés volver a emitirla.
+          {debitaA ? "El cobro" : "La venta"} está registrad
+          {debitaA ? "o" : "a"}: podés volver a emitirla.
         </AvisoDeDetalle>
       ) : null}
 
       <Datos>
         <Dato icono={<UserRound size={16} />} titulo="Cliente">
-          {customerName ?? "Público general"}
+          {cliente?.name ?? "Público general"}
         </Dato>
         <Dato
           icono={<IconoDelCobro size={16} aria-hidden />}
@@ -281,15 +348,20 @@ export function DetalleDeVenta({
             [
               numero.prueba ? "Prueba, sin validez fiscal" : null,
               numero.despues ? "Facturada después" : null,
+              debitaA ? `Se suma a la ${aQueSeSuma(debitaA)}` : null,
             ]
               .filter(Boolean)
               .join(" · ") || null
           }
         >
           {!esFactura
-            ? "Comprobante interno"
+            ? debitaA
+              ? "Nota de débito interna"
+              : "Comprobante interno"
             : numero.texto === numero.interno
-              ? "Factura"
+              ? debitaA
+                ? "Nota de débito"
+                : "Factura"
               : numero.texto}
         </Dato>
       </Datos>
@@ -344,7 +416,8 @@ export function DetalleDeVenta({
       </ProductosDeDetalle>
       {!vigente ? (
         <p className="text-xs text-slate-500">
-          Venta anulada: se conserva en el historial para trazabilidad.
+          {debitaA ? "Nota" : "Venta"} anulada: se conserva en el historial para
+          trazabilidad.
         </p>
       ) : null}
 
@@ -354,14 +427,12 @@ export function DetalleDeVenta({
           organizationId={organizationId}
           branchId={branchId}
           sale={sale}
-          customerName={customerName}
+          capabilities={capabilities}
+          cliente={cliente}
           onClose={() => setAbierto(undefined)}
           onDone={() => {
             setAbierto(undefined);
-            setAviso(
-              "Se volvió a enviar la factura a ARCA. El estado se actualiza solo.",
-            );
-            onRetryInvoice();
+            reenviada();
           }}
         />
       ) : null}
@@ -476,7 +547,7 @@ function AnularVenta({
   };
   return (
     <PayableDialog
-      title={`Anular venta ${numeroDeVenta(sale).interno}`}
+      title={`Anular ${sale.notaDeDebitoDe ? "nota de débito" : "venta"} ${numeroDeVenta(sale).interno}`}
       icono={<Ban size={20} />}
       onClose={cerrar}
     >

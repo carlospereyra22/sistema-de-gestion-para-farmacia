@@ -7,8 +7,9 @@ import { AuditService } from "../src/audit/audit.service";
 import { OrganizationsService } from "../src/organizations/organizations.service";
 import { SalesService } from "../src/sales/sales.service";
 import { CashService } from "../src/cash/cash.service";
-import { FiscalSalesService } from "../src/fiscal/fiscal-sales.service";
-import { FiscalTrialService } from "../src/fiscal/fiscal-trial.service";
+import { ConfiguracionFiscalService } from "../src/fiscal/configuracion-fiscal.service";
+import { CredentialVault } from "../src/fiscal/credential-vault";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
 import { NO_VALIDO_COMO_FACTURA } from "../src/fiscal/factura-diferida";
@@ -174,13 +175,21 @@ describe("facturar después de la venta (base local con rollback)", () => {
     const emisiones = () =>
       arca.mock.calls.filter(([, operation]) => operation === "FECAESolicitar")
         .length;
-    const fiscal = new FiscalSalesService(
+    const configuracion = new ConfiguracionFiscalService(
       scoped,
+      organizations,
       connection,
-      new FiscalTrialService(scoped, organizations, connection, soap),
+      app.get(CredentialVault),
+    );
+    const fiscal = new EmisionFiscalService(
+      scoped,
+      configuracion,
+      connection,
+      soap,
+      organizations,
     );
     const audit = new AuditService(scoped);
-    const sales = new SalesService(scoped, audit, fiscal);
+    const sales = new SalesService(scoped, audit, fiscal, configuracion);
     const cash = new CashService(scoped, audit);
     const abrirCaja = () =>
       tx.cashSession.create({
@@ -208,7 +217,9 @@ describe("facturar después de la venta (base local con rollback)", () => {
         fiscalOptions: { recipient: "FINAL_CONSUMER", voucherType: 11 },
       });
     const factura = (saleId: string) =>
-      tx.fiscalTrial.findUniqueOrThrow({ where: { sourceSaleId: saleId } });
+      tx.fiscalDocument.findFirstOrThrow({
+        where: { sourceSaleId: saleId, environment: "HOMOLOGATION" },
+      });
     return {
       org,
       branch,
@@ -337,7 +348,7 @@ describe("facturar después de la venta (base local con rollback)", () => {
         deferredReason: "COMPROBANTE_INTERNO",
       });
       expect(
-        await tx.fiscalTrial.count({ where: { sourceSaleId: venta.id } }),
+        await tx.fiscalDocument.count({ where: { sourceSaleId: venta.id } }),
       ).toBe(1);
     }));
 
@@ -395,7 +406,7 @@ describe("facturar después de la venta (base local con rollback)", () => {
       });
       await expect(f.mandarAArca(vieja.id)).rejects.toThrow("más de 30 días");
       expect(
-        await tx.fiscalTrial.count({ where: { organizationId: f.org.id } }),
+        await tx.fiscalDocument.count({ where: { organizationId: f.org.id } }),
       ).toBe(0);
     }));
 });

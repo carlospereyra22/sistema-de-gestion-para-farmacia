@@ -1,36 +1,54 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, X } from "lucide-react";
-import { parseConceptAmount } from "./lib/concept-amount";
-import { SavedConceptSearch } from "./saved-concept-search";
 import {
+  ALICUOTAS_IVA,
+  NOMBRE_DE_ALICUOTA,
+  type AlicuotaIva,
+} from "@gestion/fiscal";
+import { Plus, ReceiptText, Save, X } from "lucide-react";
+import { Boton } from "./boton";
+import { parseConceptAmount } from "./lib/concept-amount";
+import {
+  CONCEPTO_COMUN,
   conceptDescription,
   conceptStorageKey,
-  readConceptDescriptions,
-  saveConceptDescription,
+  readConcepts,
+  saveConcept,
+  type ConceptoGuardado,
 } from "./lib/saved-sale-concepts";
+import { ProductFilterSelect } from "./product-filter-select";
+import { SavedConceptSearch } from "./saved-concept-search";
+import { field, PayableDialog } from "./supplier-payables/dialog";
+
+const etiqueta = "block text-sm font-medium text-slate-700";
 
 export function SaleConceptDialog({
   onClose,
   onAdd,
   organizationId,
   userKey,
+  conIva,
 }: {
   organizationId: string;
   userKey: string;
+  /** La empresa es inscripta: sus facturas dicen el IVA de cada renglón. */
+  conIva: boolean;
   onClose: () => void;
-  onAdd: (concept: { description: string; unitPriceMinor: number }) => void;
+  onAdd: (concept: ConceptoGuardado & { unitPriceMinor: number }) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [description, setDescription] = useState("");
+  const [concepto, setConcepto] = useState<ConceptoGuardado>({
+    description: "",
+    ...CONCEPTO_COMUN,
+  });
   const [amount, setAmount] = useState("");
+  const descripcion = useRef<HTMLInputElement>(null);
   const priceInput = useRef<HTMLInputElement>(null);
-  const [saved, setSaved] = useState<string[]>([]);
+  const [saved, setSaved] = useState<ConceptoGuardado[]>([]);
   const [saveMessage, setSaveMessage] = useState("");
   const storageKey = conceptStorageKey(organizationId, userKey);
   useEffect(() => {
     try {
-      setSaved(readConceptDescriptions(window.localStorage, storageKey));
+      setSaved(readConcepts(window.localStorage, storageKey));
     } catch {
       setSaved([]);
       setSaveMessage(
@@ -38,143 +56,160 @@ export function SaleConceptDialog({
       );
     }
   }, [storageKey]);
+  // La ventana, al abrirse, deja el foco en su botón de cerrar.
+  useEffect(() => descripcion.current?.focus(), []);
+  const cambiar = (cambio: Partial<ConceptoGuardado>) => {
+    setConcepto((antes) => ({ ...antes, ...cambio }));
+    setSaveMessage("");
+  };
   const unitPriceMinor = parseConceptAmount(amount);
-  const valid =
-    conceptDescription(description) !== undefined &&
-    unitPriceMinor !== undefined;
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
+  const description = conceptDescription(concepto.description);
+  const guardar = () => {
+    try {
+      setSaved(saveConcept(window.localStorage, storageKey, concepto));
+      setSaveMessage("Guardado en este navegador.");
+      priceInput.current?.focus();
+    } catch {
+      setSaveMessage(
+        "No se pudo guardar. Podés continuar la venta sin guardarlo.",
+      );
+    }
+  };
   return createPortal(
-    <dialog
-      ref={dialog}
-      onCancel={onClose}
-      aria-labelledby="sale-concept-title"
-      style={{ width: "min(440px, calc(100vw - 32px))" }}
-      className="m-auto max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-xl backdrop:bg-velo/35"
+    <PayableDialog
+      title="Agregar concepto"
+      icono={<ReceiptText size={20} />}
+      onClose={onClose}
     >
-      <header className="flex items-center justify-between gap-3">
-        <h2 id="sale-concept-title" className="text-lg font-semibold">
-          Agregar concepto
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar concepto"
-          className="rounded-lg p-2 hover:bg-slate-100"
-        >
-          <X size={18} />
-        </button>
-      </header>
-      <p className="mt-2 text-sm text-slate-500">
-        Para un cobro puntual fuera del catálogo. Aparecerá en el comprobante y
-        no descontará stock.
+      <p className="text-sm text-slate-500">
+        Para cobrar algo que no está en el catálogo. Sale en el comprobante y no
+        descuenta stock.
       </p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid && unitPriceMinor !== undefined)
-            onAdd({ description: description.trim(), unitPriceMinor });
+          if (description && unitPriceMinor !== undefined)
+            onAdd({ ...concepto, description, unitPriceMinor });
         }}
         className="mt-5 space-y-4"
       >
         {saved.length > 0 && (
           <SavedConceptSearch
             items={saved}
-            onSelect={(value) => {
-              setDescription(value);
-              setSaveMessage("");
+            onSelect={(elegido) => {
+              cambiar(elegido);
               priceInput.current?.focus();
               priceInput.current?.select();
             }}
           />
         )}
-        <div className="text-sm">
-          <label htmlFor="concept-description">Descripción</label>
-          <div className="mt-1 flex items-center gap-2">
+        <div>
+          <label htmlFor="concept-description" className={etiqueta}>
+            Descripción
+          </label>
+          <div className="mt-1.5 flex items-center gap-2">
             <input
+              ref={descripcion}
               id="concept-description"
-              autoFocus
               required
               minLength={3}
               maxLength={160}
-              value={description}
-              onChange={(event) => {
-                setDescription(event.target.value);
-                setSaveMessage("");
-              }}
-              placeholder="Ej. Artículo fuera de catálogo"
-              className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2"
+              value={concepto.description}
+              onChange={(event) => cambiar({ description: event.target.value })}
+              placeholder="Ej. Consulta, baño o artículo fuera de catálogo"
+              className={`${field} flex-1`}
             />
-            <button
-              type="button"
-              aria-label="Guardar descripción"
-              title="Guardar descripción para próximas ventas en este navegador"
-              disabled={!conceptDescription(description)}
-              className="grid size-10 shrink-0 place-items-center rounded-lg border border-teal-200 text-teal-700 hover:bg-teal-50 disabled:opacity-40"
-              onClick={() => {
-                try {
-                  setSaved(
-                    saveConceptDescription(
-                      window.localStorage,
-                      storageKey,
-                      description,
-                    ),
-                  );
-                  setDescription(description.trim());
-                  setSaveMessage("Descripción guardada en este navegador.");
-                  priceInput.current?.focus();
-                } catch {
-                  setSaveMessage(
-                    "No se pudo guardar. Podés continuar la venta sin guardarla.",
-                  );
-                }
-              }}
+            <Boton
+              variante="suave"
+              icono={<Save size={15} />}
+              ayuda="Lo recuerda en este navegador para las próximas ventas."
+              disabled={!description}
+              onClick={guardar}
             >
-              <Plus size={18} />
-            </button>
+              Guardar
+            </Boton>
           </div>
           {saveMessage && (
-            <p role="status" className="mt-1 text-xs text-slate-500">
+            <p role="status" className="mt-1.5 text-sm text-slate-500">
               {saveMessage}
             </p>
           )}
         </div>
-        <label className="block text-sm">
-          Precio por unidad ($)
-          <input
-            ref={priceInput}
-            required
-            inputMode="decimal"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            placeholder="Ej. 1500,00 (sin separador de miles)"
-            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2"
-          />
-        </label>
-        <p className="text-xs text-slate-500">
-          Podés cambiar la cantidad en la venta.
+        <div
+          className={`grid gap-4 ${conIva ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}
+        >
+          <label className={etiqueta}>
+            Precio por unidad ($)
+            <input
+              ref={priceInput}
+              required
+              inputMode="decimal"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              placeholder="Ej. 1500,00"
+              className={`${field} mt-1.5 font-normal`}
+            />
+          </label>
+          <div className={etiqueta}>
+            Qué es
+            <div className="mt-1.5 font-normal">
+              <ProductFilterSelect
+                compact
+                flotante
+                label="Qué es"
+                icon={null}
+                value={concepto.isService ? "SERVICIO" : "PRODUCTO"}
+                options={[
+                  { value: "PRODUCTO", label: "Producto" },
+                  { value: "SERVICIO", label: "Servicio" },
+                ]}
+                onChange={(valor) =>
+                  cambiar({ isService: valor === "SERVICIO" })
+                }
+              />
+            </div>
+          </div>
+          {conIva && (
+            <div className={etiqueta}>
+              IVA
+              <div className="mt-1.5 font-normal">
+                <ProductFilterSelect
+                  compact
+                  flotante
+                  label="IVA"
+                  icon={null}
+                  value={concepto.vatRate}
+                  options={ALICUOTAS_IVA.map((value) => ({
+                    value,
+                    label: NOMBRE_DE_ALICUOTA[value],
+                  }))}
+                  onChange={(valor) =>
+                    cambiar({ vatRate: valor as AlicuotaIva })
+                  }
+                />
+              </div>
+            </div>
+          )}
+        </div>
+        <p className="text-sm text-slate-500">
+          {conIva && "El precio ya incluye el IVA. "}La cantidad se cambia en la
+          venta.
         </p>
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
-          >
+        <footer className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+          <Boton icono={<X size={15} />} onClick={onClose}>
             Cancelar
-          </button>
-          <button
+          </Boton>
+          <Boton
             type="submit"
-            disabled={!valid}
-            className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            variante="primario"
+            icono={<Plus size={15} />}
+            disabled={!description || unitPriceMinor === undefined}
           >
             Agregar a la venta
-          </button>
-        </div>
+          </Boton>
+        </footer>
       </form>
-    </dialog>,
+    </PayableDialog>,
     document.body,
   );
 }

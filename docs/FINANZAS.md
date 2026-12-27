@@ -322,8 +322,8 @@ la categoría:
   crédito fiscal (y las percepciones a sus cuentas). Al terminar el mes:
   IVA de ventas (Ventas a IVA débito fiscal) y liquidación (débito contra
   crédito, percepciones y saldo a favor, con IVA a pagar o saldo a favor).
-- Esta gestión emite factura C: el IVA del responsable inscripto se calcula
-  para la contabilidad, pero la facturación electrónica no cambia.
+- El IVA de cada venta es el que se guardó al vender (SISTEMA-207); en las ventas
+  anteriores, el actual del producto.
 
 **Ingresos brutos.** Con alícuota cargada, base imponible por mes (ventas
 netas; sin IVA para el responsable inscripto), impuesto y percepciones

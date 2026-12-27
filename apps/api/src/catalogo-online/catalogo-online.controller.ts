@@ -52,6 +52,7 @@ import { enviarArchivo } from "./catalogo-chat.controller";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { FacturaDelPedidoDto } from "../fiscal/sale-fiscal-options";
 import {
   ALCANCES_MINIMO,
   ENCUADRES_CELULAR,
@@ -428,6 +429,13 @@ class FiltroPedidosDto {
 class DecisionDto {
   @IsIn(ESTADOS) expectedStatus!: EstadoPedido;
   @IsOptional() @IsString() @MaxLength(300) note?: string;
+  /** Al entregar: la factura elegida; sin ella, comprobante interno. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FacturaDelPedidoDto)
+  factura?: FacturaDelPedidoDto;
+  /** Al entregar: la caja en la que está trabajando ese equipo. */
+  @IsOptional() @IsUUID() cashRegisterId?: string;
 }
 
 /** Datos para transferir (SISTEMA-179); las reglas, en catalogo-formas-pago.ts. */
@@ -1237,6 +1245,20 @@ export class CatalogoOnlineController {
       receiptId,
     );
     return enviarArchivo(archivo, response);
+  }
+
+  /** Con qué se puede facturar el pedido al entregarlo (SISTEMA-207). */
+  @Get("pedidos/:orderId/facturacion")
+  facturacionDelPedido(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("orderId", new ParseUUIDPipe()) orderId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.facturacionDelPedido(
+      request.auth!.sub,
+      organizationId,
+      orderId,
+    );
   }
 
   @Post("pedidos/:orderId/:accion")

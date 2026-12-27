@@ -4,25 +4,28 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { PROCESO_AUTOMATICO } from "./actor-fiscal";
 import {
-  ESPERA_ENTRE_INTENTOS_MS,
+  esperaTrasIntento,
   planificarCola,
-  seguirConElGrupo,
+  seguirConLaSerie,
+  trabaLaSerie,
   type EstadoPendiente,
   type Pendiente,
 } from "./cola-fiscal-plan";
-import { FiscalSalesService } from "./fiscal-sales.service";
+import { EmisionFiscalService } from "./emision-fiscal.service";
 import { productionIssuanceAvailable } from "./production-issuance";
-import { ProductionSalesService } from "./production-sales.service";
+import { SIN_CONFIRMAR, type Serie } from "./turno-de-numeracion";
 
 const CADA_MS = 60_000;
 /** Deja terminar el arranque de la API antes de la primera vuelta. */
 const PRIMERA_VUELTA_MS = 20_000;
-const LEIDOS_POR_VUELTA = 500;
-const ENVIOS_POR_VUELTA = 50;
-const SIN_RESOLVER: EstadoPendiente[] = ["QUEUED", "PENDING", "UNCERTAIN"];
+/** Una empresa con ARCA lenta no demora a las demás. */
+const EMPRESAS_A_LA_VEZ = 4;
+/** Tope por vuelta de cada empresa: la que tiene muchas no se lleva todo. */
+const ENVIOS_POR_EMPRESA = 25;
 
 export type ResumenCola = {
   intentados: number;
@@ -31,6 +34,38 @@ export type ResumenCola = {
   sinConfirmar: number;
   fallidos: number;
 };
+
+const datosDeLaCola = {
+  id: true,
+  branchId: true,
+  sourceSaleId: true,
+  environment: true,
+  issuerCuit: true,
+  point: true,
+  voucherType: true,
+  status: true,
+  retryCount: true,
+  nextAttemptAt: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.FiscalDocumentSelect;
+type Fila = Prisma.FiscalDocumentGetPayload<{ select: typeof datosDeLaCola }>;
+
+const serieDe = ({
+  environment,
+  issuerCuit,
+  point,
+  voucherType,
+}: Fila): Serie => ({ environment, issuerCuit, point, voucherType });
+
+const pendiente = (fila: Fila): Pendiente => ({
+  id: fila.id,
+  serie: Object.values(serieDe(fila)).join(":"),
+  estado: fila.status as EstadoPendiente,
+  creado: fila.createdAt,
+  actualizado: fila.updatedAt,
+  proximoIntento: fila.nextAttemptAt,
+});
 
 /**
  * Cola fiscal (SISTEMA-61): envía sola a ARCA las facturas y notas de crédito
@@ -47,13 +82,10 @@ export class ColaFiscalService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger("ColaFiscal");
   private timer: NodeJS.Timeout | undefined;
   private corriendo = false;
-  /** Último intento de la cola por comprobante, para esperar entre reintentos. */
-  private readonly intentos = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly production: ProductionSalesService,
-    private readonly fiscal: FiscalSalesService,
+    private readonly emision: EmisionFiscalService,
   ) {}
 
   onModuleInit() {
@@ -99,173 +131,162 @@ export class ColaFiscalService implements OnModuleInit, OnModuleDestroy {
     this.corriendo = true;
     try {
       const ahora = opciones.ahora ?? Date.now;
-      const envios = new Map<string, () => Promise<string>>();
-      const pendientes: Pendiente[] = [];
-      const filtro = opciones.organizationId
-        ? { organizationId: opciones.organizationId }
-        : {};
-
-      if (productionIssuanceAvailable()) {
-        const documentos = await this.prisma.fiscalDocument.findMany({
-          where: { status: { in: SIN_RESOLVER }, ...filtro },
-          include: { sourceSale: { select: { status: true } } },
-          orderBy: { createdAt: "asc" },
-          take: LEIDOS_POR_VUELTA,
-        });
-        for (const doc of documentos) {
-          pendientes.push({
-            id: doc.id,
-            grupo: `prod:${doc.issuerCuit}:${doc.point}`,
-            estado: doc.status as EstadoPendiente,
-            creado: doc.createdAt,
-            actualizado: doc.updatedAt,
-            ventaAnulada: doc.sourceSale.status !== "COMPLETED",
-          });
-          envios.set(
-            doc.id,
-            async () =>
-              (
-                await this.production.process(
-                  PROCESO_AUTOMATICO,
-                  doc.organizationId,
-                  doc.branchId,
-                  doc.sourceSaleId,
-                  doc.id,
-                )
-              ).status,
-          );
-        }
-      }
-
-      // Homologación: sólo facturas de prueba de ventas, nunca las sueltas.
-      const pruebas = await this.prisma.fiscalTrial.findMany({
-        where: {
-          status: { in: SIN_RESOLVER },
-          sourceSaleId: { not: null },
-          ...filtro,
-        },
-        include: { sourceSale: { select: { status: true, branchId: true } } },
-        orderBy: { createdAt: "asc" },
-        take: LEIDOS_POR_VUELTA,
-      });
-      for (const prueba of pruebas) {
-        const venta = prueba.sourceSale;
-        if (!venta || !prueba.sourceSaleId) continue;
-        const saleId = prueba.sourceSaleId;
-        pendientes.push({
-          id: prueba.id,
-          grupo: `homo:${prueba.organizationId}`,
-          estado: prueba.status as EstadoPendiente,
-          creado: prueba.createdAt,
-          actualizado: prueba.updatedAt,
-          ventaAnulada: venta.status !== "COMPLETED",
-        });
-        envios.set(
-          prueba.id,
-          async () =>
-            (
-              await this.fiscal.process(
-                PROCESO_AUTOMATICO,
-                prueba.organizationId,
-                venta.branchId,
-                saleId,
-              )
-            ).status,
-        );
-      }
-
-      // Notas de crédito de prueba (SISTEMA-110): mismo grupo que las
-      // facturas de prueba de la farmacia.
-      const notasPrueba = await this.prisma.fiscalTrial.findMany({
-        where: {
-          status: { in: SIN_RESOLVER },
-          kind: "CREDIT_NOTE",
-          creditSaleId: { not: null },
-          ...filtro,
-        },
-        orderBy: { createdAt: "asc" },
-        take: LEIDOS_POR_VUELTA,
-      });
-      const ventasDeNotas = await this.prisma.sale.findMany({
-        where: {
-          id: {
-            in: notasPrueba.flatMap((nota) =>
-              nota.creditSaleId ? [nota.creditSaleId] : [],
-            ),
-          },
-        },
-        select: { id: true, status: true, branchId: true },
-      });
-      for (const nota of notasPrueba) {
-        const venta = ventasDeNotas.find((v) => v.id === nota.creditSaleId);
-        if (!venta) continue;
-        pendientes.push({
-          id: nota.id,
-          grupo: `homo:${nota.organizationId}`,
-          estado: nota.status as EstadoPendiente,
-          creado: nota.createdAt,
-          actualizado: nota.updatedAt,
-          ventaAnulada: venta.status !== "COMPLETED",
-        });
-        envios.set(
-          nota.id,
-          async () =>
-            (
-              await this.fiscal.processCredit(
-                PROCESO_AUTOMATICO,
-                nota.organizationId,
-                venta.branchId,
-                venta.id,
-                nota.id,
-              )
-            ).status,
-        );
-      }
-
-      const plan = planificarCola(pendientes, ahora(), (id) =>
-        this.intentos.get(id),
-      );
-      cola: for (const grupo of plan) {
-        let fallosSeguidos = 0;
-        for (const pendiente of grupo) {
-          if (resumen.intentados >= ENVIOS_POR_VUELTA) break cola;
-          const enviar = envios.get(pendiente.id);
-          if (!enviar) continue;
-          this.intentos.set(pendiente.id, ahora());
-          resumen.intentados++;
-          let estado: string;
+      const environment = {
+        in: productionIssuanceAvailable()
+          ? ["PRODUCTION", "HOMOLOGATION"]
+          : ["HOMOLOGATION"],
+      };
+      const empresas = opciones.organizationId
+        ? [opciones.organizationId]
+        : await this.empresasConPendientes(environment, ahora());
+      const atender = async () => {
+        for (
+          let organizationId = empresas.shift();
+          organizationId;
+          organizationId = empresas.shift()
+        )
           try {
-            estado = await enviar();
-          } catch (cause) {
-            // Los servicios guardan el motivo en el comprobante; acá sólo se
-            // registra para diagnóstico, sin datos de ARCA.
-            this.logger.warn(
-              `No se pudo procesar ${pendiente.id}: ${cause instanceof Error ? cause.message : "error"}`,
+            await this.procesarEmpresa(
+              { organizationId, environment },
+              ahora,
+              resumen,
             );
-            estado = pendiente.estado === "QUEUED" ? "QUEUED" : "UNCERTAIN";
+          } catch (cause) {
+            this.logger.error(
+              `No se pudo revisar la cola fiscal de ${organizationId}.`,
+              cause instanceof Error ? cause.stack : undefined,
+            );
           }
-          if (estado === "AUTHORIZED" || estado === "REJECTED") {
-            if (estado === "AUTHORIZED") resumen.autorizados++;
-            else resumen.rechazados++;
-            this.intentos.delete(pendiente.id);
-            fallosSeguidos = 0;
-          } else if (estado === "QUEUED") {
-            resumen.fallidos++;
-            fallosSeguidos++;
-          } else resumen.sinConfirmar++;
-          if (!seguirConElGrupo(estado, fallosSeguidos)) break;
-        }
-      }
-      this.olvidarIntentosViejos(ahora());
+      };
+      await Promise.all(Array.from({ length: EMPRESAS_A_LA_VEZ }, atender));
       return resumen;
     } finally {
       this.corriendo = false;
     }
   }
 
-  private olvidarIntentosViejos(ahora: number) {
-    for (const [id, cuando] of this.intentos)
-      if (ahora - cuando > ESPERA_ENTRE_INTENTOS_MS * 4)
-        this.intentos.delete(id);
+  /** Primero la que espera hace más tiempo. */
+  private async empresasConPendientes(
+    environment: { in: string[] },
+    ahora: number,
+  ) {
+    const empresas = await this.prisma.fiscalDocument.groupBy({
+      by: ["organizationId"],
+      where: {
+        environment,
+        status: { in: ["QUEUED", "PENDING", "UNCERTAIN"] },
+        ...this.leToca(ahora),
+      },
+      orderBy: { _min: { createdAt: "asc" } },
+    });
+    return empresas.map(({ organizationId }) => organizationId);
+  }
+
+  private leToca(ahora: number) {
+    return {
+      OR: [
+        { nextAttemptAt: null },
+        { nextAttemptAt: { lte: new Date(ahora) } },
+      ],
+    };
+  }
+
+  private async procesarEmpresa(
+    {
+      organizationId,
+      environment,
+    }: { organizationId: string; environment: { in: string[] } },
+    ahora: () => number,
+    resumen: ResumenCola,
+  ) {
+    const sinConfirmar = await this.prisma.fiscalDocument.findMany({
+      where: {
+        organizationId,
+        environment,
+        status: { in: SIN_CONFIRMAR },
+      },
+      select: datosDeLaCola,
+      orderBy: { createdAt: "asc" },
+    });
+    // Lo que espera detrás de uno sin confirmar no ocupa lugar: así una serie
+    // trabada no deja sin atender a las otras de la misma empresa.
+    const trabadas = sinConfirmar.filter((fila) =>
+      trabaLaSerie(pendiente(fila), ahora()),
+    );
+    const enCola = await this.prisma.fiscalDocument.findMany({
+      where: {
+        organizationId,
+        environment,
+        status: "QUEUED",
+        sourceSale: { status: "COMPLETED" },
+        ...this.leToca(ahora()),
+        NOT: trabadas.map(serieDe),
+      },
+      select: datosDeLaCola,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: ENVIOS_POR_EMPRESA,
+    });
+    const filas = new Map(
+      [...sinConfirmar, ...enCola].map((fila) => [fila.id, fila]),
+    );
+    let quedan = ENVIOS_POR_EMPRESA;
+    for (const serie of planificarCola(
+      [...filas.values()].map(pendiente),
+      ahora(),
+    )) {
+      let fallosSeguidos = 0;
+      for (const { id, estado: anterior } of serie) {
+        if (!quedan--) return;
+        resumen.intentados++;
+        const fila = filas.get(id)!;
+        const estado = await this.intentar(organizationId, fila, anterior);
+        if (estado === "AUTHORIZED" || estado === "REJECTED") {
+          if (estado === "AUTHORIZED") resumen.autorizados++;
+          else resumen.rechazados++;
+          fallosSeguidos = 0;
+        } else {
+          await this.esperar(fila, ahora());
+          if (estado === "QUEUED") {
+            resumen.fallidos++;
+            fallosSeguidos++;
+          } else resumen.sinConfirmar++;
+        }
+        if (!seguirConLaSerie(estado, fallosSeguidos)) break;
+      }
+    }
+  }
+
+  private async intentar(
+    organizationId: string,
+    fila: Fila,
+    anterior: EstadoPendiente,
+  ): Promise<string> {
+    try {
+      const { status } = await this.emision.process(
+        PROCESO_AUTOMATICO,
+        organizationId,
+        fila.branchId,
+        fila.sourceSaleId,
+        fila.id,
+      );
+      return status;
+    } catch (cause) {
+      // El motivo queda en el comprobante; acá sólo se registra para
+      // diagnóstico, sin datos de ARCA.
+      this.logger.warn(
+        `No se pudo procesar ${fila.id}: ${cause instanceof Error ? cause.message : "error"}`,
+      );
+      return anterior;
+    }
+  }
+
+  /**
+   * Anota cuándo volver a intentar. Va por SQL para no tocar `updatedAt`: de
+   * esa fecha sale la espera de los comprobantes sin envío anotado.
+   */
+  private async esperar(fila: Fila, ahora: number) {
+    const proximo = new Date(ahora + esperaTrasIntento(fila.retryCount));
+    await this.prisma
+      .$executeRaw`UPDATE "FiscalDocument" SET "retryCount" = "retryCount" + 1, "nextAttemptAt" = ${proximo} WHERE id = ${fila.id}::uuid AND status IN ('QUEUED','PENDING','UNCERTAIN')`;
   }
 }

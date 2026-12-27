@@ -118,8 +118,11 @@ model Organization {
   fiscalDocuments FiscalDocument[]
   fiscalTrials FiscalTrial[]
   fiscalCredentials FiscalCredential[]
+  fiscalLinks FiscalLink[]
   fiscalPoints FiscalPoint[]
   fiscalProfile   Json?
+  /// Cuándo la inscripta confirmó el IVA de sus productos (SISTEMA-207).
+  vatConfirmedAt  DateTime?          @db.Timestamptz(6)
   ticketHeader    Json?
   // Comprobante A4 (SISTEMA-17): logo a color JPEG y opciones de la plantilla.
   documentLogo          Bytes?
@@ -184,10 +187,10 @@ model Organization {
 }
 
 model FiscalCredential {
+  // Los permisos de acceso van en FiscalAccessTicket desde SISTEMA-207. Estas
+  // cuatro columnas sólo se leen una vez, para aprovechar el que estaba vigente.
   encryptedTicket String?
   ticketExpiresAt DateTime? @db.Timestamptz(6)
-  // Acceso aparte para el padrón de ARCA (constancia de inscripción): ARCA da
-  // uno por servicio y no lo repite hasta que vence (SISTEMA-70).
   encryptedPadronTicket String?
   padronTicketExpiresAt DateTime? @db.Timestamptz(6)
   verifiedAt DateTime? @db.Timestamptz(6)
@@ -209,6 +212,137 @@ model FiscalCredential {
   @@unique([organizationId, environment])
 }
 
+/// Quien firma por las empresas que lo autorizaron en ARCA (SISTEMA-207). Se
+/// carga en el panel de plataforma. Si cambia de CUIT queda también la fila
+/// anterior: cada vínculo recuerda a quién autorizó.
+model FiscalProvider {
+  id String @id @default(uuid()) @db.Uuid
+  environment String @db.VarChar(20)
+  cuit String @db.VarChar(11)
+  legalName String @db.VarChar(160)
+  /// El que se les muestra a las altas nuevas: uno por ambiente.
+  current Boolean @default(true)
+  /// Freno de emergencia: ninguna empresa que lo autorizó factura.
+  suspendedAt DateTime? @db.Timestamptz(6)
+  suspendedReason String? @db.VarChar(300)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  certificates FiscalProviderCertificate[]
+  links FiscalLink[]
+
+  @@unique([environment, cuit])
+}
+
+/// Certificados del proveedor: uno en uso y, para renovarlo sin cortar la
+/// facturación, otro preparado. Lo impiden repetir dos índices parciales.
+model FiscalProviderCertificate {
+  id String @id @default(uuid()) @db.Uuid
+  providerId String @db.Uuid
+  /// Nombre del Computador Fiscal en ARCA.
+  alias String @db.VarChar(60)
+  /// REQUESTED (solicitud generada), READY (cargado), ACTIVE o RETIRED.
+  status String @default("REQUESTED") @db.VarChar(20)
+  encryptedPrivateKey String
+  csr String
+  certificate String?
+  fingerprint String?
+  expiresAt DateTime? @db.Timestamptz(6)
+  activatedAt DateTime? @db.Timestamptz(6)
+  retiredAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  provider FiscalProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+
+  @@index([providerId, status])
+}
+
+/// Permiso de acceso que dio ARCA (dura 12 horas) y el turno para renovarlo.
+/// Es una caché: si falta su fila, se pide otro.
+model FiscalAccessTicket {
+  /// Qué certificado firma y para qué servicio de ARCA.
+  key String @id @db.VarChar(160)
+  encryptedTicket String?
+  issuedAt DateTime? @db.Timestamptz(6)
+  expiresAt DateTime? @db.Timestamptz(6)
+  /// El proceso que lo está pidiendo. El turno vence solo si se cae.
+  leaseId String? @db.Uuid
+  leaseUntil DateTime? @db.Timestamptz(6)
+  /// Último problema al pedirlo y desde cuándo se puede volver a intentar.
+  errorCode String? @db.VarChar(160)
+  errorDetail String? @db.VarChar(600)
+  retryAt DateTime? @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([updatedAt])
+}
+
+/// Cómo se conecta cada empresa con ARCA, por ambiente (SISTEMA-207). Sin fila
+/// usa su certificado propio. Guarda por separado lo que declaró la empresa, lo
+/// que aprobó la plataforma y lo que respondió ARCA.
+model FiscalLink {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  environment String @db.VarChar(20)
+  /// Con qué factura: OWN (su certificado) o DELEGATED (la autorización).
+  mode String @db.VarChar(20)
+  /// A quién autorizó.
+  providerId String @db.Uuid
+  /// La empresa avisó que hizo la autorización en ARCA. No habilita nada.
+  declaredCuit String? @db.VarChar(11)
+  declaredAt DateTime? @db.Timestamptz(6)
+  declaredById String? @db.Uuid
+  /// Pasos hechos a mano en ARCA por la plataforma.
+  designationAcceptedAt DateTime? @db.Timestamptz(6)
+  computerLinkedAt DateTime? @db.Timestamptz(6)
+  /// CUIT que la plataforma comprobó que es de esta empresa. Si el del perfil
+  /// cambia, la aprobación deja de valer.
+  approvedCuit String? @db.VarChar(11)
+  approvedAt DateTime? @db.Timestamptz(6)
+  approvedById String? @db.Uuid
+  approvalNote String? @db.VarChar(500)
+  /// Lo que respondió ARCA: PENDING, CONNECTED o DENIED. Un corte no lo cambia.
+  connection String @default("PENDING") @db.VarChar(20)
+  connectedAt DateTime? @db.Timestamptz(6)
+  checkedAt DateTime? @db.Timestamptz(6)
+  /// Resultado del último control, aunque haya sido un corte.
+  checkCode String? @db.VarChar(40)
+  checkDetail String? @db.VarChar(600)
+  suspendedAt DateTime? @db.Timestamptz(6)
+  suspendedById String? @db.Uuid
+  suspendedReason String? @db.VarChar(300)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  provider FiscalProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  receipts FiscalLinkReceipt[]
+
+  @@unique([organizationId, environment])
+  @@unique([id, organizationId])
+  @@index([providerId])
+  @@index([approvedCuit])
+}
+
+/// Constancia de la autorización (formulario F3283/E de ARCA): foto o PDF. No
+/// se borra. Aparte del vínculo para no traer los bytes al listar.
+model FiscalLinkReceipt {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  linkId String @db.Uuid
+  /// CUIT del perfil cuando se subió.
+  cuit String @db.VarChar(11)
+  fileName String @db.VarChar(160)
+  mimeType String @db.VarChar(80)
+  sizeBytes Int
+  content Bytes
+  uploadedById String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  link FiscalLink @relation(fields: [linkId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@index([linkId, createdAt])
+}
+
+/// Prueba suelta de ARCA desde la configuración. Las de ventas van en
+/// FiscalDocument desde SISTEMA-207; sus filas anteriores quedan de historial.
 model FiscalTrial {
   sourceSaleId String? @unique @db.Uuid
   sourceSale Sale? @relation(fields: [sourceSaleId, organizationId], references: [id, organizationId], onDelete: Restrict)
@@ -372,7 +506,7 @@ model Product {
   // Costo cargado a mano (SISTEMA-132, de DRO-17 de la droguería), sólo para
   // productos sin compras: en cuanto entra una compra manda la última compra.
   manualCostMinor BigInt?
-  /// IVA del producto (SISTEMA-132, de DRO-31). Farmacia factura C: no cambia la factura.
+  /// IVA del producto (SISTEMA-132): lo discriminan las facturas A y B (SISTEMA-207).
   vatRate AlicuotaIva?
   externalReferenceUpdatedAt DateTime? @db.Timestamptz(6)
   externalReferenceCheckedAt DateTime? @db.Timestamptz(6)
@@ -924,6 +1058,9 @@ model Branch {
   catalogChats    CatalogChat[]
   // Formato de impresión de la sucursal (TICKET/A4); null = el de la organización.
   printFormat     String?      @db.VarChar(10)
+  /// Cada cobro de la sucursal arranca en Factura; falso, en comprobante interno
+  /// (SISTEMA-207).
+  invoiceByDefault Boolean     @default(false)
   /// Mínimo general para volver a pedir (SISTEMA-178): stock bajo es tener
   /// hasta estas unidades vendibles. null = 5, el de siempre. Lo pisan las
   /// reglas de StockMinimo (producto, laboratorio, categoría).
@@ -2093,6 +2230,8 @@ model Sale {
   branchId String @db.Uuid
   customerId String? @db.Uuid
   clientOperationId String? @db.Uuid
+  /// Huella de lo pedido (SISTEMA-207): la misma clave con otro contenido da conflicto.
+  requestHash String? @db.VarChar(64)
   status SaleStatus @default(DRAFT)
   totalMinor BigInt @default(0)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
@@ -2106,6 +2245,12 @@ model Sale {
   pointsDiscountMinor BigInt @default(0)
   /// Pedido del catálogo que se vendió con esta venta (sus puntos reservados).
   catalogOrderId      String?                   @unique @db.Uuid
+  /// Es una nota de débito de esa venta (SISTEMA-207): un cargo que se suma
+  /// después, sin productos ni stock. Lleva su propio comprobante de ARCA si
+  /// la venta tiene factura; si no, es interna como ella.
+  debitNoteOfId String? @db.Uuid
+  debitNoteOf Sale? @relation("NotaDeDebito", fields: [debitNoteOfId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  debitNotes Sale[] @relation("NotaDeDebito")
   items SaleItem[]
   payments SalePayment[]
   customerReturns CustomerReturn[]
@@ -2116,6 +2261,7 @@ model Sale {
   @@index([organizationId, branchId, createdAt])
   /// "Todos mis movimientos" del catálogo (SISTEMA-139): las compras de un cliente.
   @@index([organizationId, customerId, completedAt])
+  @@index([debitNoteOfId])
 }
 
 model FiscalProductionConfiguration {
@@ -2138,6 +2284,9 @@ model FiscalProductionConfiguration {
   @@unique([branchId, organizationId])
 }
 
+/// Comprobante de una venta: factura o nota, de prueba (HOMOLOGATION) o real
+/// (PRODUCTION). Un solo motor para los dos ambientes (SISTEMA-207): toda
+/// consulta tiene que decir de cuál habla.
 model FiscalDocument {
   settlement Json?
   settledAt DateTime? @db.Timestamptz(6)
@@ -2146,8 +2295,12 @@ model FiscalDocument {
   branchId String @db.Uuid
   sourceSaleId String @db.Uuid
   requestId String @db.Uuid
-  environment String @default("PRODUCTION") @db.VarChar(20)
+  /// HOMOLOGATION (prueba) o PRODUCTION. Sin valor por defecto a propósito.
+  environment String @db.VarChar(20)
+  /// INVOICE, DEBIT_NOTE o CREDIT_NOTE. La venta tiene uno solo de los dos
+  /// primeros; las notas de crédito son aparte.
   kind String @db.VarChar(20)
+  /// La factura que corrige una nota (o la nota de débito, si es de crédito).
   originalId String? @db.Uuid
   status String @default("QUEUED") @db.VarChar(20)
   issuerCuit String @db.VarChar(11)
@@ -2155,10 +2308,29 @@ model FiscalDocument {
   voucherType Int
   number Int?
   date String @db.VarChar(8)
-  totalMinor Int
+  totalMinor BigInt
+  /// Sólo en A y B: neto + IVA + exento = total. La C no lleva IVA.
+  netMinor BigInt?
+  vatMinor BigInt?
+  exemptMinor BigInt?
+  /// Base e IVA de cada alícuota (DesgloseIva de @gestion/fiscal).
+  vatDetail Json?
+  /// 1 productos, 2 servicios, 3 las dos cosas.
+  concept Int @default(1)
+  /// Con servicios, el día en que se prestaron: el de la venta.
+  serviceDate String? @db.VarChar(8)
   docType Int
   docNumber String @db.VarChar(11)
   recipientVatId Int
+  /// Huella de los datos fiscales que se mandaron a ARCA, sin el número.
+  /// Se guarda al reservar el envío y se borra al volver a la cola.
+  contentHash String? @db.VarChar(64)
+  /// Veces que se preparó un envío. Una respuesta de otro envío no lo cambia.
+  attemptCount Int @default(0)
+  /// Intentos seguidos sin resultado, para esperar cada vez más.
+  retryCount Int @default(0)
+  /// La cola no lo vuelve a intentar antes de esta hora.
+  nextAttemptAt DateTime? @db.Timestamptz(6)
   issuer Json
   saleSnapshot Json
   reason String?
@@ -2177,13 +2349,49 @@ model FiscalDocument {
   branch Branch @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict)
   sourceSale Sale @relation(fields: [sourceSaleId, organizationId], references: [id, organizationId], onDelete: Restrict)
   original FiscalDocument? @relation("CreditOriginal", fields: [originalId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// Sus notas, de crédito y de débito.
   credits FiscalDocument[] @relation("CreditOriginal")
+  attempts FiscalAttempt[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, requestId])
   @@index([organizationId, status])
   @@index([sourceSaleId])
   @@index([originalId])
+  /// Hay índices parciales escritos a mano en la migración (Prisma no los
+  /// expresa): una factura por venta, número real sin repetir y pendientes.
+}
+
+/// Cada envío de un comprobante a ARCA (SISTEMA-207): qué se mandó, con qué
+/// número y qué contestó. No guarda permisos ni claves.
+model FiscalAttempt {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  documentId String @db.Uuid
+  /// El attemptCount del comprobante al enviarlo.
+  sequence Int
+  number Int
+  /// Datos fiscales enviados.
+  content Json
+  contentHash String @db.VarChar(64)
+  /// SENDING, AUTHORIZED, REJECTED, UNCERTAIN, REVIEW o NOT_ISSUED (no llegó a ARCA).
+  result String @default("SENDING") @db.VarChar(20)
+  /// Códigos de ARCA, separados por coma.
+  codes String? @db.VarChar(200)
+  detail String?
+  /// Con qué certificado se mandó, para rastrear un incidente.
+  signer String? @db.VarChar(160)
+  /// Quién lo envió; null si fue la cola, sola.
+  actorId String? @db.Uuid
+  sentAt DateTime @default(now()) @db.Timestamptz(6)
+  finishedAt DateTime? @db.Timestamptz(6)
+  /// Consultas posteriores para saber cómo terminó.
+  checks Int @default(0)
+  lastCheckAt DateTime? @db.Timestamptz(6)
+  document FiscalDocument @relation(fields: [documentId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([documentId, sequence])
+  @@index([organizationId, sentAt])
 }
 
 // Modo sin internet (SISTEMA-63): operación que una PC hizo sin conexión y
@@ -2245,6 +2453,10 @@ model SaleItem {
   pointsDiscountMinor BigInt @default(0)
   /// Precio de lista cuando la cajera lo cambió en la venta (SISTEMA-184). Null: sin cambio.
   listUnitPriceMinor  BigInt?
+  /// IVA con el que se vendió (SISTEMA-207). Null en las ventas anteriores.
+  vatRate AlicuotaIva?
+  /// Servicio (consulta, baño): sólo en conceptos manuales.
+  isService Boolean @default(false)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
   customerReturnItems CustomerReturnItem[]

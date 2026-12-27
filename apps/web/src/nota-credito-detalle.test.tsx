@@ -94,4 +94,24 @@ describe("detalle de una nota de crédito", () => {
     expect(html).toContain("Motivo de ARCA");
     expect(html).not.toContain("Imprimir nota");
   });
+
+  it("en revisión no se reenvía ni se imprime: la resuelve el encargado", () => {
+    const html = ver(
+      {},
+      {
+        fiscal: {
+          status: "REVIEW",
+          environment: "PRODUCTION",
+          voucherType: 8,
+          point: 1,
+          number: 12,
+          detail: null,
+        },
+      },
+    );
+    expect(html).toContain("NC B · sin número");
+    expect(html).toContain("En revisión");
+    for (const accion of ["Volver a emitir", "Consultar ARCA", "Imprimir nota"])
+      expect(html).not.toContain(accion);
+  });
 });

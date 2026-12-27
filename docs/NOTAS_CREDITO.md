@@ -5,6 +5,8 @@ la venta entera o para productos; existe para factura real, factura de prueba y
 comprobante interno (nota interna); el stock se elige en cada nota; y todo se
 hace en un solo paso, devolución de plata incluida.
 
+Lo contrario, sumarle un importe a una factura, es una nota de débito (`NOTAS_DEBITO.md`).
+
 ## Dónde se hace
 
 Ventas → Historial → detalle de la venta → **Nota de crédito**. Si la venta ya
@@ -24,7 +26,7 @@ devolver (SISTEMA-211). El diálogo para hacerla:
   o transferencia (se registra lo que el operador devuelve por fuera) o, si la
   venta tiene cliente registrado, **Saldo a favor**. Se sugiere el medio con
   que se pagó.
-- Factura real: casilla de confirmación de que se emite una nota C real.
+- Factura real: casilla de confirmación de que se emite una nota de crédito real.
 - Sólo scrollea la lista de productos; los desplegables de abajo abren hacia
   arriba sin cortarse.
 - Al terminar muestra cuánto devolver, el estado en ARCA, **Imprimir** y
@@ -66,10 +68,10 @@ Una sola transacción serializable, idempotente por `requestId`:
 6. Registra la devolución (`CustomerReturn` con `creditKind`, importes, medio y
    caja; `CustomerReturnItem` con importe y si se repuso) y la auditoría
    `NOTA_CREDITO`.
-7. Si la venta se facturó, deja la nota C (13) en cola:
-   - Factura real → `FiscalDocument` CREDIT_NOTE, ya liquidada (`settledAt`).
-   - Factura de prueba → `FiscalTrial` kind CREDIT_NOTE (`creditSaleId`,
-     `originalId`).
+7. Si la venta se facturó, deja en cola su nota, con la letra y el IVA de la
+   factura (A 3, B 8, C 13; `packages/fiscal`): un `FiscalDocument`
+   CREDIT_NOTE ya liquidado (`settledAt`), en el mismo ambiente que la factura.
+   Si la factura está en revisión, primero hay que resolverla.
 
 8. Si con esta nota ya no queda nada de la venta sin devolver y cobraba un
    trabajo de óptica, el trabajo vuelve a quedar sin cobrar (`OPTICA.md`).
@@ -100,6 +102,10 @@ puede quedar en su cuenta corriente en vez de devolverse en plata.
 - Una compra mixta (parte contado, parte cuenta) sin conciliar no recibe el
   saldo hasta que se concilia y llega otra compra a cuenta u otra nota.
 
+## Sobre una nota de débito
+
+Una nota de débito autorizada se corrige igual, desde su propio detalle: es una venta con un solo concepto. La de crédito nombra a la de débito, no a la factura (SISTEMA-207).
+
 ## Cuándo no se puede
 
 - Venta anulada.
@@ -113,7 +119,7 @@ puede quedar en su cuenta corriente en vez de devolverse en plata.
 - Nota interna: ticket del navegador "NOTA DE CRÉDITO INTERNA · NO VÁLIDO COMO
   FACTURA", con total acreditado y forma de devolución. No va a ARCA ni a la
   impresora térmica directa.
-- Nota C: el mismo ticket fiscal de la factura, con "Factura asociada"; la de
+- Nota fiscal (con la letra de su factura): el mismo ticket fiscal, con "Factura asociada"; la de
   prueba dice "SIN VALIDEZ FISCAL".
 
 ## Reportes y caja

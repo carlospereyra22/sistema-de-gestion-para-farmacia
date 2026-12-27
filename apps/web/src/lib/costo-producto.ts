@@ -3,7 +3,7 @@
 // sin compras se puede cargar a mano y se propone al recibir la primera vez.
 // Todo en centavos.
 
-import type { AlicuotaIva } from "./api";
+import type { AlicuotaIva } from "@gestion/fiscal";
 
 /** Hasta 9999,99 % de margen. */
 export const MARGEN_MAXIMO_BPS = 999999;
@@ -82,14 +82,9 @@ export const ALICUOTAS_CON_IVA: {
   { value: "IVA_10_5", label: "10,5 %" },
 ];
 
-/** Lo que vale si no se elige: medicamentos sin IVA, el resto 21 %. */
-export function ivaPredeterminado(esMedicamento: boolean): AlicuotaIva {
-  return esMedicamento ? "EXENTO" : "IVA_21";
-}
-
-/** Ayuda debajo del IVA. Farmacia emite Factura C: no lo discrimina. */
+/** Ayuda debajo del IVA. El precio del producto ya lo tiene adentro. */
 export function ayudaDelIva(iva: AlicuotaIva) {
   return iva === "EXENTO"
     ? "Producto exento de IVA."
-    : "Dato del producto: la Factura C no discrimina el IVA.";
+    : "Ya está incluido en el precio.";
 }

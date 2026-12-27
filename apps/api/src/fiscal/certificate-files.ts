@@ -10,6 +10,7 @@ import * as forge from "node-forge";
 export async function createCertificateRequest(
   name: string,
   holderCuit: string,
+  commonName = "SistemaGestionHomologacion",
 ) {
   const keys = await promisify(generateKeyPair)("rsa", {
     modulusLength: 2048,
@@ -26,7 +27,7 @@ export async function createCertificateRequest(
       value: name,
       valueTagClass: Number(forge.asn1.Type.UTF8),
     },
-    { name: "commonName", value: "SistemaGestionHomologacion" },
+    { name: "commonName", value: commonName },
     { name: "serialNumber", value: `CUIT ${holderCuit}` },
   ]);
   csr.sign(

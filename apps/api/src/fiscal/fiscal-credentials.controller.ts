@@ -45,12 +45,7 @@ export class FiscalCredentialsController {
     @Req() req: AuthenticatedRequest,
     @Body() body: UploadCredentialDto,
   ) {
-    assertCredentialTransport(
-      req.secure,
-      req.socket.remoteAddress,
-      req.headers["x-forwarded-proto"],
-      process.env.NODE_ENV === "production",
-    );
+    assertCredentialTransport(req);
     return this.credentials.upload(req.auth!.sub, org, body);
   }
 }

@@ -9,6 +9,7 @@ export function StatusToast({
   title,
   action,
   sobreElBoton = false,
+  fijo = false,
 }: {
   message: string;
   onClose: () => void;
@@ -17,6 +18,8 @@ export function StatusToast({
   action?: { label: string; onClick: () => void };
   /** La pantalla tiene su botón principal en esa esquina: va más arriba. */
   sobreElBoton?: boolean;
+  /** No se va solo: explica qué hacer y hay que poder leerlo con calma. */
+  fijo?: boolean;
 }) {
   const close = useRef(onClose);
   const [hovered, setHovered] = useState(false);
@@ -28,12 +31,12 @@ export function StatusToast({
     return scheduleToastDismiss(
       () => close.current(),
       variant,
-      hovered || focused,
+      fijo || hovered || focused,
     );
-  }, [message, hovered, focused, variant]);
+  }, [message, hovered, focused, variant, fijo]);
   return (
     <div
-      className={`${variant === "error" ? "notification-slide-in fixed bottom-6 right-4 border-rose-100 sm:right-6" : `fixed bottom-6 right-6 border-teal-100 ${sobreElBoton ? "lg:bottom-24" : ""}`} z-[60] flex max-h-[calc(100dvh-7rem)] w-[calc(100%-2rem)] max-w-sm items-start gap-3 overflow-y-auto rounded-2xl border bg-white p-4 shadow-[0_12px_40px_rgb(15_23_42_/_16%)]`}
+      className={`${variant === "error" ? "notification-slide-in fixed bottom-6 right-4 border-rose-100 sm:right-6" : "fixed bottom-6 right-6 border-teal-100"} ${sobreElBoton ? "lg:bottom-24" : ""} z-[60] flex max-h-[calc(100dvh-7rem)] w-[calc(100%-2rem)] max-w-sm items-start gap-3 overflow-y-auto rounded-2xl border bg-white p-4 shadow-[0_12px_40px_rgb(15_23_42_/_16%)]`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocusCapture={() => setFocused(true)}

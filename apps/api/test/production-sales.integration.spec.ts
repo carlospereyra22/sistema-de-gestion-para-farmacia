@@ -8,14 +8,14 @@ import { CashService } from "../src/cash/cash.service";
 import { OrganizationsService } from "../src/organizations/organizations.service";
 import { AccountsService } from "../src/accounts/accounts.service";
 import { SalesService } from "../src/sales/sales.service";
-import { FiscalSalesService } from "../src/fiscal/fiscal-sales.service";
-import { ProductionSalesService } from "../src/fiscal/production-sales.service";
-import { ProductionCreditService } from "../src/fiscal/production-credit.service";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
+import { NotasFiscalesService } from "../src/fiscal/notas-fiscales.service";
 import { NotasCreditoService } from "../src/sales/notas-credito.service";
-import { ProductionConfigurationService } from "../src/fiscal/production-configuration.service";
+import { ConfiguracionFiscalService } from "../src/fiscal/configuracion-fiscal.service";
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
 import { CredentialVault } from "../src/fiscal/credential-vault";
+import { puntoHabilitado } from "./support/arca-simulada";
 
 describe("production workflow with local rollback DB and mocked ARCA", () => {
   let app: TestingModule;
@@ -189,15 +189,10 @@ describe("production workflow with local rollback DB and mocked ARCA", () => {
               cuit: profile.cuit,
               version: 1,
             });
-            jest.spyOn(connection, "points").mockResolvedValue([
-              {
-                number: 99998,
-                type: "CAE - Monotributo",
-                blocked: "N",
-                closed: "",
-              },
-            ]);
-            const config = new ProductionConfigurationService(
+            jest
+              .spyOn(connection, "points")
+              .mockResolvedValue([puntoHabilitado(99998)]);
+            const config = new ConfiguracionFiscalService(
               scoped,
               organizations,
               connection,
@@ -272,8 +267,8 @@ describe("production workflow with local rollback DB and mocked ARCA", () => {
                         DocNro: doc.docNumber,
                         MonId: "PES",
                         MonCotiz: "1",
-                        ImpTotal: (doc.totalMinor / 100).toFixed(2),
-                        ImpNeto: (doc.totalMinor / 100).toFixed(2),
+                        ImpTotal: (Number(doc.totalMinor) / 100).toFixed(2),
+                        ImpNeto: (Number(doc.totalMinor) / 100).toFixed(2),
                         ImpIVA: "0",
                         ImpTrib: "0",
                         ImpOpEx: "0",
@@ -286,7 +281,7 @@ describe("production workflow with local rollback DB and mocked ARCA", () => {
                   throw new Error("Unexpected external operation");
                 },
               );
-            const production = new ProductionSalesService(
+            const production = new EmisionFiscalService(
               scoped,
               config,
               connection,
@@ -296,11 +291,10 @@ describe("production workflow with local rollback DB and mocked ARCA", () => {
             const sales = new SalesService(
               scoped,
               new AuditService(scoped),
-              app.get(FiscalSalesService),
               production,
               config,
             );
-            const credits = new ProductionCreditService(
+            const credits = new NotasFiscalesService(
               scoped,
               config,
               organizations,
@@ -311,7 +305,6 @@ describe("production workflow with local rollback DB and mocked ARCA", () => {
               new AuditService(scoped),
               sales,
               new AccountsService(scoped, new AuditService(scoped)),
-              app.get(FiscalSalesService),
               production,
               credits,
             );
@@ -421,7 +414,7 @@ describe("production workflow with local rollback DB and mocked ARCA", () => {
             });
             expect(noteDoc.status).toBe("AUTHORIZED");
             expect(noteDoc.voucherType).toBe(13);
-            expect(noteDoc.totalMinor).toBe(9500);
+            expect(noteDoc.totalMinor).toBe(9500n);
             expect(noteDoc.settledAt).not.toBeNull();
             expect(
               external.mock.calls

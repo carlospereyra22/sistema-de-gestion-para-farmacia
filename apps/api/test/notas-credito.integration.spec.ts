@@ -10,10 +10,11 @@ import { SalesService } from "../src/sales/sales.service";
 import { NotasCreditoService } from "../src/sales/notas-credito.service";
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
-import { FiscalTrialService } from "../src/fiscal/fiscal-trial.service";
-import { FiscalSalesService } from "../src/fiscal/fiscal-sales.service";
-import { ProductionSalesService } from "../src/fiscal/production-sales.service";
-import { ProductionCreditService } from "../src/fiscal/production-credit.service";
+import { ConfiguracionFiscalService } from "../src/fiscal/configuracion-fiscal.service";
+import { CredentialVault } from "../src/fiscal/credential-vault";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
+import { NotasFiscalesService } from "../src/fiscal/notas-fiscales.service";
+import { arcaSimulada, puntoHabilitado } from "./support/arca-simulada";
 
 // Notas de crédito (SISTEMA-110): interna y de prueba (homologación). La real
 // está en production-sales.integration.spec.ts. Todo dentro de una transacción
@@ -162,49 +163,26 @@ describe("Notas de crédito interna y de prueba", () => {
           });
           const points = jest
             .spyOn(connection, "points")
-            .mockResolvedValue([
-              { number: 1, blocked: "N", type: "CAE", closed: "" },
-            ]);
+            .mockResolvedValue([puntoHabilitado(1)]);
           const soap = new ArcaSoap();
-          const ultimos: Record<string, number> = {};
-          const cuerpos: string[] = [];
-          let rechazar = false;
+          const arca = arcaSimulada(profile.cuit, 1);
           const external = jest
             .spyOn(soap, "call")
-            .mockImplementation(async (_kind, op, body) => {
-              const tipo = /<CbteTipo>(\d+)<\/CbteTipo>/.exec(body)?.[1] ?? "";
-              if (op === "FECompUltimoAutorizado")
-                return { CbteNro: String(ultimos[tipo] ?? 0) };
-              if (op === "FECAESolicitar") {
-                cuerpos.push(body);
-                if (rechazar)
-                  return {
-                    FeCabResp: { PtoVta: "1", CbteTipo: tipo, Resultado: "R" },
-                    FeDetResp: { FECAEDetResponse: { Resultado: "R" } },
-                  };
-                ultimos[tipo] = (ultimos[tipo] ?? 0) + 1;
-                return {
-                  FeCabResp: { PtoVta: "1", CbteTipo: tipo, Resultado: "A" },
-                  FeDetResp: {
-                    FECAEDetResponse: {
-                      Resultado: "A",
-                      CbteDesde: String(ultimos[tipo]),
-                      CbteHasta: String(ultimos[tipo]),
-                      CAE: "12345678901234",
-                      CAEFchVto: "20991231",
-                    },
-                  },
-                };
-              }
-              throw new Error("Operación SOAP inesperada");
-            });
-          const trials = new FiscalTrialService(
+            .mockImplementation(arca.call);
+          const organizations = new OrganizationsService(scoped);
+          const configuracion = new ConfiguracionFiscalService(
             scoped,
-            new OrganizationsService(scoped),
+            organizations,
+            connection,
+            app.get(CredentialVault),
+          );
+          const emision = new EmisionFiscalService(
+            scoped,
+            configuracion,
             connection,
             soap,
+            organizations,
           );
-          const fiscal = new FiscalSalesService(scoped, connection, trials);
           const accounts = new AccountsService(
             scoped,
             new AuditService(scoped),
@@ -212,9 +190,8 @@ describe("Notas de crédito interna y de prueba", () => {
           const sales = new SalesService(
             scoped,
             new AuditService(scoped),
-            fiscal,
-            undefined,
-            undefined,
+            emision,
+            configuracion,
             accounts,
           );
           const notas = new NotasCreditoService(
@@ -222,9 +199,13 @@ describe("Notas de crédito interna y de prueba", () => {
             new AuditService(scoped),
             sales,
             accounts,
-            fiscal,
-            app.get(ProductionSalesService),
-            app.get(ProductionCreditService),
+            emision,
+            new NotasFiscalesService(
+              scoped,
+              configuracion,
+              organizations,
+              accounts,
+            ),
           );
           const vender = (documentType: "INTERNAL" | "INVOICE") =>
             sales.complete(user.id, org.id, branch.id, {
@@ -334,8 +315,11 @@ describe("Notas de crédito interna y de prueba", () => {
 
             // Factura de prueba: nota C (13) de prueba con la factura asociada.
             const facturada = await vender("INVOICE");
-            const factura = await tx.fiscalTrial.findFirstOrThrow({
-              where: { sourceSaleId: facturada.id },
+            const factura = await tx.fiscalDocument.findFirstOrThrow({
+              where: {
+                sourceSaleId: facturada.id,
+                environment: "HOMOLOGATION",
+              },
             });
             expect(factura.status).toBe("AUTHORIZED");
             const renglonFactura = await tx.saleItem.findFirstOrThrow({
@@ -346,7 +330,7 @@ describe("Notas de crédito interna y de prueba", () => {
                 .tipo,
             ).toBe("FACTURA_PRUEBA");
             // ARCA la rechaza: la devolución queda hecha y la nota se reenvía.
-            rechazar = true;
+            arca.estado.envio = "rechaza";
             const total = await notas.crear(
               user.id,
               org.id,
@@ -378,7 +362,7 @@ describe("Notas de crédito interna y de prueba", () => {
             });
             expect(await salidas(total.notaId)).toHaveLength(0);
             expect(await stock()).toBe(7);
-            rechazar = false;
+            arca.estado.envio = "ok";
             const reenviada = await notas.reencolar(
               user.id,
               org.id,
@@ -391,7 +375,9 @@ describe("Notas de crédito interna y de prueba", () => {
               number: 1,
               totalMinor: 19000,
             });
-            const cuerpoNota = cuerpos.at(-1)!;
+            const cuerpoNota = external.mock.calls
+              .filter((llamada) => llamada[1] === "FECAESolicitar")
+              .at(-1)![2];
             expect(cuerpoNota).toContain("<CbteTipo>13</CbteTipo>");
             expect(cuerpoNota).toContain(
               `<CbtesAsoc><CbteAsoc><Tipo>11</Tipo><PtoVta>1</PtoVta><Nro>${factura.number}</Nro>`,
@@ -538,15 +524,9 @@ describe("Notas de crédito interna y de prueba", () => {
                 ],
               }),
             ).rejects.toThrow("cliente registrado");
-            // La nota de prueba no aparece entre las pruebas sueltas.
+            // Lo que nace de una venta no aparece entre las pruebas sueltas.
             expect(
-              await tx.fiscalTrial.count({
-                where: {
-                  organizationId: org.id,
-                  sourceSaleId: null,
-                  kind: "INVOICE",
-                },
-              }),
+              await tx.fiscalTrial.count({ where: { organizationId: org.id } }),
             ).toBe(0);
           } finally {
             access.mockRestore();

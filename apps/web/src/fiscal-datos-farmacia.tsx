@@ -1,6 +1,11 @@
-import { useState, type ReactElement, type ReactNode } from "react";
 import {
-  AlertTriangle,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import {
   ArrowRight,
   Building2,
   Check,
@@ -10,6 +15,7 @@ import {
   Save,
   Search,
 } from "lucide-react";
+import { Boton } from "./boton";
 import {
   buscarCuitEnArca,
   type DatosDePadron,
@@ -19,16 +25,18 @@ import { SinConexionError } from "./lib/api-fetch";
 import { cuitValido, digitosCuit, formatearCuit } from "./lib/cuit";
 import {
   avisosDeDatosFiscales,
+  camposSinCompletar,
   esResponsableInscripto,
   perfilDesdePadron,
-  puedeContinuar,
-  SOLO_FACTURA_C,
   type CampoFiscal,
 } from "./lib/datos-fiscales";
+import { hoyArgentina } from "./lib/finanzas";
 import { ProductFilterSelect } from "./product-filter-select";
+import { SelectorFecha } from "./selector-fecha";
 
+const etiqueta = "text-sm font-medium text-slate-700";
 const control =
-  "mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm disabled:bg-slate-50";
+  "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50 disabled:bg-slate-50";
 
 const condiciones = [
   { value: "", label: "Sin definir" },
@@ -37,11 +45,18 @@ const condiciones = [
   { value: "REGISTERED", label: "Responsable inscripto" },
 ];
 
+const FACTURAS_A = [
+  { value: "COMUN", label: "Factura A común" },
+  { value: "RETENCION", label: "A «Operación sujeta a retención»" },
+];
+
 type Busqueda =
   | { estado: "nada" }
   | { estado: "buscando" }
   | { estado: "encontrado"; datos: DatosDePadron }
   | { estado: "error"; mensaje: string };
+
+const NADA: string[] = [];
 
 /** Un bloque corto de campos con título e ícono. */
 function Bloque({
@@ -55,7 +70,7 @@ function Bloque({
 }) {
   return (
     <fieldset className="rounded-xl border border-slate-200 p-4">
-      <legend className="flex items-center gap-2 px-1 text-sm font-semibold text-slate-800">
+      <legend className="flex items-center gap-2 px-1 text-sm font-semibold text-slate-900">
         {icono}
         {titulo}
       </legend>
@@ -64,8 +79,19 @@ function Bloque({
   );
 }
 
+const Ayuda = ({ children }: { children: ReactNode }) => (
+  <span className="mt-1 block text-sm font-normal text-slate-500">
+    {children}
+  </span>
+);
+const Aviso = ({ children }: { children: ReactNode }) => (
+  <span role="alert" className="mt-1 block text-sm font-normal text-amber-800">
+    {children}
+  </span>
+);
+
 /**
- * Paso "Datos de la farmacia" (SISTEMA-96): escribir el CUIT, buscarlo en
+ * Datos de la empresa para facturar (SISTEMA-96): escribir el CUIT, buscarlo en
  * ARCA y confirmar. Si el padrón no responde, se cargan a mano.
  */
 export function DatosDeLaFarmacia(props: {
@@ -73,8 +99,12 @@ export function DatosDeLaFarmacia(props: {
   organizationId: string;
   profile: FiscalProfile;
   busy: boolean;
-  /** Muestra "Buscar en ARCA" (interruptor BUSQUEDA_ARCA). */
+  /** ARCA deja buscar los datos por CUIT. */
   buscarEnArca: boolean;
+  /** Hay un paso siguiente: se puede guardar y seguir, o dejarlo a medias. */
+  conSiguiente?: boolean;
+  /** Lo que faltaba al querer seguir: se marca y se va al primero. */
+  faltan?: string[];
   onChange: (profile: FiscalProfile) => void;
   onGuardar: (continuar: boolean) => void;
   /** Sólo para tests: la fecha de hoy. */
@@ -88,6 +118,8 @@ export function DatosDeLaFarmacia(props: {
     profile,
     busy,
     buscarEnArca,
+    conSiguiente = false,
+    faltan = NADA,
     onChange,
     onGuardar,
     hoy,
@@ -95,7 +127,17 @@ export function DatosDeLaFarmacia(props: {
   const [busqueda, setBusqueda] = useState<Busqueda>(
     props.busquedaInicial ?? { estado: "nada" },
   );
-  const avisos = avisosDeDatosFiscales(profile, hoy);
+  const formulario = useRef<HTMLFormElement>(null);
+  const equivocados = avisosDeDatosFiscales(profile, hoy);
+  const avisos = { ...camposSinCompletar(faltan, profile), ...equivocados };
+  /** Lleva el cursor al primer dato con aviso, aunque esté más arriba. */
+  const irAlPrimero = () =>
+    formulario.current
+      ?.querySelector<HTMLElement>("[data-revisar] :is(input, button)")
+      ?.focus();
+  useEffect(() => {
+    if (faltan.length) irAlPrimero();
+  }, [faltan]);
   const cambiar = (campo: CampoFiscal, valor: string) =>
     onChange({ ...profile, [campo]: valor });
   const buscar = async () => {
@@ -116,124 +158,108 @@ export function DatosDeLaFarmacia(props: {
   };
   const campo = (
     clave: CampoFiscal,
-    etiqueta: string,
-    ayuda: string,
-    extra: { max: number; tipo?: string; placeholder?: string },
+    nombre: string,
+    extra: { max: number; ayuda?: string; placeholder?: string },
   ) => (
-    <label className="text-xs font-medium text-slate-600">
-      {etiqueta}
+    <label data-revisar={avisos[clave] ? "" : undefined} className={etiqueta}>
+      {nombre}
       <input
-        aria-label={etiqueta}
         disabled={busy}
-        className={control}
+        className={`${control} mt-1.5`}
         maxLength={extra.max}
-        type={extra.tipo ?? "text"}
         placeholder={extra.placeholder}
         value={profile[clave]}
         onChange={(event) => cambiar(clave, event.target.value)}
       />
-      <span className="mt-1 block font-normal text-slate-500">{ayuda}</span>
-      {avisos[clave] && (
-        <span role="alert" className="mt-1 block font-normal text-amber-700">
-          {avisos[clave]}
-        </span>
-      )}
+      {extra.ayuda && <Ayuda>{extra.ayuda}</Ayuda>}
+      {avisos[clave] && <Aviso>{avisos[clave]}</Aviso>}
     </label>
   );
-  const responsableInscripto = esResponsableInscripto(profile.vatCondition);
   return (
     <form
+      ref={formulario}
       onSubmit={(event) => {
         event.preventDefault();
-        const continuar =
-          (event.nativeEvent as SubmitEvent).submitter?.getAttribute(
-            "value",
-          ) === "continue";
-        onGuardar(continuar);
+        if (Object.keys(equivocados).length) irAlPrimero();
+        else onGuardar(true);
       }}
-      className="space-y-4"
+      className="space-y-5"
     >
       <Bloque
         titulo="Identificación"
         icono={<Building2 size={16} className="text-teal-700" />}
       >
-        <div className="text-xs font-medium text-slate-600 sm:col-span-2">
+        <div
+          data-revisar={avisos.cuit ? "" : undefined}
+          className={`${etiqueta} sm:col-span-2`}
+        >
           <label htmlFor="cuit-emisor">CUIT de la empresa</label>
           <div className="mt-1.5 flex flex-wrap gap-2">
-            <input
-              id="cuit-emisor"
-              aria-label="CUIT de la empresa"
-              disabled={busy}
-              inputMode="numeric"
-              maxLength={13}
-              placeholder="20-12345678-9"
-              className={`${control} mt-0 max-w-56`}
-              value={formatearCuit(profile.cuit)}
-              onChange={(event) => {
-                cambiar("cuit", digitosCuit(event.target.value));
-                setBusqueda({ estado: "nada" });
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && buscarEnArca) {
-                  event.preventDefault();
-                  void buscar();
-                }
-              }}
-            />
+            <div className="w-56 max-w-full">
+              <input
+                id="cuit-emisor"
+                disabled={busy}
+                inputMode="numeric"
+                maxLength={13}
+                placeholder="20-12345678-9"
+                className={`${control} tabular-nums`}
+                value={formatearCuit(profile.cuit)}
+                onChange={(event) => {
+                  cambiar("cuit", digitosCuit(event.target.value));
+                  setBusqueda({ estado: "nada" });
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && buscarEnArca) {
+                    event.preventDefault();
+                    void buscar();
+                  }
+                }}
+              />
+            </div>
             {buscarEnArca && (
-              <button
-                type="button"
+              <Boton
+                variante="suave"
+                icono={<Search size={15} />}
                 disabled={
                   busy ||
                   !cuitValido(profile.cuit) ||
                   busqueda.estado === "buscando"
                 }
                 onClick={() => void buscar()}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-teal-600 bg-white px-4 text-sm font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-50"
               >
-                <Search size={16} aria-hidden="true" />
                 {busqueda.estado === "buscando"
                   ? "Buscando…"
                   : "Buscar en ARCA"}
-              </button>
+              </Boton>
             )}
           </div>
-          <span className="mt-1 block font-normal text-slate-500">
+          <Ayuda>
             Los 11 números, con o sin guiones.
             {buscarEnArca &&
               " Con «Buscar en ARCA» completamos el resto por vos."}
-          </span>
-          {avisos.cuit && (
-            <span
-              role="alert"
-              className="mt-1 block font-normal text-amber-700"
-            >
-              {avisos.cuit}
-            </span>
-          )}
+          </Ayuda>
+          {avisos.cuit && <Aviso>{avisos.cuit}</Aviso>}
         </div>
         {busqueda.estado === "encontrado" && (
           <div
-            role="dialog"
+            role="group"
             aria-label="¿Estos son tus datos?"
             className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 sm:col-span-2"
           >
             <p className="text-sm font-semibold text-teal-900">
               ¿Estos son tus datos?
             </p>
-            <dl className="mt-2 grid gap-x-4 gap-y-1 text-sm text-slate-700 sm:grid-cols-2">
+            <dl className="mt-2 grid gap-x-4 gap-y-2 text-sm text-slate-700 sm:grid-cols-2">
               <div>
-                <dt className="text-xs text-slate-500">Razón social</dt>
+                <dt className="text-slate-500">Razón social</dt>
                 <dd className="font-medium">{busqueda.datos.nombre}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">
-                  Condición frente al IVA
-                </dt>
+                <dt className="text-slate-500">Condición frente al IVA</dt>
                 <dd className="font-medium">{busqueda.datos.condicionIva}</dd>
               </div>
               <div className="sm:col-span-2">
-                <dt className="text-xs text-slate-500">Domicilio fiscal</dt>
+                <dt className="text-slate-500">Domicilio fiscal</dt>
                 <dd className="font-medium">
                   {[
                     busqueda.datos.domicilio,
@@ -246,32 +272,23 @@ export function DatosDeLaFarmacia(props: {
                 </dd>
               </div>
             </dl>
-            {busqueda.datos.condicionIva === "Responsable inscripto" && (
-              <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-                {SOLO_FACTURA_C}
-              </p>
-            )}
             <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
+              <Boton
+                icono={<Pencil size={15} />}
+                onClick={() => setBusqueda({ estado: "nada" })}
+              >
+                Corregir a mano
+              </Boton>
+              <Boton
+                variante="primario"
+                icono={<Check size={15} />}
                 onClick={() => {
                   onChange(perfilDesdePadron(profile, busqueda.datos));
                   setBusqueda({ estado: "nada" });
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-teal-700 px-4 text-sm font-medium text-white"
               >
-                <Check size={16} aria-hidden="true" />
                 Confirmar
-              </button>
-              <button
-                type="button"
-                onClick={() => setBusqueda({ estado: "nada" })}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm text-slate-700"
-              >
-                <Pencil size={16} aria-hidden="true" />
-                Corregir a mano
-              </button>
+              </Boton>
             </div>
           </div>
         )}
@@ -283,15 +300,16 @@ export function DatosDeLaFarmacia(props: {
             {busqueda.mensaje}
           </p>
         )}
-        {campo(
-          "legalName",
-          "Razón social",
-          "Como figura en tu constancia de inscripción de ARCA.",
-          { max: 160 },
-        )}
-        <div className="text-xs font-medium text-slate-600">
+        {campo("legalName", "Razón social", {
+          max: 160,
+          ayuda: "Como figura en tu constancia de inscripción de ARCA.",
+        })}
+        <div
+          data-revisar={avisos.vatCondition ? "" : undefined}
+          className={etiqueta}
+        >
           <p>Condición frente al IVA</p>
-          <div className="mt-1.5">
+          <div className="mt-1.5 font-normal">
             <ProductFilterSelect
               compact
               label="Condición frente al IVA"
@@ -302,85 +320,108 @@ export function DatosDeLaFarmacia(props: {
               onChange={(value) => cambiar("vatCondition", value)}
             />
           </div>
-          <span className="mt-1 block font-normal text-slate-500">
-            Está en la constancia de inscripción.
-          </span>
+          <Ayuda>También está en la constancia.</Ayuda>
+          {avisos.vatCondition && <Aviso>{avisos.vatCondition}</Aviso>}
         </div>
+        {esResponsableInscripto(profile.vatCondition) && (
+          <div className={`${etiqueta} sm:col-span-2`}>
+            <p>Qué factura A te autorizó ARCA</p>
+            <div className="mt-1.5 max-w-md font-normal">
+              <ProductFilterSelect
+                compact
+                label="Qué factura A te autorizó ARCA"
+                icon={null}
+                disabled={busy}
+                value={profile.aConRetencion ? "RETENCION" : "COMUN"}
+                options={FACTURAS_A}
+                onChange={(value) =>
+                  onChange({
+                    ...profile,
+                    aConRetencion: value === "RETENCION",
+                  })
+                }
+              />
+            </div>
+            <Ayuda>
+              Casi todas usan la común. Si no estás seguro, preguntale a tu
+              contador. La B para consumidor final sale igual con las dos.
+            </Ayuda>
+          </div>
+        )}
       </Bloque>
       <Bloque
         titulo="Domicilio fiscal"
         icono={<MapPin size={16} className="text-teal-700" />}
       >
         <div className="sm:col-span-2">
-          {campo(
-            "address",
-            "Domicilio fiscal",
-            "El de la constancia de ARCA, aunque el local esté en otro lado.",
-            { max: 200 },
-          )}
+          {campo("address", "Dirección", {
+            max: 200,
+            ayuda:
+              "La de la constancia de ARCA, aunque el local esté en otro lado.",
+          })}
         </div>
-        {campo(
-          "city",
-          "Localidad",
-          "Ciudad o localidad del domicilio fiscal.",
-          {
-            max: 100,
-          },
-        )}
-        {campo("province", "Provincia", "Provincia del domicilio fiscal.", {
-          max: 100,
-        })}
-        {campo("postalCode", "Código postal", "Por ejemplo 3300 o N3300ABC.", {
+        {campo("city", "Localidad", { max: 100 })}
+        {campo("province", "Provincia", { max: 100 })}
+        {campo("postalCode", "Código postal", {
           max: 20,
+          placeholder: "3300 o N3300ABC",
         })}
       </Bloque>
       <Bloque
         titulo="Datos impositivos"
         icono={<Landmark size={16} className="text-teal-700" />}
       >
-        {campo(
-          "grossIncomeId",
-          "Ingresos Brutos",
-          "Número de inscripción en Ingresos Brutos. Lo tiene tu contador.",
-          { max: 60 },
-        )}
-        {campo(
-          "activityStart",
-          "Inicio de actividades",
-          "La fecha de inicio de actividades de la constancia.",
-          { max: 10, tipo: "date" },
-        )}
+        {campo("grossIncomeId", "Ingresos Brutos", {
+          max: 60,
+          ayuda:
+            "El número de inscripción. Si no te corresponde, escribí «No contribuyente».",
+        })}
+        <div
+          data-revisar={avisos.activityStart ? "" : undefined}
+          className={etiqueta}
+        >
+          <p>Inicio de actividades</p>
+          <div className="mt-1.5 font-normal">
+            <SelectorFecha
+              compact
+              label="Inicio de actividades"
+              disabled={busy}
+              max={hoyArgentina(hoy)}
+              value={profile.activityStart}
+              onChange={(value) => cambiar("activityStart", value)}
+            />
+          </div>
+          <Ayuda>La fecha que dice la constancia.</Ayuda>
+          {avisos.activityStart && <Aviso>{avisos.activityStart}</Aviso>}
+        </div>
       </Bloque>
-      {responsableInscripto && (
-        <p
-          role="alert"
-          className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
-        >
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-          {SOLO_FACTURA_C}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        <button
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {conSiguiente && (
+          <>
+            <p className="min-w-0 flex-1 basis-56 text-sm text-slate-500">
+              Podés guardar aunque falten datos y completarlos después.
+            </p>
+            <Boton
+              icono={<Save size={15} />}
+              disabled={busy}
+              onClick={() => onGuardar(false)}
+            >
+              Guardar borrador
+            </Boton>
+          </>
+        )}
+        <Boton
           type="submit"
-          value="continue"
-          disabled={busy || !puedeContinuar(profile, hoy)}
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-teal-700 px-4 text-sm font-medium text-white disabled:opacity-50"
-        >
-          {busy ? "Guardando…" : "Guardar y continuar"}
-          <ArrowRight size={16} aria-hidden="true" />
-        </button>
-        <button
-          type="submit"
+          variante="primario"
+          icono={conSiguiente ? <ArrowRight size={15} /> : <Save size={15} />}
           disabled={busy}
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm text-slate-700 disabled:opacity-50"
         >
-          <Save size={16} aria-hidden="true" />
-          Guardar borrador
-        </button>
-        <span className="text-xs text-slate-500">
-          Podés guardar aunque falten datos y completarlos después.
-        </span>
+          {busy
+            ? "Guardando…"
+            : conSiguiente
+              ? "Guardar y continuar"
+              : "Guardar cambios"}
+        </Boton>
       </div>
     </form>
   );

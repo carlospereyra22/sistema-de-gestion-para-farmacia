@@ -53,6 +53,23 @@ describe("probar conexión con ARCA en palabras simples (SISTEMA-97)", () => {
       "ARCA ya dio un acceso a este certificado",
     ],
     [
+      rechazo(
+        "ARCA rechazó la conexión. El certificado venció: hay que pedir uno nuevo en ARCA.",
+        "ns1:cms.cert.expired Certificado expirado",
+      ),
+      "vencido",
+      "El certificado venció",
+    ],
+    [
+      // No es el certificado: es el pedido, que se firma con la hora de acá.
+      rechazo(
+        "ARCA rechazó la conexión. La fecha y la hora del servidor no coinciden con las de ARCA.",
+        "ns1:xml.expirationTime.expired El tiempo de expiración es inferior a la hora actual",
+      ),
+      "hora",
+      "La hora no coincide con la de ARCA",
+    ],
+    [
       new ErrorDeArca(
         "No se pudo completar la comunicación con ARCA homologación.",
         "ARCA_SIN_RESPUESTA",
@@ -78,6 +95,41 @@ describe("probar conexión con ARCA en palabras simples (SISTEMA-97)", () => {
     );
     // El texto principal no usa jerga.
     expect(resultado.titulo + resultado.queHacer).not.toMatch(/WSAA|coe\./);
+  });
+
+  it("con la autorización no habla de un certificado que la empresa no tiene", () => {
+    const servidor =
+      "Estamos con un problema para conectarnos con ARCA. Ya lo estamos viendo.";
+    expect(
+      traducirErrorDeArca(rechazo(servidor, "ns1:coe.notAuthorized"), {
+        modalidad: "DELEGATED",
+      }),
+    ).toEqual({
+      tipo: "otro",
+      titulo: "No se pudo consultar a ARCA",
+      queHacer: servidor,
+      detalle: "Código de ARCA: ns1:coe.notAuthorized",
+    });
+    expect(
+      traducirErrorDeArca(new SinConexionError(), { modalidad: "DELEGATED" })
+        .tipo,
+    ).toBe("sin-conexion");
+  });
+
+  it("dice a qué página de ARCA ir según sea prueba o real", () => {
+    const queHacer = (falla: string, ambiente: "HOMOLOGATION" | "PRODUCTION") =>
+      traducirErrorDeArca(rechazo("ARCA rechazó la conexión.", falla), {
+        ambiente,
+      }).queHacer;
+    expect(queHacer("ns1:coe.notAuthorized", "HOMOLOGATION")).toContain(
+      "Crear autorización a servicio",
+    );
+    expect(queHacer("ns1:coe.notAuthorized", "PRODUCTION")).toContain(
+      "Nueva Relación",
+    );
+    expect(queHacer("ns1:cms.cert.untrusted", "PRODUCTION")).toContain(
+      "no el de prueba",
+    );
   });
 
   it("un rechazo de ARCA no pasa la app a sin conexión", async () => {

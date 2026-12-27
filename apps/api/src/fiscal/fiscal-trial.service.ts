@@ -5,8 +5,6 @@ import {
 } from "@nestjs/common";
 import type { FiscalTrial } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { destinatarioParaReintento } from "./destinatario-reintento";
-import type { SaleFiscalOptions } from "@gestion/contracts";
 import { OrganizationsService } from "../organizations/organizations.service";
 import { readFiscalProfile } from "../organizations/fiscal-profile";
 import { fiscalReadiness } from "../organizations/fiscal-readiness";
@@ -16,12 +14,8 @@ import {
   type ArcaAccess,
 } from "./arca-connection.service";
 import { ArcaSoap, arcaMessages, obj, str } from "./arca-soap";
-import {
-  actorAuditoria,
-  esAutomatico,
-  origenAuditoria,
-  type FiscalActor,
-} from "./actor-fiscal";
+import { argentinaDate } from "./fecha-fiscal";
+import { esPuntoValido } from "./puntos-arca";
 import {
   ESPERA_PARA_LIBERAR_MS,
   comprobanteInexistente,
@@ -29,42 +23,16 @@ import {
   minutosRestantes,
   ultimoAutorizado,
 } from "./resolucion-incierta";
+import { serieTrabada, tomarTurno } from "./turno-de-numeracion";
 
-export function argentinaDate(date = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "America/Argentina/Buenos_Aires",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  return ["year", "month", "day"]
-    .map((key) => parts.find((p) => p.type === key)!.value)
-    .join("");
-}
 export function trialBody(
   trial: Pick<
     FiscalTrial,
     "point" | "voucherType" | "number" | "date" | "totalMinor"
   > &
     Partial<Pick<FiscalTrial, "docType" | "docNumber" | "saleSnapshot">>,
-  /** Nota de crédito (13): la factura de prueba que acredita. */
-  original?: Pick<
-    FiscalTrial,
-    "voucherType" | "point" | "number" | "date" | "issuer"
-  > | null,
 ) {
-  if (
-    trial.voucherType === 13 &&
-    (!original?.number || original.voucherType !== 11)
-  )
-    throw new BadRequestException(
-      "La nota de crédito de prueba requiere la factura original autorizada.",
-    );
-  const asociado =
-    trial.voucherType === 13 && original
-      ? `<CbtesAsoc><CbteAsoc><Tipo>${original.voucherType}</Tipo><PtoVta>${original.point}</PtoVta><Nro>${original.number}</Nro><Cuit>${readFiscalProfile(original.issuer).cuit}</Cuit><CbteFch>${original.date}</CbteFch></CbteAsoc></CbtesAsoc>`
-      : "";
-  return `<FeCAEReq><FeCabReq><CantReg>1</CantReg><PtoVta>${trial.point}</PtoVta><CbteTipo>${trial.voucherType}</CbteTipo></FeCabReq><FeDetReq><FECAEDetRequest><Concepto>1</Concepto><DocTipo>${trial.docType ?? 99}</DocTipo><DocNro>${trial.docNumber ?? "0"}</DocNro><CbteDesde>${trial.number}</CbteDesde><CbteHasta>${trial.number}</CbteHasta><CbteFch>${trial.date}</CbteFch><ImpTotal>${(trial.totalMinor / 100).toFixed(2)}</ImpTotal><ImpTotConc>0</ImpTotConc><ImpNeto>${[11, 13].includes(trial.voucherType) ? (trial.totalMinor / 100).toFixed(2) : "100.00"}</ImpNeto><ImpOpEx>0</ImpOpEx><ImpTrib>0</ImpTrib><ImpIVA>${trial.voucherType === 6 ? "21.00" : "0.00"}</ImpIVA><MonId>PES</MonId><MonCotiz>1</MonCotiz><CondicionIVAReceptorId>${Number(obj(obj(trial.saleSnapshot).recipient).vatId) || 5}</CondicionIVAReceptorId>${asociado}${trial.voucherType === 6 ? "<Iva><AlicIva><Id>5</Id><BaseImp>100.00</BaseImp><Importe>21.00</Importe></AlicIva></Iva>" : ""}</FECAEDetRequest></FeDetReq></FeCAEReq>`;
+  return `<FeCAEReq><FeCabReq><CantReg>1</CantReg><PtoVta>${trial.point}</PtoVta><CbteTipo>${trial.voucherType}</CbteTipo></FeCabReq><FeDetReq><FECAEDetRequest><Concepto>1</Concepto><DocTipo>${trial.docType ?? 99}</DocTipo><DocNro>${trial.docNumber ?? "0"}</DocNro><CbteDesde>${trial.number}</CbteDesde><CbteHasta>${trial.number}</CbteHasta><CbteFch>${trial.date}</CbteFch><ImpTotal>${(trial.totalMinor / 100).toFixed(2)}</ImpTotal><ImpTotConc>0</ImpTotConc><ImpNeto>${trial.voucherType === 11 ? (trial.totalMinor / 100).toFixed(2) : "100.00"}</ImpNeto><ImpOpEx>0</ImpOpEx><ImpTrib>0</ImpTrib><ImpIVA>${trial.voucherType === 6 ? "21.00" : "0.00"}</ImpIVA><MonId>PES</MonId><MonCotiz>1</MonCotiz><CondicionIVAReceptorId>${Number(obj(obj(trial.saleSnapshot).recipient).vatId) || 5}</CondicionIVAReceptorId>${trial.voucherType === 6 ? "<Iva><AlicIva><Id>5</Id><BaseImp>100.00</BaseImp><Importe>21.00</Importe></AlicIva></Iva>" : ""}</FECAEDetRequest></FeDetReq></FeCAEReq>`;
 }
 export function matchesTrial(
   result: Record<string, unknown>,
@@ -83,6 +51,11 @@ export function matchesTrial(
     str(result.MonId) === "PES"
   );
 }
+/**
+ * Prueba suelta contra homologación, desde la configuración: comprueba el
+ * certificado y el punto sin hacer una venta. Las facturas de ventas, también
+ * las de prueba, van por EmisionFiscalService (SISTEMA-207).
+ */
 @Injectable()
 export class FiscalTrialService {
   constructor(
@@ -101,7 +74,7 @@ export class FiscalTrialService {
   }
   async issue(actor: string, org: string, requestId: string, point: number) {
     await this.organizations.authorizeFiscalManagement(actor, org);
-    if (!Number.isInteger(point) || point < 1 || point > 99999)
+    if (!esPuntoValido(point))
       throw new BadRequestException("Elegí un punto de venta válido.");
     const existing = await this.prisma.fiscalTrial.findUnique({
       where: { organizationId_requestId: { organizationId: org, requestId } },
@@ -120,24 +93,20 @@ export class FiscalTrialService {
         "ARCA no habilita este punto para CAE en homologación.",
       );
     const trial = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`fiscal-trial:${org}`},0))`;
+      // El mismo turno que las facturas de prueba de las ventas: comparten
+      // numeración si usan el mismo punto.
+      const punto = {
+        environment: "HOMOLOGATION",
+        issuerCuit: access.cuit,
+        point,
+      };
+      await tomarTurno(tx, punto);
       const repeat = await tx.fiscalTrial.findUnique({
         where: { organizationId_requestId: { organizationId: org, requestId } },
       });
       if (repeat)
         throw new ConflictException(
           "La solicitud ya está procesándose. Consultá el historial.",
-        );
-      if (
-        await tx.fiscalTrial.findFirst({
-          where: {
-            organizationId: org,
-            status: { in: ["PENDING", "UNCERTAIN"] },
-          },
-        })
-      )
-        throw new ConflictException(
-          "Hay una prueba pendiente. Consultá su resultado antes de emitir otra.",
         );
       const organization = await tx.organization.findUniqueOrThrow({
         where: { id: org },
@@ -152,6 +121,10 @@ export class FiscalTrialService {
           "Cambió el CUIT durante la conexión. Volvé a conectar.",
         );
       const type = profile.vatCondition === "REGISTERED" ? 6 : 11;
+      if (await serieTrabada(tx, { ...punto, voucherType: type }))
+        throw new ConflictException(
+          "Hay una prueba pendiente en este punto. Consultá su resultado antes de emitir otra.",
+        );
       const created = await tx.fiscalTrial.create({
         data: {
           organizationId: org,
@@ -177,8 +150,8 @@ export class FiscalTrialService {
     });
     return this.sendPrepared(actor, trial, access);
   }
-  async sendPrepared(
-    actor: FiscalActor,
+  private async sendPrepared(
+    actor: string,
     trial: FiscalTrial,
     access: ArcaAccess,
   ) {
@@ -208,15 +181,7 @@ export class FiscalTrialService {
       const response = await this.soap.call(
         "wsfe",
         "FECAESolicitar",
-        authXml(access) +
-          trialBody(
-            numbered,
-            numbered.originalId
-              ? await this.prisma.fiscalTrial.findUnique({
-                  where: { id: numbered.originalId },
-                })
-              : null,
-          ),
+        authXml(access) + trialBody(numbered),
       );
       const detail = obj(obj(response.FeDetResp).FECAEDetResponse);
       if (
@@ -266,7 +231,7 @@ export class FiscalTrialService {
     }
   }
   private async finish(
-    actor: FiscalActor,
+    actor: string,
     trial: FiscalTrial,
     status: string,
     detail: string,
@@ -285,7 +250,7 @@ export class FiscalTrialService {
       await tx.auditLog.create({
         data: {
           organizationId: trial.organizationId,
-          actorId: actorAuditoria(actor),
+          actorId: actor,
           entityType: "FISCAL_TRIAL",
           entityId: trial.id,
           action: status,
@@ -296,48 +261,25 @@ export class FiscalTrialService {
             // Motivo de ARCA: queda guardado aunque después se reintente
             // (SISTEMA-129).
             ...(status === "AUTHORIZED" ? {} : { detail }),
-            ...origenAuditoria(actor),
           },
         },
       });
       return updated;
     });
   }
-  async reconcile(
-    actor: FiscalActor,
-    org: string,
-    id: string,
-    saleId?: string,
-  ) {
-    if (esAutomatico(actor)) {
-      if (!saleId)
-        throw new BadRequestException(
-          "El proceso automático sólo concilia facturas de ventas.",
-        );
-    } else if (saleId) await this.organizations.authorizeFiscalSale(actor, org);
-    else await this.organizations.authorizeFiscalManagement(actor, org);
+  async reconcile(actor: string, org: string, id: string) {
+    await this.organizations.authorizeFiscalManagement(actor, org);
     const trial = await this.prisma.fiscalTrial.findFirst({
-      where: {
-        id,
-        organizationId: org,
-        ...(saleId
-          ? { OR: [{ sourceSaleId: saleId }, { creditSaleId: saleId }] }
-          : {}),
-      },
+      where: { id, organizationId: org, sourceSaleId: null, kind: "INVOICE" },
     });
     if (!trial) throw new BadRequestException("No se encontró la prueba.");
-    // HELD: espera a que el cobro entre a una caja; no hay nada en ARCA.
-    if (["AUTHORIZED", "REJECTED", "HELD"].includes(trial.status)) return trial;
+    if (["AUTHORIZED", "REJECTED"].includes(trial.status)) return trial;
     if (
       trial.status === "PENDING" &&
       Date.now() - trial.updatedAt.getTime() < 120000
     )
       throw new ConflictException(
         "La solicitud puede seguir procesándose. Esperá dos minutos antes de consultar.",
-      );
-    if (trial.status === "QUEUED")
-      throw new BadRequestException(
-        "La factura todavía no se envió. Procesala desde Ventas.",
       );
     if (!trial.number)
       return this.finish(
@@ -346,11 +288,7 @@ export class FiscalTrialService {
         "REJECTED",
         "La preparación se interrumpió antes de reservar numeración; no se envió a ARCA.",
       );
-    const access = await this.connection.access(
-      actor,
-      org,
-      saleId ? "sale" : "setup",
-    );
+    const access = await this.connection.access(actor, org);
     if (access.cuit !== readFiscalProfile(trial.issuer).cuit)
       throw new ConflictException(
         "La prueba pertenece a otro CUIT. Restaurá su configuración para consultar.",
@@ -401,11 +339,7 @@ export class FiscalTrialService {
         actor,
         trial,
         "REJECTED",
-        trial.kind === "CREDIT_NOTE"
-          ? `No llegó a ARCA: el número ${trial.number} no se usó. Podés volver a emitir la nota de crédito.`
-          : trial.sourceSaleId
-            ? `No llegó a ARCA: el número ${trial.number} no se usó. Podés volver a emitir la factura.`
-            : `No llegó a ARCA: el número ${trial.number} no se usó. Podés emitir otra prueba.`,
+        `No llegó a ARCA: el número ${trial.number} no se usó. Podés emitir otra prueba.`,
       );
     const detail = consultaInexistente
       ? `ARCA todavía no muestra el comprobante ${trial.number}. Volvé a consultar en ${minutosRestantes(esperaMs)} min; si sigue sin aparecer, se libera el número.`
@@ -414,96 +348,5 @@ export class FiscalTrialService {
     // Sin novedades no se toca el registro: así no se reinicia la espera.
     if (trial.status === "UNCERTAIN") return { ...trial, detail };
     return this.finish(actor, trial, "UNCERTAIN", detail);
-  }
-  /**
-   * Vuelve a poner en cola la factura de prueba rechazada de una venta, o una
-   * de sus notas de crédito (`creditId`).
-   */
-  async requeue(
-    actor: string,
-    org: string,
-    branch: string,
-    saleId: string,
-    creditId?: string,
-    /** A quién facturar al reintentar (SISTEMA-129); sin esto, como estaba. */
-    opciones?: SaleFiscalOptions,
-  ) {
-    await this.organizations.authorizeFiscalSale(actor, org);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "Sale" WHERE id=${saleId}::uuid FOR UPDATE`;
-      const sale = await tx.sale.findFirst({
-        where: { id: saleId, organizationId: org, branchId: branch },
-        include: { fiscalTrial: true },
-      });
-      const trial = creditId
-        ? await tx.fiscalTrial.findFirst({
-            where: {
-              id: creditId,
-              organizationId: org,
-              creditSaleId: saleId,
-              kind: "CREDIT_NOTE",
-            },
-          })
-        : sale?.fiscalTrial;
-      if (!sale || !trial)
-        throw new BadRequestException(
-          creditId
-            ? "No se encontró la nota de crédito de prueba."
-            : "La venta no tiene una factura de homologación.",
-        );
-      if (sale.status !== "COMPLETED")
-        throw new BadRequestException(
-          "La venta está anulada; no se vuelve a emitir su factura.",
-        );
-      if (trial.status !== "REJECTED")
-        throw new ConflictException(
-          creditId
-            ? "Sólo se puede volver a emitir una nota rechazada o que no llegó a ARCA."
-            : "Sólo se puede volver a emitir una factura rechazada o que no llegó a ARCA.",
-        );
-      // La factura toma los datos fiscales de hoy del cliente (SISTEMA-129).
-      const destinatario = creditId
-        ? null
-        : await destinatarioParaReintento(
-            tx,
-            org,
-            sale.customerId,
-            trial.saleSnapshot,
-            opciones,
-          );
-      await tx.fiscalTrial.update({
-        where: { id: trial.id },
-        data: {
-          status: "QUEUED",
-          number: null,
-          cae: null,
-          caeExpires: null,
-          detail: null,
-          ...(destinatario
-            ? {
-                docType: destinatario.recipient.docType,
-                docNumber: destinatario.recipient.docNumber,
-                saleSnapshot: destinatario.snapshot,
-              }
-            : {}),
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          organizationId: org,
-          branchId: branch,
-          actorId: actor,
-          entityType: "FISCAL_TRIAL",
-          entityId: trial.id,
-          action: "REENCOLADO",
-          before: {
-            status: trial.status,
-            number: trial.number,
-            detail: trial.detail,
-          },
-          after: { status: "QUEUED", environment: "HOMOLOGATION" },
-        },
-      });
-    });
   }
 }

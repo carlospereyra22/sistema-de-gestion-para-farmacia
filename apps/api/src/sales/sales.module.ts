@@ -8,6 +8,7 @@ import { FiscalModule } from "../fiscal/fiscal.module";
 import { AccountsModule } from "../accounts/accounts.module";
 import { MercadoPagoModule } from "../mercado-pago/mercado-pago.module";
 import { NotasCreditoService } from "./notas-credito.service";
+import { NotasDebitoService } from "./notas-debito.service";
 
 @Module({
   imports: [
@@ -18,7 +19,7 @@ import { NotasCreditoService } from "./notas-credito.service";
     MercadoPagoModule,
   ],
   controllers: [SalesController],
-  providers: [SalesService, NotasCreditoService],
+  providers: [SalesService, NotasCreditoService, NotasDebitoService],
   exports: [SalesService],
 })
 export class SalesModule {}

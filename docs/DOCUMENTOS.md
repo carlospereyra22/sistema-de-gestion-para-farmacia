@@ -16,7 +16,7 @@ recibo de "Mi cuenta".
 `packages/documentos` (`@gestion/documentos`): funciones puras que arman HTML,
 sin calcular importes (los datos llegan de la API ya calculados). Lo usan:
 
-- **Gestión** (`apps/web`): `a4DocumentHtml` (venta, factura, nota de crédito),
+- **Gestión** (`apps/web`): `a4DocumentHtml` (venta, factura, notas de débito y crédito),
   `remitosA4Html` (remitos de los pedidos, con su factura de ARCA en la hoja
   siguiente), `reciboA4Html` (recibo de cobro de cuenta corriente) y
   `notaInternaA4Html` (nota de crédito interna) dibujan con el paquete. Se

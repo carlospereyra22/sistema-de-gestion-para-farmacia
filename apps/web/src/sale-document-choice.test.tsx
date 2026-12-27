@@ -12,7 +12,7 @@ it("offers a separate accessible settings button without pretending production i
       disabled={false}
       onChange={onChange}
       onConfigure={onConfigure}
-      summary="Consumidor final · Factura C"
+      summary="Factura C a consumidor final, punto 00003"
     />,
   );
   expect(html).toContain('aria-label="Configuración de facturación"');
@@ -20,8 +20,8 @@ it("offers a separate accessible settings button without pretending production i
   expect(html.match(/<button/g)).toHaveLength(3);
   expect(html).toContain("Factura</button>");
   expect(html).not.toContain("Factura · prueba");
-  expect(html).toContain("Homologación · Sin validez fiscal");
-  expect(html).toContain("Consumidor final · Factura C");
+  expect(html).toContain("De prueba, sin validez fiscal");
+  expect(html).toContain("Factura C a consumidor final, punto 00003");
   expect(onChange).not.toHaveBeenCalled();
   expect(onConfigure).not.toHaveBeenCalled();
 });
@@ -52,6 +52,20 @@ it("disables only invoicing when configuration is missing, keeping settings acce
   expect(html).toContain("Falta certificado");
   expect(html).toContain("Factura</button>");
 });
+it("si estaba elegida la factura y no se puede, dice por qué y qué elegir", () => {
+  const html = renderToStaticMarkup(
+    <SaleDocumentChoice
+      value="INVOICE"
+      disabled={false}
+      invoiceDisabled
+      unavailableReason="La facturación de esta empresa está pausada."
+      onChange={vi.fn()}
+    />,
+  );
+  expect(html).toContain(
+    "Elegí «Comprobante interno» para seguir · La facturación de esta empresa está pausada.</span>",
+  );
+});
 it("does not label a production invoice as a test", () => {
   const html = renderToStaticMarkup(
     <SaleDocumentChoice
@@ -62,7 +76,7 @@ it("does not label a production invoice as a test", () => {
     />,
   );
   expect(html).toContain("Factura</button>");
-  expect(html).not.toContain("Sin validez fiscal");
+  expect(html).not.toContain("sin validez fiscal");
 });
 it("keeps the internal ticket compact and defaults new fiscal options to final consumer", () => {
   const html = renderToStaticMarkup(
@@ -70,22 +84,19 @@ it("keeps the internal ticket compact and defaults new fiscal options to final c
       value="INTERNAL"
       disabled={false}
       onChange={vi.fn()}
-      summary="Consumidor final · Factura C"
+      summary="Factura C a consumidor final"
     />,
   );
-  expect(html).not.toContain("Consumidor final · Factura C");
+  expect(html).not.toContain("Factura C a consumidor final");
   expect(html).toContain("Comprobante interno</button>");
   expect(html).not.toContain(">Ticket<");
-  expect(defaultSaleFiscalOptions).toEqual({
-    recipient: "FINAL_CONSUMER",
-    voucherType: 11,
-  });
+  expect(defaultSaleFiscalOptions).toEqual({ recipient: "FINAL_CONSUMER" });
 });
 it("avisa que la factura espera la caja si no hay una abierta", () => {
   const conCaja = renderToStaticMarkup(
     <SaleDocumentChoice value="INVOICE" disabled={false} onChange={vi.fn()} />,
   );
-  expect(conCaja).not.toContain("Sin caja abierta");
+  expect(conCaja).not.toContain("entre a una caja");
   const sinCaja = renderToStaticMarkup(
     <SaleDocumentChoice
       value="INVOICE"
@@ -94,12 +105,10 @@ it("avisa que la factura espera la caja si no hay una abierta", () => {
       onChange={vi.fn()}
     />,
   );
-  expect(sinCaja).toContain(
-    "Sin caja abierta: se emite al incorporar el cobro a una caja",
-  );
+  expect(sinCaja).toContain("Se emite cuando el cobro entre a una caja");
 });
 it("reserva siempre una línea de avisos para que el cobro no cambie de alto", () => {
-  const linea = (html: string) => html.match(/<p class="[^"]*h-4[^"]*"/g);
+  const linea = (html: string) => html.match(/<p class="[^"]*h-5[^"]*"/g);
   const interno = renderToStaticMarkup(
     <SaleDocumentChoice value="INTERNAL" disabled={false} onChange={vi.fn()} />,
   );
@@ -108,7 +117,7 @@ it("reserva siempre una línea de avisos para que el cobro no cambie de alto", (
       value="INVOICE"
       disabled={false}
       sinCaja
-      summary="Consumidor final · Factura C"
+      summary="Factura C a consumidor final"
       onChange={vi.fn()}
     />,
   );

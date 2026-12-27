@@ -174,6 +174,7 @@ export function SaleCheckoutDialog({
   amount,
   receivedMinor,
   documentChoice,
+  facturar = false,
   sessionNotice,
   avisoReservas,
   errorMessage,
@@ -210,6 +211,8 @@ export function SaleCheckoutDialog({
   amount: string;
   receivedMinor?: number;
   documentChoice: ReactNode;
+  /** Se eligió factura: el botón lo dice. */
+  facturar?: boolean;
   sessionNotice?: string;
   /**
    * Unidades reservadas por pedidos del catálogo ya pagados (SISTEMA-179):
@@ -504,7 +507,7 @@ export function SaleCheckoutDialog({
                       {label}
                     </span>
                     <kbd
-                      className={`grid size-5 shrink-0 place-items-center rounded border text-[10px] font-medium ${selected ? "border-teal-300 text-teal-700" : "border-slate-200 text-slate-400"}`}
+                      className={`max-sm:hidden grid size-5 shrink-0 place-items-center rounded border text-[10px] font-medium ${selected ? "border-teal-300 text-teal-700" : "border-slate-200 text-slate-400"}`}
                     >
                       {key}
                     </kbd>
@@ -538,7 +541,7 @@ export function SaleCheckoutDialog({
                         el resto para otro medio. */}
                     {shortMinor > 0 ? (
                       <p className="ml-auto flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-slate-500">
-                        <kbd className="shrink-0 rounded-md border border-slate-300 bg-white px-1.5 text-[10px] font-semibold text-slate-600 shadow-sm">
+                        <kbd className="shrink-0 rounded-md border border-slate-300 bg-white max-sm:hidden px-1.5 text-[10px] font-semibold text-slate-600 shadow-sm">
                           Enter
                         </kbd>
                         <span className="truncate">
@@ -763,7 +766,7 @@ export function SaleCheckoutDialog({
               className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-6 text-base font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               Volver
-              <kbd className="rounded-md border border-slate-300 px-1.5 text-[11px] text-slate-500">
+              <kbd className="rounded-md border border-slate-300 px-1.5 text-[11px] text-slate-500 max-sm:hidden">
                 Esc
               </kbd>
             </button>
@@ -781,9 +784,11 @@ export function SaleCheckoutDialog({
                   ? "Reintentar"
                   : qrPaid || (method === "MERCADO_PAGO" && showAmount)
                     ? "Confirmar y mostrar QR"
-                    : "Confirmar venta"}
+                    : facturar
+                      ? "Cobrar y facturar"
+                      : "Confirmar venta"}
               {!submitting && (
-                <kbd className="rounded-md border border-white/50 px-1.5 text-[11px] font-medium">
+                <kbd className="rounded-md border border-white/50 px-1.5 text-[11px] font-medium max-sm:hidden">
                   Enter
                 </kbd>
               )}

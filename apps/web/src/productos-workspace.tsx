@@ -1,3 +1,4 @@
+import { ivaPredeterminado, type AlicuotaIva } from "@gestion/fiscal";
 import { useRecordado } from "./lib/recordado";
 import { lotesDelProducto, productoPorId } from "./lib/indice-productos";
 import { useProductosPaginados } from "./lib/use-productos-paginados";
@@ -123,7 +124,7 @@ import {
   toggleCatalogMetric,
 } from "./lib/product-catalog-metrics";
 import { typedCostMinor } from "./lib/lot-cost";
-import { DescripcionDelCatalogo } from "./descripcion-del-catalogo";
+import { DescripcionDelProducto } from "./descripcion-del-producto";
 import { MoneyInput } from "./money-input";
 import { stockLevel } from "./lib/stock-level";
 import {
@@ -204,7 +205,6 @@ import {
   getNombresDeListas,
   receiveStock,
   updateCatalogProduct,
-  type AlicuotaIva,
   type CatalogProduct,
   type PropuestaDeCodigo,
   type CatalogOptions,
@@ -236,7 +236,7 @@ import {
 import { ProductoCosto, ProductoIva } from "./producto-costo-iva";
 import { PrecioConPvp } from "./producto-precio-pvp";
 import { precioQueSigueAlPvp } from "./lib/aumento-pvp";
-import { importeACentavos, ivaPredeterminado } from "./lib/costo-producto";
+import { importeACentavos } from "./lib/costo-producto";
 import { aTextoDeImporte } from "./lib/finanzas";
 import {
   guardarFotos,
@@ -4232,7 +4232,7 @@ export function Products({
                       }
                     />
                   )}
-                  <DescripcionDelCatalogo
+                  <DescripcionDelProducto
                     valor={descripcionCatalogo}
                     onCambiar={setDescripcionCatalogo}
                   />

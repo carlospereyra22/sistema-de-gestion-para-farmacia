@@ -39,7 +39,12 @@ describe("historial de ventas con nombre y código del producto", () => {
             ],
             payments: [],
             offers: [],
+            fiscalDocuments: [
+              { environment: "HOMOLOGATION", status: "AUTHORIZED", number: 7 },
+            ],
             customerReturns: [],
+            debitNotes: [],
+            debitNoteOf: null,
           },
         ]),
       },
@@ -72,6 +77,11 @@ describe("historial de ventas con nombre y código del producto", () => {
       { productName: "Ibuprofeno 400", productCode: "779" },
       { productName: null, productCode: null },
     ]);
+    // La factura de prueba nunca se muestra como real (SISTEMA-207).
+    expect(items[0]).toMatchObject({
+      fiscalTrial: { number: 7 },
+      fiscalDocuments: [],
+    });
     // El principal primero.
     expect(prisma.product.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

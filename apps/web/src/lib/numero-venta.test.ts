@@ -3,6 +3,7 @@ import type { Sale } from "./api";
 import {
   facturaEnEspera,
   facturaEsperaCaja,
+  facturaRechazada,
   numeroDeVenta,
 } from "./numero-venta";
 
@@ -46,6 +47,17 @@ describe("número de venta", () => {
     });
   });
 
+  it("una nota de débito se nombra como tal (SISTEMA-207)", () => {
+    const nota = (status: string, number: number | null) =>
+      numeroDeVenta({
+        id,
+        documentType: "INVOICE",
+        fiscalDocuments: [{ status, point: 3, number, voucherType: 7 }],
+      }).texto;
+    expect(nota("AUTHORIZED", 4)).toBe("ND B 00003-00000004");
+    expect(nota("REJECTED", null)).toBe("ND B · rechazada");
+  });
+
   it("una factura de prueba se marca como tal", () => {
     const numero = numeroDeVenta({
       id,
@@ -73,6 +85,21 @@ describe("número de venta", () => {
         ],
       }).texto,
     ).toBe("Fact. C · rechazada");
+  });
+
+  it("en revisión no muestra el número, que puede ser de otra factura", () => {
+    const venta = {
+      id,
+      status: "COMPLETED" as const,
+      documentType: "INVOICE" as const,
+      fiscalDocuments: [
+        { status: "REVIEW", point: 3, number: 127, voucherType: 11 },
+      ],
+    } as unknown as Sale;
+    expect(numeroDeVenta(venta).texto).toBe("Fact. C · en revisión");
+    // La resuelve una persona: ni se consulta sola ni se ofrece reemitirla.
+    expect(facturaEnEspera(venta)).toBe(false);
+    expect(facturaRechazada(venta)).toBeNull();
   });
 
   it("en espera de caja o no emitida si la venta se anuló", () => {

@@ -40,6 +40,12 @@ import {
   textoDelPedido,
 } from "./lib/preventa";
 import { useEsMovil } from "./lib/preventa-movil";
+import type { FacturaDelPedido } from "@gestion/contracts";
+import {
+  avisoDeEntrega,
+  useComprobanteDelPedido,
+} from "./lib/use-comprobante-del-pedido";
+import { ComprobanteDelPedido } from "./comprobante-del-pedido";
 import { ProductFilterSelect } from "./product-filter-select";
 import {
   Aviso,
@@ -421,6 +427,8 @@ export function PreventaPedidoDetalle({
     <>
       {accion === "entregar" ? (
         <DialogoEntrega
+          token={token}
+          organizationId={organizationId}
           pedido={pedido}
           contexto={contexto}
           onClose={() => setAccion(null)}
@@ -428,7 +436,7 @@ export function PreventaPedidoDetalle({
             preventaApi
               .entregar(token, organizationId, pedido, datos)
               .then((nuevo) => {
-                onCambio(nuevo, "Pedido entregado.");
+                onCambio(nuevo, avisoDeEntrega(datos.factura));
                 setAccion(null);
               })
           }
@@ -539,11 +547,15 @@ export function PreventaPedidoDetalle({
 
 /** Entregar: cuánto pagó y con qué. Lo que falta queda debiendo. */
 export function DialogoEntrega({
+  token,
+  organizationId,
   pedido,
   contexto,
   onClose,
   onConfirmar,
 }: {
+  token: string;
+  organizationId: string;
   pedido: PedidoPreventa;
   contexto: ContextoPreventa;
   onClose: () => void;
@@ -551,6 +563,7 @@ export function DialogoEntrega({
     requestId: string;
     collectedMinor: string;
     method: MedioCobro;
+    factura?: FacturaDelPedido;
   }) => Promise<void>;
 }) {
   const requestId = useRef(crypto.randomUUID());
@@ -565,6 +578,13 @@ export function DialogoEntrega({
     modo === "todo" ? total : modo === "nada" ? 0n : BigInt(parcial ?? 0);
   const debe = total > cobrado ? total - cobrado : 0n;
   const efecto = contexto.ajustes.deliveryEffect;
+  // Factura o comprobante interno, sólo si la entrega registra la venta.
+  const comprobante = useComprobanteDelPedido({
+    token,
+    organizationId,
+    modulo: "preventa",
+    pedidoId: efecto === "SALE" ? pedido.id : null,
+  });
   const sinCuenta =
     efecto === "SALE" && debe > 0n && !pedido.customerCreditEnabled;
   const invalido = modo === "parte" && (parcial === null || parcial <= 0);
@@ -585,9 +605,12 @@ export function DialogoEntrega({
                 requestId: requestId.current,
                 collectedMinor: cobrado.toString(),
                 method: medio,
+                factura: comprobante.paraEnviar(),
               });
             } catch (causa) {
               setError(mensajeDe(causa));
+              // Pudo cambiar con qué se factura.
+              comprobante.releer();
             } finally {
               setEnviando(false);
             }
@@ -657,6 +680,11 @@ export function DialogoEntrega({
             total. La empresa la habilita desde Clientes.
           </Aviso>
         ) : null}
+        <ComprobanteDelPedido
+          comprobante={comprobante}
+          disabled={enviando}
+          sinCobro={cobrado === 0n}
+        />
         <p className="text-xs text-slate-500">{EFECTOS[efecto].detalle}</p>
         {error ? <Aviso tipo="error">{error}</Aviso> : null}
       </div>

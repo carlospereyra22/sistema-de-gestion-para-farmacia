@@ -8,14 +8,14 @@ import { SalesService } from "../src/sales/sales.service";
 import { OffersService } from "../src/offers/offers.service";
 import { OrganizationsService } from "../src/organizations/organizations.service";
 import { AccountsService } from "../src/accounts/accounts.service";
-import { FiscalSalesService } from "../src/fiscal/fiscal-sales.service";
-import { ProductionSalesService } from "../src/fiscal/production-sales.service";
-import { ProductionCreditService } from "../src/fiscal/production-credit.service";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
+import { NotasFiscalesService } from "../src/fiscal/notas-fiscales.service";
 import { NotasCreditoService } from "../src/sales/notas-credito.service";
-import { ProductionConfigurationService } from "../src/fiscal/production-configuration.service";
+import { ConfiguracionFiscalService } from "../src/fiscal/configuracion-fiscal.service";
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
 import { CredentialVault } from "../src/fiscal/credential-vault";
+import { puntoHabilitado } from "./support/arca-simulada";
 
 // Ofertas (SISTEMA-103) de punta a punta contra gestion_dev local. Cada caso
 // corre dentro de una transacción que se deshace al final.
@@ -727,15 +727,10 @@ describe("ofertas (base local, transacción que se deshace)", () => {
               cuit: profile.cuit,
               version: 1,
             });
-            jest.spyOn(connection, "points").mockResolvedValue([
-              {
-                number: 99997,
-                type: "CAE - Monotributo",
-                blocked: "N",
-                closed: "",
-              },
-            ]);
-            const config = new ProductionConfigurationService(
+            jest
+              .spyOn(connection, "points")
+              .mockResolvedValue([puntoHabilitado(99997)]);
+            const config = new ConfiguracionFiscalService(
               e.scoped,
               organizations,
               connection,
@@ -783,7 +778,7 @@ describe("ofertas (base local, transacción que se deshace)", () => {
                 }
                 throw new Error("Operación externa inesperada");
               });
-            const production = new ProductionSalesService(
+            const production = new EmisionFiscalService(
               e.scoped,
               config,
               connection,
@@ -793,11 +788,10 @@ describe("ofertas (base local, transacción que se deshace)", () => {
             const sales = new SalesService(
               e.scoped,
               new AuditService(e.scoped),
-              app.get(FiscalSalesService),
               production,
               config,
             );
-            const credits = new ProductionCreditService(
+            const credits = new NotasFiscalesService(
               e.scoped,
               config,
               organizations,
@@ -808,7 +802,6 @@ describe("ofertas (base local, transacción que se deshace)", () => {
               new AuditService(e.scoped),
               sales,
               new AccountsService(e.scoped, new AuditService(e.scoped)),
-              app.get(FiscalSalesService),
               production,
               credits,
             );
@@ -846,7 +839,7 @@ describe("ofertas (base local, transacción que se deshace)", () => {
               where: { sourceSaleId: venta.id, kind: "INVOICE" },
             });
             expect(factura.status).toBe("AUTHORIZED");
-            expect(factura.totalMinor).toBe(10000);
+            expect(factura.totalMinor).toBe(10000n);
             expect(enviados[0]).toContain("<ImpTotal>100.00</ImpTotal>");
             const item = await tx.saleItem.findFirstOrThrow({
               where: { saleId: venta.id },

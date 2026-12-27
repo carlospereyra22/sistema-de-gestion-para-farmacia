@@ -1,13 +1,17 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
-import { RotateCcw, UserRound, X } from "lucide-react";
-import type { SaleFiscalOptions } from "@gestion/contracts";
-
-import { useTaparDetalle } from "./lib/tapar-detalle";
-import { ConsumerFiscalFields } from "./consumer-fiscal-fields";
-import { ProductFilterSelect } from "./product-filter-select";
+import { RotateCcw, X } from "lucide-react";
+import type { SaleFiscalCapabilities } from "@gestion/contracts";
+import { Boton } from "./boton";
 import { requeueSaleInvoice, type Sale } from "./lib/api";
-import { defaultSaleFiscalOptions } from "./lib/sale-fiscal-options";
+import type { ClienteAFacturar } from "./lib/sale-fiscal-options";
+import {
+  propuestaAlReintentar,
+  useFacturaDeLaVenta,
+} from "./lib/use-factura-de-la-venta";
+import { useUnaVez } from "./lib/una-vez";
+import { ReceptorDeLaFactura } from "./receptor-de-la-factura";
+import { PayableDialog } from "./supplier-payables/dialog";
 
 /**
  * Volver a emitir una factura rechazada eligiendo a quién se factura, igual
@@ -19,7 +23,8 @@ export function ReintentarFactura({
   organizationId,
   branchId,
   sale,
-  customerName,
+  capabilities,
+  cliente,
   onClose,
   onDone,
 }: {
@@ -27,145 +32,81 @@ export function ReintentarFactura({
   organizationId: string;
   branchId: string;
   sale: Sale;
-  customerName?: string;
+  capabilities: SaleFiscalCapabilities | null | undefined;
+  cliente?: ClienteAFacturar;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const id = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useTaparDetalle();
-  const pending = useRef(false);
-  // Con cliente, se propone facturarle a él (sus datos de hoy).
-  const [opciones, setOpciones] = useState<SaleFiscalOptions>(
-    customerName
-      ? { ...defaultSaleFiscalOptions, recipient: "CUSTOMER" }
-      : defaultSaleFiscalOptions,
+  const factura = useFacturaDeLaVenta(
+    capabilities,
+    cliente,
+    propuestaAlReintentar(cliente),
   );
-  const [busy, setBusy] = useState(false);
+  const { enviando: ocupado, unaVez } = useUnaVez();
   const [error, setError] = useState("");
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    return () => {
-      if (element?.open) element.close();
-    };
-  }, []);
-  const reintentar = async () => {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      await requeueSaleInvoice(
-        token,
-        organizationId,
-        branchId,
-        sale.id,
-        opciones.recipient === "CUSTOMER"
-          ? { recipient: "CUSTOMER", voucherType: opciones.voucherType }
-          : {
-              ...opciones,
-              consumerName: opciones.consumerName?.trim() || undefined,
-              consumerDocument: opciones.consumerDocument || undefined,
-            },
-      );
-      onDone();
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "No se pudo volver a emitir la factura.",
-      );
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
+  const cerrar = () => {
+    if (!ocupado) onClose();
   };
+  const reintentar = () =>
+    unaVez(async () => {
+      setError("");
+      try {
+        await requeueSaleInvoice(
+          token,
+          organizationId,
+          branchId,
+          sale.id,
+          factura.paraEnviar(),
+        );
+        onDone();
+      } catch (causa) {
+        factura.alFallar(causa);
+        setError(
+          causa instanceof Error
+            ? causa.message
+            : "No se pudo volver a emitir la factura.",
+        );
+      }
+    });
   return createPortal(
-    <dialog
-      ref={dialog}
-      aria-labelledby={`${id}-titulo`}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!pending.current) onClose();
-      }}
-      className="m-auto max-h-[90dvh] w-[min(480px,calc(100%-2rem))] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-xl backdrop:bg-velo/35"
+    <PayableDialog
+      title="Reintentar facturar"
+      icono={<RotateCcw size={20} />}
+      onClose={cerrar}
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={`${id}-titulo`} className="text-base font-semibold">
-          Reintentar facturar
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          aria-label="Cerrar"
-          className="rounded-lg p-2 hover:bg-slate-100 disabled:opacity-50"
-        >
-          <X size={18} />
-        </button>
-      </div>
-      <p className="mt-3 text-xs leading-relaxed text-slate-600">
+      <p className="mb-4 text-sm leading-6 text-slate-600">
         Elegí a quién se factura y se vuelve a enviar a ARCA. Es la misma venta:
         no se registra otro cobro.
       </p>
-      <div className="mt-4">
-        <ProductFilterSelect
-          compact
-          flotante
-          label="Receptor"
-          value={opciones.recipient}
-          icon={<UserRound size={16} aria-hidden="true" />}
-          options={[
-            { value: "FINAL_CONSUMER", label: "Consumidor final" },
-            ...(customerName
-              ? [
-                  {
-                    value: "CUSTOMER",
-                    label: `Datos fiscales del cliente · ${customerName}`,
-                  },
-                ]
-              : []),
-          ]}
-          onChange={(value) =>
-            setOpciones({
-              ...opciones,
-              recipient: value as SaleFiscalOptions["recipient"],
-            })
-          }
-        />
-      </div>
-      {opciones.recipient === "FINAL_CONSUMER" && (
-        <ConsumerFiscalFields value={opciones} onChange={setOpciones} />
-      )}
+      <ReceptorDeLaFactura
+        value={factura.opciones}
+        cliente={cliente}
+        capabilities={capabilities}
+        tipo={factura.tipo}
+        onChange={factura.elegir}
+      />
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700"
+          className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"
         >
           {error}
         </p>
       )}
-      <footer className="mt-5 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
-        >
+      <footer className="mt-5 flex flex-wrap justify-end gap-2">
+        <Boton icono={<X size={15} />} disabled={ocupado} onClick={cerrar}>
           Cancelar
-        </button>
-        <button
-          type="button"
+        </Boton>
+        <Boton
+          variante="primario"
+          icono={<RotateCcw size={15} />}
+          disabled={ocupado}
           onClick={() => void reintentar()}
-          disabled={busy}
-          className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm text-white disabled:opacity-50"
         >
-          <RotateCcw size={15} aria-hidden="true" />
-          {busy ? "Enviando…" : "Reintentar facturar"}
-        </button>
+          {ocupado ? "Enviando…" : "Reintentar facturar"}
+        </Boton>
       </footer>
-    </dialog>,
+    </PayableDialog>,
     document.body,
   );
 }

@@ -138,7 +138,7 @@ export function NotasCreditoHistorial({
             options={[
               { value: "", label: "Todas" },
               { value: "INTERNA", label: "Nota interna" },
-              { value: "FACTURA", label: "Nota de crédito C" },
+              { value: "FACTURA", label: "De una factura" },
             ]}
             onChange={(valor) =>
               cambiar({

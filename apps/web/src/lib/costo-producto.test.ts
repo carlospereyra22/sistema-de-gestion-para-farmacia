@@ -4,7 +4,6 @@ import {
   ayudaDelIva,
   costoManualParaRecibir,
   importeACentavos,
-  ivaPredeterminado,
   margenSobreCosto,
   porcentajeABps,
   precioDesdeMargen,
@@ -43,9 +42,8 @@ describe("costo, margen e IVA del producto (SISTEMA-132)", () => {
     expect(costoManualParaRecibir(undefined, [])).toBeNull();
   });
 
-  it("arranca medicamentos sin IVA y el resto con 21 %", () => {
-    expect(ivaPredeterminado(true)).toBe("EXENTO");
-    expect(ivaPredeterminado(false)).toBe("IVA_21");
-    expect(ayudaDelIva("IVA_21")).toContain("Factura C");
+  it("explica que el IVA ya está en el precio", () => {
+    expect(ayudaDelIva("EXENTO")).toContain("exento");
+    expect(ayudaDelIva("IVA_21")).toContain("incluido en el precio");
   });
 });

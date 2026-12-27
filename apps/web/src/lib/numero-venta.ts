@@ -1,16 +1,14 @@
+import { letraDelTipo, nombreCortoDelTipo } from "@gestion/fiscal";
 import type { Sale } from "./api";
 
 // Número que se muestra para una venta (SISTEMA-64). Una venta con factura se
 // identifica por su número de ARCA (punto-número); un ticket, por su código
 // interno, que es el que imprime el ticket.
 
-const letra = (voucherType: number) =>
-  voucherType === 11 ? "C" : voucherType === 6 ? "B" : "";
-
 const pad = (value: number, size: number) => String(value).padStart(size, "0");
 
 export type NumeroVenta = {
-  /** Lo que se muestra: "Fact. C 00001-00000007" o "7F0BCFE3". */
+  /** Lo que se muestra: "Fact. C 00001-00000007", "ND C …" o "7F0BCFE3". */
   texto: string;
   /** Código interno de la venta (siempre disponible para buscarla). */
   interno: string;
@@ -39,7 +37,7 @@ export function numeroDeVenta(
     factura.status !== "HELD" &&
     factura.status !== "REJECTED" &&
     sale.status !== "CANCELLED";
-  const tipo = `Fact. ${letra(factura.voucherType)}`.trim();
+  const tipo = nombreCortoDelTipo(factura.voucherType);
   if (factura.status === "AUTHORIZED" && factura.number)
     return {
       texto: `${tipo} ${pad(factura.point, 5)}-${pad(factura.number, 8)}`,
@@ -54,8 +52,18 @@ export function numeroDeVenta(
         ? "en espera de caja"
         : factura.status === "REJECTED"
           ? "rechazada"
-          : "pendiente";
+          : factura.status === "REVIEW"
+            ? "en revisión"
+            : "pendiente";
   return { texto: `${tipo} · ${estado}`, interno, prueba, despues };
+}
+
+/** Letra de la factura de la venta; vacía si no se facturó. */
+export function letraDeLaFactura(
+  sale: Pick<Sale, "fiscalTrial" | "fiscalDocuments">,
+) {
+  const factura = sale.fiscalDocuments?.[0] ?? sale.fiscalTrial;
+  return factura ? letraDelTipo(factura.voucherType) : "";
 }
 
 /**

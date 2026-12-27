@@ -38,7 +38,10 @@ export type DatosFiscalesDelMes = {
   comprasSinIva: number;
 };
 
-/** IVA por alícuota de un grupo de renglones de venta. */
+/**
+ * IVA por alícuota de un grupo de renglones de venta. Vale la guardada al
+ * vender; en las ventas anteriores a SISTEMA-207, la que tiene hoy el producto.
+ */
 function ivaDeRenglones(filas: { alicuota: string; importe: bigint }[]) {
   let iva = 0n;
   let sinAlicuota = 0n;
@@ -88,7 +91,7 @@ export async function datosFiscalesDelMes(
   const renglonesVendidos = await tx.$queryRaw<
     { alicuota: string; importe: bigint }[]
   >`
-    SELECT coalesce(p."vatRate"::text, 'SIN_DATO') AS alicuota,
+    SELECT coalesce(si."vatRate"::text, p."vatRate"::text, 'SIN_DATO') AS alicuota,
       sum(si."unitPriceMinor" * si.quantity - si."discountMinor")::bigint AS importe
     FROM "SaleItem" si JOIN "Sale" s ON s.id = si."saleId"
     LEFT JOIN "Product" p ON p.id = si."productId"
@@ -98,7 +101,7 @@ export async function datosFiscalesDelMes(
   const renglonesAnulados = await tx.$queryRaw<
     { alicuota: string; importe: bigint }[]
   >`
-    SELECT coalesce(p."vatRate"::text, 'SIN_DATO') AS alicuota,
+    SELECT coalesce(si."vatRate"::text, p."vatRate"::text, 'SIN_DATO') AS alicuota,
       sum(si."unitPriceMinor" * si.quantity - si."discountMinor")::bigint AS importe
     FROM "SaleItem" si JOIN "Sale" s ON s.id = si."saleId"
     LEFT JOIN "Product" p ON p.id = si."productId"
@@ -112,7 +115,7 @@ export async function datosFiscalesDelMes(
   const renglonesDevueltos = await tx.$queryRaw<
     { alicuota: string; importe: bigint }[]
   >`
-    SELECT coalesce(p."vatRate"::text, 'SIN_DATO') AS alicuota,
+    SELECT coalesce(si."vatRate"::text, p."vatRate"::text, 'SIN_DATO') AS alicuota,
       sum(coalesce(ri."amountMinor",
         (si."unitPriceMinor" * si.quantity - si."discountMinor") * ri.quantity / greatest(si.quantity, 1)))::bigint
         AS importe

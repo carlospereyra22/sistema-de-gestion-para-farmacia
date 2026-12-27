@@ -2,6 +2,12 @@
 
 ## DECIDED
 
+- 27/12/2026 (SISTEMA-207): un usuario puede tener varias cajas abiertas a la vez (pedido
+  del usuario). Reemplaza la decisión del 06/11/2026 (SISTEMA-42) de una caja por usuario,
+  que buscaba que compartir un usuario no reemplazara pagar otro: el cobro sigue siendo por
+  usuario activo y por sucursal, pero la caja ya no lo hace cumplir. Cada caja conserva su
+  sesión, su efectivo y su cierre. Con varias propias abiertas ninguna se elige sola.
+
 - 26/12/2026 (SISTEMA-206): la óptica es un rubro más, con un módulo propio (Trabajos). El
   trabajo se cobra con una venta común enlazada, y no con un cobro aparte: así Caja, stock,
   factura, reportes y anulaciones no se duplican. La seña es esa misma venta con una parte a
@@ -271,7 +277,8 @@
 
 - 06/11/2026 (SISTEMA-42): El servicio se cobra por usuario activo y por sucursal.
   La caja no es unidad de cobro. Para que compartir un usuario no reemplace pagar
-  otro, cada usuario tiene una sola caja abierta por organización. No se vincula un
+  otro, cada usuario tiene una sola caja abierta por organización (reemplazado el
+  27/12/2026: puede tener varias). No se vincula un
   usuario fijo a cada caja: complicaría los cambios de turno y no agrega control.
   La regla no impide usar un mismo login en varias PC sobre una caja; eso, los
   planes y sus topes siguen en la epic Planes, suscripcion y cobro.
@@ -1054,3 +1061,14 @@ Se guarda en la base y no en cada PC, para que todas impriman igual, como la pla
 quien administra el catálogo, el mismo permiso que genera los códigos internos. El tamaño de letra va en porcentaje y
 no en puntos: así un solo diseño sirve para las etiquetas chica, mediana, grande y a medida. Ver
 [Productos](PRODUCTS.md).
+
+## Facturas A y B: la letra la decide el sistema (27/12/2026, SISTEMA-207)
+
+Pedido del usuario: que sirva para cualquier condición de IVA. La letra sale de quién vende y a quién, y no se
+elige, porque una letra equivocada es una factura mal hecha. La cuenta del IVA y las leyendas están en
+`packages/fiscal`, un paquete con lógica aparte de `contracts`: la misma cuenta la hacen el servidor, la web y, más
+adelante, una PC sin internet. El IVA se guarda en cada renglón vendido y no se lee del producto, para que cambiarlo no
+altere una nota ni un reporte. «No gravado» y 0 % quedaron afuera hasta que una empresa los necesite.
+
+Quien entrega un pedido de preventa puede elegir Factura sin tener permiso de Ventas: es parte de entregar, y la factura
+sale igual por la caja o por la cola. Ver [Facturación](FISCAL_BILLING.md).

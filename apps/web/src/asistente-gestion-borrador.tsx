@@ -39,6 +39,7 @@ import {
 import { hoyEnArgentina } from "./lib/feriados-chat";
 import { accionOferta } from "./lib/ofertas-api";
 import { cambiarPrecioGeneral } from "./lib/asistente-gestion-api";
+import { cajaInicial } from "./lib/active-cash-register";
 import { paySupplier } from "./supplier-payables/api";
 
 /** A qué pantalla se puede ir después de confirmar. */
@@ -53,6 +54,9 @@ type Comunes = {
   onCerrar: () => void;
   onListo: (resultado: ResultadoDelBorrador) => void;
 };
+
+/** La caja del cobro todavía no se eligió: distinto de «Sin caja». */
+const SIN_ELEGIR = "sin-elegir";
 
 const mensajeDe = (causa: unknown) =>
   causa instanceof Error ? causa.message : "No se pudo completar la operación.";
@@ -198,11 +202,14 @@ function ConfirmarCobro({
 }) {
   const [importe, setImporte] = useState(importeInicial(borrador.amountMinor));
   const [medio, setMedio] = useState(borrador.method);
-  const [caja, setCaja] = useState(borrador.cajas[0]?.id ?? "");
+  const [caja, setCaja] = useState(() =>
+    cajaInicial(borrador.cajas, organizationId, branchId),
+  );
   const { enviando, error, enviar } = useEnvio();
   const clave = useRef(crypto.randomUUID());
   const minor = importeAMinor(importe);
-  const faltaCaja = borrador.requiereCaja && !caja;
+  const faltaCaja =
+    caja === undefined || (borrador.requiereCaja && caja === "");
   return (
     <Ventana
       titulo={tituloDelBorrador(borrador)}
@@ -277,9 +284,12 @@ function ConfirmarCobro({
                 <ProductFilterSelect
                   compact
                   label="Caja abierta"
-                  value={caja}
+                  value={caja ?? SIN_ELEGIR}
                   icon={<Landmark size={16} />}
                   options={[
+                    ...(caja === undefined
+                      ? [{ value: SIN_ELEGIR, label: "Elegí la caja" }]
+                      : []),
                     ...(borrador.requiereCaja
                       ? []
                       : [{ value: "", label: "Sin caja" }]),
@@ -288,7 +298,9 @@ function ConfirmarCobro({
                       label: c.nombre,
                     })),
                   ]}
-                  onChange={setCaja}
+                  onChange={(valor) => {
+                    if (valor !== SIN_ELEGIR) setCaja(valor);
+                  }}
                 />
               </div>
             </div>

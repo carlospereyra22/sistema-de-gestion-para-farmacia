@@ -21,10 +21,12 @@ FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/fiscal/package.json packages/fiscal/package.json
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm install --frozen-lockfile --filter "@gestion/api..."
 
 COPY packages/contracts packages/contracts
+COPY packages/fiscal packages/fiscal
 COPY apps/api apps/api
 COPY deploy/oracle/check-migrations.cjs deploy/oracle/check-preprod-migrations.cjs deploy/oracle/
 RUN pnpm --filter @gestion/api prisma:generate \

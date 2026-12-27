@@ -68,6 +68,28 @@ async function main() {
       },
       select: { version: true, verifiedAt: true, expiresAt: true },
     });
+    // Desde SISTEMA-207; con `?.` anda también con una imagen anterior.
+    const link =
+      (await client.fiscalLink?.findUnique({
+        where: {
+          organizationId_environment: {
+            organizationId: org,
+            environment: "PRODUCTION",
+          },
+        },
+        select: { mode: true, connection: true, checkedAt: true },
+      })) ?? null;
+    const provider =
+      (await client.fiscalProvider?.findFirst({
+        where: { environment: "PRODUCTION", current: true },
+        select: {
+          suspendedAt: true,
+          certificates: {
+            where: { status: { in: ["READY", "ACTIVE"] } },
+            select: { status: true, expiresAt: true },
+          },
+        },
+      })) ?? null;
     const branches = await client.branch.findMany({
       where: { organizationId: org, active: true },
       select: { id: true, name: true },
@@ -82,7 +104,7 @@ async function main() {
       },
     });
     const documents = await client.fiscalDocument.count({
-      where: { organizationId: org },
+      where: { organizationId: org, environment: "PRODUCTION" },
     });
     process.stdout.write(
       JSON.stringify({
@@ -94,6 +116,8 @@ async function main() {
           !!profile.grossIncomeId,
         vatCondition: profile.vatCondition,
         credential,
+        link,
+        provider,
         branches,
         configurations,
         documents,

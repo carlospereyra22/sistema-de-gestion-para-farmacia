@@ -107,7 +107,7 @@ import { SaleCatalogTable } from "./sale-catalog-table";
 import { motivoSinProductos } from "./lib/motivo-sin-productos";
 import { SaleProductDetail } from "./sale-product-detail";
 import { SaleStockSwitch } from "./sale-stock-switch";
-import { fichaDeProducto } from "./lib/ficha-producto";
+import { fichaDeModelo, fichaDeProducto } from "./lib/ficha-producto";
 import {
   filterSaleCatalog,
   filtrarVentaPorTandas,
@@ -206,13 +206,11 @@ import { subscribeSalesDataRefresh } from "./lib/sales-data-refresh";
 import { SaleConceptMenu } from "./sale-concept-menu";
 import { conceptMaximumQuantity } from "./lib/concept-amount";
 import { SaleFiscalSettings } from "./sale-fiscal-settings";
-import { defaultSaleFiscalOptions } from "./lib/sale-fiscal-options";
+import { useFacturaDeLaVenta } from "./lib/use-factura-de-la-venta";
+import { resumenDeLaFactura } from "./lib/sale-fiscal-options";
 import { getSaleFiscalCapabilities } from "./lib/api";
-import type {
-  SaleFiscalOptions,
-  SaleFiscalCapabilities,
-  ThermalTicket,
-} from "@gestion/contracts";
+import type { SaleFiscalCapabilities, ThermalTicket } from "@gestion/contracts";
+import type { AlicuotaIva } from "@gestion/fiscal";
 import { SaleInvoiceDialog } from "./sale-invoice-dialog";
 import {
   historialConPendientes,
@@ -257,10 +255,12 @@ import { NotasCreditoHistorial } from "./notas-credito-historial";
 import { Transferencias } from "./transferencias";
 import { SelectorFecha } from "./selector-fecha";
 import { opcionesClientes } from "./lib/nota-credito";
+import { aQueSeSuma } from "./lib/nota-debito";
 import {
-  ConNotaDeCredito,
   EstadoDeFila,
   ICONO_NOTA_DE_CREDITO,
+  ICONO_NOTA_DE_DEBITO,
+  NotasDeLaFila,
 } from "./estado-de-fila";
 import { DetalleDeVenta } from "./venta-detalle";
 import { AhorroDeVentaDetalle } from "./sale-detail-offers";
@@ -545,6 +545,7 @@ import {
   actualizarBaseMedicamentos,
   enviarExhibidor,
   OfertasCambiaronError,
+  VentaYaRegistradaError,
 } from "./lib/api";
 import {
   effectiveSalePriceListId,
@@ -5668,6 +5669,9 @@ function Sales({
       productId: string;
       description?: string;
       unitPriceMinor?: number;
+      // Concepto a mano: su IVA y si es un servicio (SISTEMA-207).
+      vatRate?: AlicuotaIva;
+      isService?: boolean;
       requestedUnitPriceMinor?: number;
       quantity: number;
       discountMinor: number;
@@ -5758,11 +5762,13 @@ function Sales({
   }, [posVisible, lines.length, resetSaleParties]);
   const [invoiceSaleId, setInvoiceSaleId] = useState<string>();
   const [fiscalSettingsOpen, setFiscalSettingsOpen] = useState(false);
-  const [fiscalOptions, setFiscalOptions] = useState<SaleFiscalOptions>(
-    defaultSaleFiscalOptions,
-  );
   const [fiscalCapabilities, setFiscalCapabilities] =
     useState<SaleFiscalCapabilities | null>(null);
+  const clienteDeLaVenta = useMemo(
+    () => customers.find((customer) => customer.id === customerId),
+    [customers, customerId],
+  );
+  const factura = useFacturaDeLaVenta(fiscalCapabilities, clienteDeLaVenta);
   useEffect(() => {
     if (!active) return;
     let current = true;
@@ -5777,8 +5783,9 @@ function Sales({
       current = false;
     };
   }, [active, token, organizationId, branchId]);
-  const [comprobante, setComprobante] = useState<Comprobante>("INTERNAL");
-  // Cambiado a mano en una venta con Mercado Pago (SISTEMA-136): vale sólo para ella.
+  // Cambiados a mano: valen sólo para esta venta (SISTEMA-207). El segundo, si
+  // se paga con Mercado Pago (SISTEMA-136).
+  const [comprobante, setComprobante] = useState<Comprobante>();
   const [comprobanteMp, setComprobanteMp] = useState<Comprobante>();
   const [salePriceLists, setSalePriceLists] = useState<PriceList[]>([]);
   useEffect(() => {
@@ -6575,6 +6582,12 @@ function Sales({
   const [clientOperationId, setClientOperationId] = useState(() =>
     crypto.randomUUID(),
   );
+  // La clave del carrito ya es de otra venta registrada (SISTEMA-207).
+  const claveUsada = useRef(false);
+  const nuevaClaveDeVenta = () => {
+    claveUsada.current = false;
+    setClientOperationId(crypto.randomUUID());
+  };
   // Ventas cobradas sin conexión que todavía no llegaron al servidor: su stock
   // se descuenta de lo que se ve, para no vender de más (SISTEMA-64).
   const alcance = alcanceDe({ email: userKey });
@@ -7271,6 +7284,7 @@ function Sales({
     elegido: comprobante,
     conMercadoPago: pagaConMp,
     puedeFacturar: Boolean(fiscalCapabilities?.voucherTypes.length),
+    facturaPorDefecto: fiscalCapabilities?.facturaPorDefecto,
     elegidoConMercadoPago: comprobanteMp,
   });
   // Importe precargado por el sistema (lo que falta). Con ofertas por medio
@@ -7599,19 +7613,20 @@ function Sales({
     return `Venta anulada. ${textoDevolucion(devolucionMercadoPago)}`;
   };
   const limpiarVenta = () => {
+    setComprobante(undefined);
     setComprobanteMp(undefined);
     setPremioVenta(null);
     setLines([]);
     resetSaleParties();
     setLastAddedId("");
-    setFiscalOptions(defaultSaleFiscalOptions);
+    factura.reiniciar();
     setPayments([]);
     setMethod("CASH");
     setPaymentAmount("");
     setCheckoutOpen(false);
     setCheckoutError("");
     setAvisoOfertas("");
-    setClientOperationId(crypto.randomUUID());
+    nuevaClaveDeVenta();
   };
   /**
    * Cobro sin conexión (SISTEMA-64): guarda la venta en la bandeja de la PC,
@@ -7864,7 +7879,14 @@ function Sales({
           documentType === "INVOICE"
             ? fiscalCapabilities?.environment
             : undefined,
-        fiscalOptions: documentType === "INVOICE" ? fiscalOptions : undefined,
+        // Con Mercado Pago la venta se registra después de cobrado: ahí un
+        // cambio de letra ya no puede frenarla, así que decide el servidor.
+        fiscalOptions:
+          documentType === "INVOICE"
+            ? finalPayments.some((pago) => pago.method === "MERCADO_PAGO")
+              ? { ...factura.paraEnviar(), voucherType: undefined }
+              : factura.paraEnviar()
+            : undefined,
         clientOperationId,
         customerId: customerId || undefined,
         items: lineasEnvio.map((line) =>
@@ -7875,6 +7897,8 @@ function Sales({
                   (line.unitPriceMinor ?? 0) + recargoUnitario(line.productId),
                 quantity: line.quantity,
                 discountMinor: line.discountMinor,
+                vatRate: line.vatRate,
+                isService: line.isService,
               }
             : {
                 ...line,
@@ -7988,6 +8012,8 @@ function Sales({
         setOfertasVersion((version) => version + 1);
         setAhoraOfertas(new Date());
       }
+      if (cause instanceof VentaYaRegistradaError) claveUsada.current = true;
+      factura.alFallar(cause);
       // Puntos (SISTEMA-129): si cambió el valor o el saldo, se releen.
       if (puntosVenta > 0 && puntosHabilitados)
         void getEstadoPuntos(token, organizationId)
@@ -8048,15 +8074,6 @@ function Sales({
     () => getSaleTicket(token, organizationId, branchId, ticketSaleId!),
     [token, organizationId, branchId, ticketSaleId],
   );
-  const invoiceDialog = invoiceSaleId ? (
-    <SaleInvoiceDialog
-      token={token}
-      organizationId={organizationId}
-      branchId={branchId}
-      saleId={invoiceSaleId}
-      onClose={() => setInvoiceSaleId(undefined)}
-    />
-  ) : null;
   const ticketDialog = ticketSaleId ? (
     <DirectTicketPrint
       key={ticketSaleId}
@@ -8086,6 +8103,21 @@ function Sales({
       current = false;
     };
   }, [active, token, organizationId, branchId]);
+  const invoiceDialog = invoiceSaleId ? (
+    <SaleInvoiceDialog
+      token={token}
+      organizationId={organizationId}
+      branchId={branchId}
+      saleId={invoiceSaleId}
+      template={
+        documentTemplate && {
+          ...documentTemplate,
+          defaultFormat: documentTemplate.effectiveFormat,
+        }
+      }
+      onClose={() => setInvoiceSaleId(undefined)}
+    />
+  ) : null;
   const receiptSaleId = receipt?.sale.id;
   const ticketLocalDelRecibo = receipt?.ticketLocal;
   const loadReceiptTicket = useCallback(
@@ -8173,7 +8205,7 @@ function Sales({
         }}
         onDiscard={() => {
           setLines([]);
-          setFiscalOptions(defaultSaleFiscalOptions);
+          factura.reiniciar();
           setFiscalSettingsOpen(false);
           setPayments([]);
           resetSaleParties();
@@ -8184,7 +8216,7 @@ function Sales({
           setLastAddedId("");
           setProductId("");
           setProductQuery("");
-          setClientOperationId(crypto.randomUUID());
+          nuevaClaveDeVenta();
           setResumeNeeded(false);
         }}
       />
@@ -8197,6 +8229,11 @@ function Sales({
         <SalesHistory
           puedeAnular={permisosVenta.anular}
           puedeDevolver={permisosVenta.devolver}
+          puedeDebitar={permisosVenta.concepto}
+          puedeFiar={permisosVenta.fiado}
+          onVerComprobante={(saleId, interna) =>
+            interna ? setTicketSaleId(saleId) : setInvoiceSaleId(saleId)
+          }
           token={token}
           organizationId={organizationId}
           branchId={branchId}
@@ -8592,6 +8629,7 @@ function Sales({
                   name={grupoElegido.nombre}
                   version={selectedCatalogProduct.image?.updatedAt}
                   large
+                  ficha={fichaDeModelo(selectedCatalogProduct, grupoElegido)}
                 />
               }
               onElegir={() => elegirTalle(grupoElegido)}
@@ -8839,11 +8877,15 @@ function Sales({
           setLines([]);
           resetSaleParties();
           setLastAddedId("");
-          setFiscalOptions(defaultSaleFiscalOptions);
+          factura.reiniciar();
           setFiscalSettingsOpen(false);
           setPayments([]);
           setMethod("CASH");
           setPaymentAmount("");
+          // Vaciar no cambia la clave: si el corte fue nuestro y la venta sí
+          // había entrado, volver a cargarla no la duplica. Sólo se renueva
+          // cuando el servidor avisó que esa clave ya es otra venta.
+          if (claveUsada.current) nuevaClaveDeVenta();
           focusProductSearch();
         }}
         headerActions={
@@ -9520,6 +9562,7 @@ function Sales({
           onSplit={splitPayment}
           onConfirm={confirmCheckout}
           onClose={closeCheckout}
+          facturar={documentType === "INVOICE"}
           documentChoice={
             <SaleDocumentChoice
               value={documentType}
@@ -9532,7 +9575,12 @@ function Sales({
                 fiscalCapabilities?.reason ??
                 "No se pudo verificar la configuración fiscal."
               }
-              summary={`${fiscalOptions.recipient === "CUSTOMER" ? customers.find((customer) => customer.id === customerId)?.name || "Cliente no seleccionado" : fiscalOptions.consumerName || "Consumidor final"} · Factura C`}
+              summary={resumenDeLaFactura(
+                fiscalCapabilities,
+                factura.opciones,
+                factura.tipo,
+                clienteDeLaVenta,
+              )}
               sinCaja={!session && allowWithoutSession}
             />
           }
@@ -9558,6 +9606,7 @@ function Sales({
           key={`${organizationId}:${userKey}`}
           organizationId={organizationId}
           userKey={userKey}
+          conIva={fiscalCapabilities?.emisor?.condicionIva === "REGISTERED"}
           onClose={() => setConceptOpen(false)}
           onAdd={(concept) => {
             const conceptId = crypto.randomUUID();
@@ -9578,26 +9627,12 @@ function Sales({
       )}
       {fiscalSettingsOpen && (
         <SaleFiscalSettings
-          value={fiscalOptions}
+          value={factura.opciones}
           capabilities={fiscalCapabilities}
-          customerName={
-            customers.find((customer) => customer.id === customerId)?.name
-          }
-          customerFiscalSummary={(() => {
-            const customer = customers.find((item) => item.id === customerId);
-            return customer
-              ? [
-                  customer.billingName || customer.name,
-                  customer.billingVatCondition || "Consumidor final",
-                  customer.billingTaxId || customer.document,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : undefined;
-          })()}
+          cliente={clienteDeLaVenta}
           onClose={() => setFiscalSettingsOpen(false)}
           onSave={(options) => {
-            setFiscalOptions(options);
+            factura.elegir(options);
             setFiscalSettingsOpen(false);
           }}
         />
@@ -9614,7 +9649,7 @@ function Sales({
           documentType={receipt.sale.documentType}
           aviso={
             receipt.ticketLocal && receipt.sale.documentType === "INVOICE"
-              ? "Sin conexión: la factura C se emite sola en ARCA cuando vuelva internet. Ahora se imprime el comprobante provisorio."
+              ? "Sin conexión: la factura se emite sola en ARCA cuando vuelva internet. Ahora se imprime el comprobante provisorio."
               : undefined
           }
           template={
@@ -9696,10 +9731,17 @@ function SalesHistory({
   actualizacion,
   puedeAnular = true,
   puedeDevolver = true,
+  puedeDebitar = true,
+  puedeFiar = true,
+  onVerComprobante,
 }: {
   /** Anular y devolver, cada uno con su permiso (SISTEMA-152). */
   puedeAnular?: boolean;
   puedeDevolver?: boolean;
+  /** Hacer notas de débito, y a cuenta corriente (SISTEMA-207). */
+  puedeDebitar?: boolean;
+  puedeFiar?: boolean;
+  onVerComprobante: (saleId: string, interna: boolean) => void;
   token: string;
   organizationId: string;
   branchId: string;
@@ -10011,6 +10053,7 @@ function SalesHistory({
                   { value: "", label: "Todos" },
                   { value: "INTERNAL", label: "Compr. interno" },
                   { value: "INVOICE", label: "Factura" },
+                  { value: "NOTA_DEBITO", label: "Nota de débito" },
                 ]}
                 onChange={(value) =>
                   cambiarFiltro({
@@ -10127,7 +10170,9 @@ function SalesHistory({
                             {numero.texto === numero.interno ? (
                               <>
                                 <span className="font-semibold text-slate-700">
-                                  Compr. interno
+                                  {sale.notaDeDebitoDe
+                                    ? "Nota de débito"
+                                    : "Compr. interno"}
                                 </span>
                                 <span className="mt-0.5 block font-mono text-[11px] text-slate-400">
                                   {numero.interno}
@@ -10147,6 +10192,11 @@ function SalesHistory({
                             {numero.despues ? (
                               <span className="mt-0.5 block text-[11px] font-medium text-amber-700">
                                 Facturada después
+                              </span>
+                            ) : null}
+                            {sale.notaDeDebitoDe ? (
+                              <span className="mt-0.5 block text-[11px] text-slate-500">
+                                De la {aQueSeSuma(sale.notaDeDebitoDe)}
                               </span>
                             ) : null}
                           </button>
@@ -10229,18 +10279,24 @@ function SalesHistory({
                             tono={
                               sale.status !== "COMPLETED"
                                 ? "rojo"
-                                : sale.porEnviar || sale.notasCredito
+                                : sale.porEnviar ||
+                                    sale.notasCredito ||
+                                    sale.notasDebito
                                   ? "ambar"
                                   : "verde"
                             }
                             icono={
-                              sale.status === "COMPLETED" && sale.notasCredito
-                                ? ICONO_NOTA_DE_CREDITO
-                                : undefined
+                              sale.status !== "COMPLETED"
+                                ? undefined
+                                : sale.notasCredito
+                                  ? ICONO_NOTA_DE_CREDITO
+                                  : sale.notasDebito || sale.notaDeDebitoDe
+                                    ? ICONO_NOTA_DE_DEBITO
+                                    : undefined
                             }
                             detalle={
-                              sale.notasCredito ? (
-                                <ConNotaDeCredito cuantas={sale.notasCredito} />
+                              sale.notasCredito || sale.notasDebito ? (
+                                <NotasDeLaFila {...sale} />
                               ) : undefined
                             }
                           >
@@ -10295,11 +10351,9 @@ function SalesHistory({
           organizationId={organizationId}
           branchId={branchId}
           sale={selectedSale}
-          customerName={
-            customers.find(
-              (customer) => customer.id === selectedSale.customerId,
-            )?.name
-          }
+          cliente={customers.find(
+            (customer) => customer.id === selectedSale.customerId,
+          )}
           origen={origenTexto(selectedSale.origen)}
           producto={(productId) => {
             const local = productoPorId(products, productId);
@@ -10316,6 +10370,9 @@ function SalesHistory({
           capabilities={fiscalCapabilities}
           puedeAnular={puedeAnular}
           puedeDevolver={puedeDevolver}
+          puedeDebitar={puedeDebitar}
+          puedeFiar={puedeFiar}
+          onVerComprobante={onVerComprobante}
           onAnular={(motivo, devolver) =>
             onCancel(selectedSale, motivo, devolver)
           }

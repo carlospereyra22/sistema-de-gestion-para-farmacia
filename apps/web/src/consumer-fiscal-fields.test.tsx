@@ -6,7 +6,7 @@ describe("consumer fiscal fields", () => {
   it("starts without identity fields and offers an explicit optional action", () => {
     const html = renderToStaticMarkup(
       <ConsumerFiscalFields
-        value={{ recipient: "FINAL_CONSUMER", voucherType: 11 }}
+        value={{ recipient: "FINAL_CONSUMER" }}
         onChange={() => undefined}
       />,
     );
@@ -21,7 +21,7 @@ describe("consumer fiscal fields", () => {
     (fields) => {
       const html = renderToStaticMarkup(
         <ConsumerFiscalFields
-          value={{ recipient: "FINAL_CONSUMER", voucherType: 11, ...fields }}
+          value={{ recipient: "FINAL_CONSUMER", ...fields }}
           onChange={() => undefined}
         />,
       );

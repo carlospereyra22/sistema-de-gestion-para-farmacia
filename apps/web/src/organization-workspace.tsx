@@ -205,7 +205,11 @@ export function OrganizationWorkspace({
         )}
       </div>
       <div hidden={tab !== "fiscal"}>
-        <FiscalSettingsPanel token={token} organizationId={organizationId} />
+        <FiscalSettingsPanel
+          token={token}
+          organizationId={organizationId}
+          visible={tab === "fiscal"}
+        />
       </div>
       {tab === "general" && vistaPedidos ? (
         <div className="mt-5">

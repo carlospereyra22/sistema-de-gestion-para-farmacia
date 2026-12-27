@@ -3,22 +3,21 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  UnprocessableEntityException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { readFiscalProfile } from "../organizations/fiscal-profile";
 import { CredentialVault } from "./credential-vault";
+import { rechazoDeArca } from "./arca-rechazo";
+import { ArcaSoap, PADRON_SERVICE, arcaCaida, escapeXml } from "./arca-soap";
 import {
-  ArcaSoap,
-  PADRON_SERVICE,
-  escapeXml,
-  obj,
-  parseXml,
-  signedLogin,
-  str,
-} from "./arca-soap";
+  buscarConexion,
+  firmanteDelProveedor,
+  hayConexion,
+  type Firmante,
+} from "./conexion-fiscal";
 import type { FiscalEnvironment } from "./fiscal-environment";
 import { cuitValido, datosDePadron } from "./padron-arca";
+import { yaDioUnPermiso } from "./permiso-arca";
+import { PermisosArcaService, codigoDe } from "./permisos-arca.service";
 import { contextoPadronPlataforma } from "../platform/platform-padron.service";
 
 type AccesoPadron = {
@@ -29,11 +28,17 @@ type AccesoPadron = {
   cuit: string;
 };
 
+/** Acceso al padrón que dejó la versión anterior, si hay. */
+const permisoAnterior = (
+  cifrado: string | null,
+  vence: Date | null,
+  contexto: string,
+): Firmante["anterior"] =>
+  cifrado && vence ? { cifrado, contexto, vence } : undefined;
+
 /**
  * Consulta de un CUIT en el padrón de ARCA (SISTEMA-70), para completar la
- * ficha de un cliente. Usa el certificado de la farmacia: el de producción si
- * está cargado (y no es el entorno local de pruebas) y si no el de
- * homologación. Sólo consulta: no emite nada.
+ * ficha de un cliente o los datos de la empresa. Sólo consulta: no emite nada.
  */
 @Injectable()
 export class PadronService {
@@ -41,20 +46,33 @@ export class PadronService {
     private readonly prisma: PrismaService,
     private readonly vault: CredentialVault,
     private readonly soap: ArcaSoap,
+    private readonly permisos: PermisosArcaService,
   ) {}
 
   async consultar(actorId: string, organizationId: string, valor: string) {
-    await this.assert(actorId, organizationId, "PARTY_MANAGE");
+    await this.assert(actorId, organizationId, [
+      "PARTY_MANAGE",
+      "FISCAL_MANAGE",
+    ]);
     const cuit = cuitValido(valor);
     try {
       return await this.consultarEnArca(organizationId, cuit);
     } catch (cause) {
       // Un 502 la web lo toma como corte de internet: los problemas con ARCA
-      // se devuelven como 422, con su mensaje, para que se vea el motivo real.
-      if (cause instanceof BadGatewayException)
-        throw new UnprocessableEntityException(cause.message);
-      throw cause;
+      // se devuelven como 422, con su mensaje y el código para soporte.
+      throw rechazoDeArca(cause);
     }
+  }
+
+  /**
+   * ¿Se puede buscar? Hay un certificado y ARCA no lo rechazó la última vez. No
+   * le pregunta nada: es para no ofrecer un botón que no va a andar.
+   */
+  async disponible(organizationId: string) {
+    for (const { firmante } of await this.certificados(organizationId))
+      if (!(await this.permisos.problema(firmante, PADRON_SERVICE)))
+        return true;
+    return false;
   }
 
   private async consultarEnArca(organizationId: string, cuit: string) {
@@ -71,223 +89,148 @@ export class PadronService {
     return { ...datos, environment: acceso.environment };
   }
 
-  /** ¿Se puede consultar producción? Nunca en el entorno local de pruebas. */
-  private produccionDisponible() {
-    return (
+  /**
+   * Acceso de ARCA para el padrón, con el primer certificado que sirva: el que
+   * tiene la plataforma para el padrón, el propio de la empresa o el del
+   * proveedor. Si uno no está habilitado se prueba el siguiente.
+   */
+  private async acceso(organizationId: string): Promise<AccesoPadron> {
+    let error: unknown;
+    for (const { cuit, firmante } of await this.certificados(organizationId))
+      try {
+        const { token, sign } = await this.permisos.obtener(
+          firmante,
+          PADRON_SERVICE,
+        );
+        return { environment: firmante.ambiente, token, sign, cuit };
+      } catch (cause) {
+        error ??= this.explicar(cause, firmante);
+      }
+    throw (
+      error ??
+      new BadRequestException(
+        "La búsqueda en ARCA todavía no está configurada.",
+      )
+    );
+  }
+
+  /** Certificados vigentes, en el orden en que se prueban. */
+  private async certificados(organizationId: string) {
+    // Nunca producción en el entorno local de pruebas.
+    const ambientes: FiscalEnvironment[] =
       this.vault.provider() === "AES256_GCM" &&
       process.env.FISCAL_LOCAL_TESTING !== "true"
+        ? ["PRODUCTION", "HOMOLOGATION"]
+        : ["HOMOLOGATION"];
+    const vigentes: { cuit: string; firmante: Firmante }[] = [];
+    for (const ambiente of ambientes)
+      vigentes.push(
+        ...(await this.dePlataforma(ambiente)),
+        ...(await this.dePropia(organizationId, ambiente)),
+        ...(await this.deProveedor(ambiente)),
+      );
+    return vigentes;
+  }
+
+  private async dePlataforma(ambiente: FiscalEnvironment) {
+    const value = await this.prisma.platformPadronCredential.findFirst({
+      where: {
+        environment: ambiente,
+        certificate: { not: null },
+        expiresAt: { gt: new Date() },
+      },
+    });
+    if (!value) return [];
+    const contexto = contextoPadronPlataforma(ambiente);
+    const firmante: Firmante = {
+      clave: `${ambiente}:padron:${value.id}:v${value.version}`,
+      ambiente,
+      deQuien: "padron",
+      certificado: value.certificate!,
+      clavePrivada: { cifrada: value.encryptedPrivateKey, contexto },
+      anterior: permisoAnterior(
+        value.encryptedTicket,
+        value.ticketExpiresAt,
+        `${contexto}:acceso:${value.version}`,
+      ),
+    };
+    return [{ cuit: value.cuit, firmante }];
+  }
+
+  private async dePropia(organizationId: string, ambiente: FiscalEnvironment) {
+    const conexion = await buscarConexion(
+      this.prisma,
+      organizationId,
+      ambiente,
+      "OWN",
     );
+    if (!hayConexion(conexion)) return [];
+    const { cuit, firmante, version } = conexion;
+    const guardado = await this.prisma.fiscalCredential.findUnique({
+      where: {
+        organizationId_environment: { organizationId, environment: ambiente },
+      },
+      select: { encryptedPadronTicket: true, padronTicketExpiresAt: true },
+    });
+    return [
+      {
+        cuit,
+        firmante: {
+          ...firmante,
+          anterior: permisoAnterior(
+            guardado?.encryptedPadronTicket ?? null,
+            guardado?.padronTicketExpiresAt ?? null,
+            `fiscal-padron:${ambiente}:${organizationId}:${version}`,
+          ),
+        },
+      },
+    ];
+  }
+
+  private async deProveedor(ambiente: FiscalEnvironment) {
+    const certificado = await this.prisma.fiscalProviderCertificate.findFirst({
+      where: {
+        status: "ACTIVE",
+        expiresAt: { gt: new Date() },
+        provider: { environment: ambiente, current: true, suspendedAt: null },
+      },
+      include: { provider: { select: { cuit: true } } },
+    });
+    return certificado
+      ? [
+          {
+            cuit: certificado.provider.cuit,
+            firmante: firmanteDelProveedor(ambiente, certificado),
+          },
+        ]
+      : [];
   }
 
   /**
-   * Acceso de ARCA para el padrón. Primero el certificado de Farmatec, que
-   * sirve para todas las farmacias; si no está cargado, el de la farmacia.
+   * Por qué no dio acceso, para quien está cargando los datos. Con qué
+   * certificado se probó y qué contestó ARCA va aparte, para soporte.
    */
-  private async acceso(organizationId: string): Promise<AccesoPadron> {
-    return (
-      (await this.accesoDePlataforma()) ??
-      (await this.accesoDeFarmacia(organizationId))
-    );
-  }
-
-  private async accesoDePlataforma(): Promise<AccesoPadron | null> {
-    const ambientes: FiscalEnvironment[] = this.produccionDisponible()
-      ? ["PRODUCTION", "HOMOLOGATION"]
-      : ["HOMOLOGATION"];
-    for (const environment of ambientes) {
-      const vigente = await this.prisma.platformPadronCredential.findFirst({
-        where: {
-          environment,
-          certificate: { not: null },
-          expiresAt: { gt: new Date() },
-        },
-        select: { id: true },
-      });
-      if (!vigente) continue;
-      return this.prisma.$transaction(
-        async (tx) => {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${contextoPadronPlataforma(environment)},0))`;
-          const value = await tx.platformPadronCredential.findUniqueOrThrow({
-            where: { environment },
-          });
-          const context = `${contextoPadronPlataforma(environment)}:acceso:${value.version}`;
-          const guardado = await this.accesoGuardado(
-            value.encryptedTicket,
-            value.ticketExpiresAt,
-            context,
-          );
-          if (guardado) return { environment, ...guardado, cuit: value.cuit };
-          const nuevo = await this.pedirAcceso(
-            value.certificate!,
-            await this.vault.open(
-              value.encryptedPrivateKey,
-              contextoPadronPlataforma(environment),
-            ),
-            environment,
-            "Farmatec",
-          );
-          await tx.platformPadronCredential.update({
-            where: { id: value.id },
-            data: {
-              encryptedTicket: await this.vault.seal(
-                JSON.stringify(nuevo),
-                context,
-              ),
-              ticketExpiresAt: nuevo.expires,
-            },
-          });
-          return {
-            environment,
-            token: nuevo.token,
-            sign: nuevo.sign,
-            cuit: value.cuit,
-          };
-        },
-        { timeout: 45000, maxWait: 5000 },
-      );
-    }
-    return null;
-  }
-
-  private async accesoDeFarmacia(
-    organizationId: string,
-  ): Promise<AccesoPadron> {
-    const produccion = await this.prisma.fiscalCredential.findUnique({
-      where: {
-        organizationId_environment: {
-          organizationId,
-          environment: "PRODUCTION",
-        },
-      },
-      select: { certificate: true, expiresAt: true },
+  private explicar(cause: unknown, { deQuien, ambiente }: Firmante) {
+    const codigo = codigoDe(cause);
+    if (!codigo) return cause;
+    const mensaje = arcaCaida(codigo)
+      ? "ARCA no responde en este momento."
+      : yaDioUnPermiso(codigo)
+        ? "ARCA todavía no deja buscar. Probá de nuevo en unos minutos."
+        : deQuien === "empresa"
+          ? "Tu certificado no tiene permiso para buscar datos en ARCA."
+          : "La búsqueda en ARCA no está habilitada en este momento.";
+    return Object.assign(new BadGatewayException(mensaje), {
+      arcaFault: `${codigo} [${deQuien}, ${ambiente}, ${PADRON_SERVICE}]`,
     });
-    const environment: FiscalEnvironment =
-      produccion?.certificate &&
-      produccion.expiresAt &&
-      produccion.expiresAt.getTime() > Date.now() &&
-      this.produccionDisponible()
-        ? "PRODUCTION"
-        : "HOMOLOGATION";
-    return this.prisma.$transaction(
-      async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`fiscal-padron:v1:${environment}:${organizationId}`},0))`;
-        const value = await tx.fiscalCredential.findUnique({
-          where: {
-            organizationId_environment: { organizationId, environment },
-          },
-        });
-        const organization = await tx.organization.findUniqueOrThrow({
-          where: { id: organizationId },
-        });
-        const profile = readFiscalProfile(organization.fiscalProfile);
-        if (
-          !value?.certificate ||
-          !value.expiresAt ||
-          value.expiresAt.getTime() <= Date.now() ||
-          value.representedCuit !== profile.cuit
-        )
-          throw new BadRequestException(
-            "La búsqueda en ARCA todavía no está configurada: falta el certificado del padrón de la plataforma.",
-          );
-        const context = `fiscal-padron:${environment}:${organizationId}:${value.version}`;
-        const guardado = await this.accesoGuardado(
-          value.encryptedPadronTicket,
-          value.padronTicketExpiresAt,
-          context,
-        );
-        if (guardado) return { environment, ...guardado, cuit: profile.cuit };
-        const nuevo = await this.pedirAcceso(
-          value.certificate,
-          await this.vault.open(
-            value.encryptedPrivateKey,
-            `fiscal-credential:v1:${environment}:${organizationId}`,
-          ),
-          environment,
-          "de la empresa",
-        );
-        await tx.fiscalCredential.update({
-          where: { id: value.id },
-          data: {
-            encryptedPadronTicket: await this.vault.seal(
-              JSON.stringify(nuevo),
-              context,
-            ),
-            padronTicketExpiresAt: nuevo.expires,
-          },
-        });
-        return {
-          environment,
-          token: nuevo.token,
-          sign: nuevo.sign,
-          cuit: profile.cuit,
-        };
-      },
-      { timeout: 45000, maxWait: 5000 },
-    );
   }
 
-  /** El acceso guardado, si sigue vigente al menos un minuto más. */
-  private async accesoGuardado(
-    cifrado: string | null,
-    vence: Date | null,
-    context: string,
+  /** Alcanza con uno de esos permisos. */
+  private async assert(
+    actorId: string,
+    organizationId: string,
+    codes: string[],
   ) {
-    if (!cifrado || !vence || vence.getTime() <= Date.now() + 60000)
-      return null;
-    const guardado = obj(
-      JSON.parse(await this.vault.open(cifrado, context)) as unknown,
-    );
-    return str(guardado.token) && str(guardado.sign)
-      ? { token: str(guardado.token), sign: str(guardado.sign) }
-      : null;
-  }
-
-  /** Pide a ARCA el acceso al padrón con ese certificado. */
-  private async pedirAcceso(
-    certificate: string,
-    privateKey: string,
-    environment: FiscalEnvironment,
-    deQuien: string,
-  ) {
-    let response: Record<string, unknown>;
-    try {
-      response = await this.soap.call(
-        "wsaa",
-        "loginCms",
-        `<in0>${signedLogin(certificate, privateKey, PADRON_SERVICE)}</in0>`,
-        environment,
-      );
-    } catch (cause) {
-      const codigo =
-        cause && typeof cause === "object" && "arcaFault" in cause
-          ? String(cause.arcaFault)
-          : cause instanceof Error
-            ? cause.message
-            : "";
-      throw new BadGatewayException(
-        `ARCA no dio acceso al padrón con el certificado ${deQuien} (${environment === "PRODUCTION" ? "producción" : "homologación"}). ${/alreadyAuthenticated/i.test(codigo) ? "ARCA ya entregó un acceso vigente a otra instalación con este certificado: esperá a que venza (hasta 12 horas)." : "Revisá que el certificado tenga autorizado el servicio ws_sr_constancia_inscripcion."} Respuesta de ARCA: ${codigo || "sin detalle"}.`,
-      );
-    }
-    const ticket = obj(
-      parseXml(str(response.loginCmsReturn)).loginTicketResponse,
-    );
-    const credentials = obj(ticket.credentials);
-    const expires = new Date(str(obj(ticket.header).expirationTime));
-    if (
-      !str(credentials.token) ||
-      !str(credentials.sign) ||
-      !Number.isFinite(expires.getTime()) ||
-      expires.getTime() <= Date.now() + 60000
-    )
-      throw new BadGatewayException("ARCA no devolvió un acceso vigente.");
-    return {
-      token: str(credentials.token),
-      sign: str(credentials.sign),
-      expires,
-    };
-  }
-
-  private async assert(actorId: string, organizationId: string, code: string) {
     const member = await this.prisma.userOrganization.findUnique({
       where: { userId_organizationId: { userId: actorId, organizationId } },
       include: {
@@ -303,7 +246,9 @@ export class PadronService {
     if (
       !member?.active ||
       !member.roles.some(({ role }) =>
-        role.permissions.some(({ permission }) => permission.code === code),
+        role.permissions.some(({ permission }) =>
+          codes.includes(permission.code),
+        ),
       )
     )
       throw new ForbiddenException(

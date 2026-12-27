@@ -55,6 +55,6 @@ it("marca la factura en espera y avisa que se emite al incorporar el cobro", () 
   expect(lista).toContain("Factura en espera");
   expect(lista).toContain("La factura de la venta se está enviando a ARCA.");
   expect(texto("./cash-pending-confirmation.tsx")).toContain(
-    "Al incorporar el cobro se emite la factura C en ARCA, con la fecha de hoy.",
+    "Al incorporar el cobro se emite en ARCA, con la fecha de hoy.",
   );
 });

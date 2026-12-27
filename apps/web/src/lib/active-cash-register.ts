@@ -40,21 +40,14 @@ export function saveCashRegisterChoice(
   }
 }
 
-/** Caja que abrió el usuario actual. Es una sugerencia, no limita dónde cobra. */
+/**
+ * Caja que abrió el usuario actual. Es una sugerencia, no limita dónde cobra.
+ * Puede tener varias abiertas (27/12/2026): entonces ninguna es «la suya» y se
+ * elige, para no mandar la plata a la caja equivocada.
+ */
 export function ownRegisterId(openSessions: OpenSession[]): string | undefined {
-  return openSessions.find((session) => session.openedByCurrentUser)
-    ?.cashRegisterId;
-}
-
-/** Motivo por el que el usuario no puede abrir otra caja en esta sucursal. */
-export function ownOpenRegisterNotice(
-  openSessions: OpenSession[],
-  registers: Register[],
-): string | null {
-  const id = ownRegisterId(openSessions);
-  if (!id) return null;
-  const name = registers.find((register) => register.id === id)?.name;
-  return `Ya tenés abierta ${name ?? "otra caja"}. Cerrala para abrir otra.`;
+  const propias = openSessions.filter((session) => session.openedByCurrentUser);
+  return propias.length === 1 ? propias[0]!.cashRegisterId : undefined;
 }
 
 /** Caja que muestra la pantalla: una caja elegida se respeta aunque esté cerrada. */
@@ -114,6 +107,23 @@ export function preferredCashSessionId(
       readCashRegisterChoice(organizationId, branchId, storage),
       ownRegisterId(openSessions),
     ])?.id ?? ""
+  );
+}
+
+/**
+ * Caja con la que arranca un cobro que se puede hacer sin caja: "" si no hay
+ * ninguna abierta y undefined si hay varias y falta elegir.
+ */
+export function cajaInicial(
+  openSessions: OpenSession[],
+  organizationId: string,
+  branchId: string,
+  storage?: Pick<Storage, "getItem">,
+): string | undefined {
+  if (!openSessions.length) return "";
+  return (
+    preferredCashSessionId(openSessions, organizationId, branchId, storage) ||
+    undefined
   );
 }
 

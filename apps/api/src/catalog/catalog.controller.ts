@@ -60,7 +60,7 @@ import {
   AplicarAjusteDto,
 } from "./ajuste-masivo-precios";
 import { AllowWhenReadOnly } from "../platform/subscription-gate";
-import { ALICUOTAS_IVA, type AlicuotaIva } from "./iva-producto";
+import { ALICUOTAS_IVA, type AlicuotaIva } from "@gestion/fiscal";
 type SaleUnitValue = "BOX" | "BLISTER" | "UNIT";
 /** Abrir cajas en una presentación nueva, desde Ventas (SISTEMA-137). */
 class AbrirEnPresentacionNuevaDto {
@@ -135,7 +135,7 @@ export class CreateProductDto {
   /** Costo a mano mientras el producto no tiene compras (SISTEMA-132, de DRO-17). */
   @IsOptional() @IsInt() @Min(0) @Max(999999999999) manualCostMinor?:
     number | null;
-  /** IVA del producto (SISTEMA-132). Farmacia factura C: no cambia la factura. */
+  /** IVA del producto (SISTEMA-132): con él factura una empresa inscripta. */
   @IsOptional() @IsIn([...ALICUOTAS_IVA, null]) vatRate?: AlicuotaIva | null;
   @IsOptional() @IsUUID() splitTargetProductId?: string | null;
   @IsOptional() @IsInt() @Min(2) @Max(1000) splitFactor?: number | null;
@@ -344,7 +344,7 @@ export class UpdateProductDto {
   /** Costo a mano mientras el producto no tiene compras (SISTEMA-132, de DRO-17). */
   @IsOptional() @IsInt() @Min(0) @Max(999999999999) manualCostMinor?:
     number | null;
-  /** IVA del producto (SISTEMA-132). Farmacia factura C: no cambia la factura. */
+  /** IVA del producto (SISTEMA-132): con él factura una empresa inscripta. */
   @IsOptional() @IsIn([...ALICUOTAS_IVA, null]) vatRate?: AlicuotaIva | null;
   @IsOptional() @IsUUID() splitTargetProductId?: string | null;
   @IsOptional() @IsInt() @Min(2) @Max(1000) splitFactor?: number | null;

@@ -67,7 +67,7 @@ describe("estado de cada paso con lo que sabe el servidor (SISTEMA-95)", () => {
         last: { status: "UNCERTAIN", point: 1, number: 7 },
       },
       false,
-      "0001-00000007 espera respuesta",
+      "00001-00000007 espera respuesta",
     ],
     [
       { authorized: false, last: { status: "REJECTED", point: 1, number: 7 } },
@@ -106,11 +106,12 @@ it("reports incomplete and invalid stored profiles without inventing a tax regim
 });
 it("accepts only an explicit branch and a bounded integer point number", () => {
   const branchId = "550e8400-e29b-41d4-a716-446655440000";
-  for (const number of [1, 99999])
+  for (const number of [1, 99998])
     expect(
       validateSync(plainToInstance(FiscalPointDto, { branchId, number })),
     ).toHaveLength(0);
-  for (const number of [0, -1, 100000, 1.5, "1", null])
+  // ARCA no acepta el 99999.
+  for (const number of [0, -1, 99999, 1.5, "1", null])
     expect(
       validateSync(plainToInstance(FiscalPointDto, { branchId, number }))
         .length,

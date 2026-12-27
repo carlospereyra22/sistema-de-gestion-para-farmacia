@@ -7,6 +7,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import { Prisma, type PaymentMethod } from "@prisma/client";
+import type { FacturaDelPedido } from "@gestion/contracts";
 
 import { AccountsService } from "../accounts/accounts.service";
 import { avisoDeDeudaVencida } from "../accounts/deuda-vencida";
@@ -70,6 +71,8 @@ export type EntregaPreventa = {
   /** Lo que pagó el cliente al recibirlo (0 si nada). */
   collectedMinor: string;
   method?: "CASH" | "TRANSFER" | "CARD";
+  /** Sólo si la entrega registra una venta; sin ella, comprobante interno. */
+  factura?: FacturaDelPedido;
 };
 
 const MEDIOS: readonly PaymentMethod[] = ["CASH", "TRANSFER", "CARD"];
@@ -654,12 +657,17 @@ export class PreventaPedidosService {
     let renglonesVenta: Map<string, { unit: bigint; discount: bigint }> | null =
       null;
     let total = previo.totalMinor;
+    if (datos.factura && efecto !== "SALE")
+      throw new BadRequestException(
+        "Este pedido no registra una venta al entregarlo, así que no lleva factura. Hacela desde Ventas.",
+      );
     if (efecto === "SALE") {
       const venta = await this.registrarVenta(
         actorId,
         previo,
         cobradoPedido,
         method,
+        datos.factura,
       );
       saleId = venta.saleId;
       renglonesVenta = venta.renglones;
@@ -766,6 +774,7 @@ export class PreventaPedidosService {
     pedido: PedidoCompleto,
     cobradoPedido: bigint,
     method: PaymentMethod,
+    factura?: FacturaDelPedido,
   ) {
     const listas = await listasDelCliente(
       this.prisma,
@@ -844,9 +853,24 @@ export class PreventaPedidosService {
         priceListId: pedido.priceListId,
         items,
         payments,
+        factura,
       },
     );
     return { saleId: venta.id, renglones, totalMinor };
+  }
+
+  /** Con qué se puede facturar el pedido al entregarlo (SISTEMA-207). */
+  async facturacion(actorId: string, organizationId: string, orderId: string) {
+    const acceso = await accesoPreventa(this.prisma, actorId, organizationId);
+    exigir(acceso, "repartir");
+    const pedido = await this.buscar(organizationId, orderId);
+    return this.sales.facturacionDelPedido(
+      organizationId,
+      pedido.branchId,
+      pedido.customerId,
+      // Lo cobra quien reparte: siempre pasa después por una caja.
+      true,
+    );
   }
 
   /** Cobro posterior de un pedido entregado que no se registró como venta. */
