@@ -1,3 +1,4 @@
+import { contadorParaRevisar } from "./lib/contador-para-revisar";
 import { productoPorId } from "./lib/indice-productos";
 import { useDeferredValue, useMemo, useEffect, useRef, useState } from "react";
 import {
@@ -65,17 +66,13 @@ import { SinRespuesta } from "./sin-respuesta";
 import {
   alcanceDelAjuste,
   filtrosDeLaLista,
-  filtrosParaContar,
   sonSueltos,
   TOPE_ELEGIDOS,
   type AlcanceDelAjuste,
   type VistaPreviaDelAjuste,
 } from "./lib/ajuste-masivo";
 import { textoQuedanAMano, textoSiguenAlPvp } from "./lib/aumento-pvp";
-import {
-  EVENTO_ABRIR_PARA_REVISAR,
-  getCantidadParaRevisar,
-} from "./lib/precios-revisar-api";
+import { EVENTO_ABRIR_PARA_REVISAR } from "./lib/precios-revisar-api";
 import { useModulo, useTextosDelRubro } from "./lib/empresas";
 import { useEnPantalla } from "./lib/en-pantalla";
 
@@ -121,6 +118,7 @@ export function PriceListsWorkspace({
   onEditProduct,
   branchId,
   puedeRevisarPrecios = false,
+  paraRevisar,
   onPreciosCambiados,
 }: {
   /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
@@ -136,6 +134,8 @@ export function PriceListsWorkspace({
   onEditProduct: (product: CatalogProduct) => void;
   /** Cambia precios (CATALOG_PRICE): ve la pestaña Para revisar (SISTEMA-161). */
   puedeRevisarPrecios?: boolean;
+  /** Cuántos hay y cuántos falta ver (SISTEMA-209). */
+  paraRevisar?: { total: number; sinVer: number };
   /** Después de revisar precios, el catálogo de la pantalla se recarga. */
   onPreciosCambiados?: () => void;
 }) {
@@ -177,14 +177,15 @@ export function PriceListsWorkspace({
   // Ajuste masivo hecho por la base (SISTEMA-175): el alcance (filtros y
   // elegidos) en lugar de un renglón por producto.
   const [alcance, setAlcance] = useState<AlcanceDelAjuste | null>(null);
-  // Sin definir si no se pudo contar: la vista previa la trae igual.
-  const [cantidadElegida, setCantidadElegida] = useState<number>();
+  // La que se ve al abrir; después manda la que trae la vista previa.
+  const [cantidadAlAbrir, setCantidadAlAbrir] = useState(0);
   const [mode, setMode] = useState<"PERCENT" | "FIXED">("PERCENT");
   const [increase, setIncrease] = useState("");
   const [direction, setDirection] = useState<"UP" | "DOWN">("UP");
   const [preview, setPreview] = useState<VistaPreviaDelAjuste | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
+  const cantidadElegida = preview?.cantidad ?? cantidadAlAbrir;
   const ajusteId = useRef(crypto.randomUUID());
   const magnitud = parsePrice(increase || "0");
   const valorDelAjuste =
@@ -194,46 +195,50 @@ export function PriceListsWorkspace({
   useEffect(() => {
     if (!active || modal !== "increase" || !alcance) return;
     let current = true;
-    setPreviewError("");
-    if (valorDelAjuste === null || valorDelAjuste === 0) {
-      setPreview(null);
-      setPreviewLoading(false);
-      if (valorDelAjuste === null)
-        setPreviewError("Ingresá un ajuste válido con hasta dos decimales.");
-      return;
-    }
+    setPreviewError(
+      valorDelAjuste === null
+        ? "Ingresá un ajuste válido con hasta dos decimales."
+        : "",
+    );
+    // Sin cuánto ajustar, igual muestra los productos con su precio actual: así
+    // se ven mientras se filtra (SISTEMA-209).
+    const valor = valorDelAjuste ?? 0;
     // La cuenta anterior queda a la vista hasta que llega la nueva: vaciarla
     // con cada tecla hacía titilar la tabla (SISTEMA-194). Mientras tanto no se
     // puede guardar.
     setPreviewLoading(true);
-    const timer = window.setTimeout(() => {
-      void vistaPreviaDelAjuste(
-        token,
-        organizationId,
-        selectedId,
-        alcance,
-        mode,
-        valorDelAjuste,
-      )
-        .then((vista) => {
-          if (!current) return;
-          setPreview(vista);
-          if (vista.problema) setPreviewError(vista.problema);
-          ajusteId.current = crypto.randomUUID();
-        })
-        .catch((error: unknown) => {
-          if (!current) return;
-          setPreview(null);
-          setPreviewError(
-            error instanceof Error
-              ? error.message
-              : "No se pudo calcular la vista previa.",
-          );
-        })
-        .finally(() => {
-          if (current) setPreviewLoading(false);
-        });
-    }, 300);
+    const timer = window.setTimeout(
+      () => {
+        void vistaPreviaDelAjuste(
+          token,
+          organizationId,
+          selectedId,
+          alcance,
+          mode,
+          valor,
+        )
+          .then((vista) => {
+            if (!current) return;
+            setPreview(vista);
+            if (vista.problema) setPreviewError(vista.problema);
+            ajusteId.current = crypto.randomUUID();
+          })
+          .catch((error: unknown) => {
+            if (!current) return;
+            setPreview(null);
+            setPreviewError(
+              error instanceof Error
+                ? error.message
+                : "No se pudo calcular la vista previa.",
+            );
+          })
+          .finally(() => {
+            if (current) setPreviewLoading(false);
+          });
+        // La espera es por lo que se escribe; al filtrar va enseguida.
+      },
+      valor ? 300 : 0,
+    );
     return () => {
       current = false;
       window.clearTimeout(timer);
@@ -248,31 +253,8 @@ export function PriceListsWorkspace({
     mode,
     valorDelAjuste,
   ]);
-  const contando = useRef<AbortController>(undefined);
-  // Cuántos productos son, antes de escribir cuánto ajustar (SISTEMA-209). La
-  // cantidad anterior queda a la vista hasta que llega la nueva.
-  const elegirAlcance = (siguiente: AlcanceDelAjuste) => {
-    setAlcance(siguiente);
-    contando.current?.abort();
-    const controlador = new AbortController();
-    contando.current = controlador;
-    void productosDeLista(
-      token,
-      organizationId,
-      selectedId,
-      filtrosParaContar(siguiente),
-      1,
-      1,
-      false,
-      controlador.signal,
-    )
-      .then(({ total }) => {
-        if (!controlador.signal.aborted) setCantidadElegida(total);
-      })
-      .catch(() => {
-        if (!controlador.signal.aborted) setCantidadElegida(undefined);
-      });
-  };
+  // Con el precio nuevo recién cuando hay algo que cambia.
+  const conAjuste = Boolean(valorDelAjuste && preview?.cambian);
   const [subtitle, setSubtitle] = useState("");
   useEffect(() => {
     if (!active) setModal(null);
@@ -496,19 +478,11 @@ export function PriceListsWorkspace({
     };
   }, [active, token, organizationId, products, usarCopia, revisionDeDatos]); // eslint-disable-line react-hooks/exhaustive-deps
   // Pestaña "Para revisar" (SISTEMA-161): compras más caras de productos que
-  // no toman el PVP. Sin conexión no se cuenta; queda el último número.
+  // no toman el PVP. El número lo cuenta la campanita (`paraRevisar`).
   const [pestana, setPestana] = useEnPantalla<"listas" | "revisar">(
     "listas.pestana",
     "listas",
   );
-  const [paraRevisar, setParaRevisar] = useState(0);
-  const contarParaRevisar = () =>
-    getCantidadParaRevisar(token, organizationId)
-      .then((r) => setParaRevisar(r.cantidad + (r.sinActualizar ?? 0)))
-      .catch(() => {});
-  useEffect(() => {
-    if (active && puedeRevisarPrecios) void contarParaRevisar();
-  }, [active, puedeRevisarPrecios, token, organizationId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const abrir = () => setPestana("revisar");
     window.addEventListener(EVENTO_ABRIR_PARA_REVISAR, abrir);
@@ -726,15 +700,46 @@ export function PriceListsWorkspace({
       : enServidor
         ? seleccionados.size
         : filtrados.filter((id) => seleccionados.has(id)).length;
-    contando.current?.abort();
-    setAlcance(elegido);
-    setCantidadElegida(
-      sueltos || (enServidor ? totalVisible : filtrados.length),
+    const cantidad = sueltos || (enServidor ? totalVisible : filtrados.length);
+    // Los que ya están en la página se muestran desde el principio, sin esperar
+    // al servidor: la tabla no se abre vacía (SISTEMA-209).
+    const enPantalla = (enServidor && servidor.cargando ? [] : rows).flatMap(
+      (p) => {
+        const precio = preciosDeLaLista.get(p.id);
+        const va = soloEste
+          ? p.id === soloEste
+          : !seleccionados.size || seleccionados.has(p.id);
+        return va && precio
+          ? [
+              {
+                productId: p.id,
+                name: p.name,
+                expectedMinor: precio,
+                amountMinor: precio,
+              },
+            ]
+          : [];
+      },
     );
+    setAlcance(elegido);
+    setCantidadAlAbrir(cantidad);
     setIncrease("");
     setDirection("UP");
     setMessage("");
-    setPreview(null);
+    setPreview(
+      enPantalla.length
+        ? {
+            cantidad,
+            cambian: 0,
+            pasanAMano: 0,
+            fueraDeRango: 0,
+            problema: null,
+            listaActualizada: "",
+            ejemplos: enPantalla,
+          }
+        : null,
+    );
+    setPreviewLoading(true);
     setPreviewError("");
     setModal("increase");
   };
@@ -817,7 +822,8 @@ export function PriceListsWorkspace({
         { id: "listas", label: "Listas", icono: <Tags size={16} /> },
         {
           id: "revisar",
-          label: `Para revisar${paraRevisar ? ` (${paraRevisar})` : ""}`,
+          label: "Para revisar",
+          contador: contadorParaRevisar(paraRevisar),
           icono: <ClipboardCheck size={16} />,
           ayuda:
             "Productos que subieron de costo y no cambiaron de precio solos: elegís mantener el margen, dejar el precio o cargar otro.",
@@ -834,7 +840,6 @@ export function PriceListsWorkspace({
           organizationId={organizationId}
           onCambio={() => {
             void load().catch(() => {});
-            void contarParaRevisar();
             onPreciosCambiados?.();
           }}
         />
@@ -1618,11 +1623,9 @@ export function PriceListsWorkspace({
               <>
                 Ajustá{" "}
                 <strong className="font-semibold tabular-nums text-slate-800">
-                  {cantidadElegida === undefined
-                    ? "los productos elegidos"
-                    : cantidadElegida === 1
-                      ? "1 producto"
-                      : `${cantidadElegida.toLocaleString("es-AR")} productos`}
+                  {cantidadElegida === 1
+                    ? "1 producto"
+                    : `${cantidadElegida.toLocaleString("es-AR")} productos`}
                 </strong>{" "}
                 de{" "}
               </>
@@ -1652,7 +1655,7 @@ export function PriceListsWorkspace({
                   categorias={categories}
                   laboratorios={laboratories}
                   disabled={busy}
-                  onCambiar={elegirAlcance}
+                  onCambiar={setAlcance}
                 />
               )}
               <PriceAdjustmentControls
@@ -1677,12 +1680,18 @@ export function PriceListsWorkspace({
                     </span>
                   ) : null}
                 </p>
-                <span
-                  className={`${preview ? "" : "invisible"} rounded-md px-2 py-1 text-xs font-semibold ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
-                >
-                  {(preview?.cambian ?? 0).toLocaleString("es-AR")} precios a{" "}
-                  {direction === "DOWN" ? "bajar" : "aumentar"}
-                </span>
+                {conAjuste ? (
+                  <span
+                    className={`rounded-md px-2 py-1 text-xs font-semibold ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
+                  >
+                    {preview!.cambian.toLocaleString("es-AR")} precios a{" "}
+                    {direction === "DOWN" ? "bajar" : "aumentar"}
+                  </span>
+                ) : (
+                  <span className="py-1 text-xs text-slate-500">
+                    Ingresá cuánto ajustar para ver el precio nuevo.
+                  </span>
+                )}
               </div>
               {previewError && (
                 <p role="alert" className="mt-2 text-sm text-rose-700">
@@ -1718,7 +1727,7 @@ export function PriceListsWorkspace({
                         <td
                           className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold ${change.amountMinor === change.expectedMinor ? "text-slate-600" : direction === "DOWN" ? "text-orange-700" : "text-teal-700"}`}
                         >
-                          {money(change.amountMinor)}
+                          {conAjuste ? money(change.amountMinor) : "—"}
                         </td>
                       </tr>
                     ))}
@@ -1739,22 +1748,23 @@ export function PriceListsWorkspace({
                           className="px-3 py-8 text-center text-slate-500"
                         >
                           {previewLoading ? (
-                            <Espera>Calculando la vista previa…</Espera>
+                            <Espera>Buscando los productos…</Espera>
                           ) : (
-                            "Ingresá cuánto ajustar para ver cómo quedan los precios."
+                            "No se pudieron mostrar los productos."
                           )}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
-                {preview && preview.cantidad > preview.ejemplos.length ? (
+                {preview?.listaActualizada &&
+                preview.cantidad > preview.ejemplos.length ? (
                   <p className="border-t border-slate-100 px-3 py-2.5 text-xs text-slate-500">
                     Y{" "}
                     {(
                       preview.cantidad - preview.ejemplos.length
                     ).toLocaleString("es-AR")}{" "}
-                    productos más con el mismo ajuste.
+                    productos más{conAjuste ? " con el mismo ajuste" : ""}.
                   </p>
                 ) : null}
               </div>

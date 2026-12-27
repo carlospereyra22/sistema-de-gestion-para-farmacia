@@ -218,7 +218,8 @@ Listas de precios usa las proporciones de Clientes, Proveedores y Cuentas por pa
 - **Encabezado**: pestañas Listas y Para revisar con Exportar PDF, Ajuste masivo y Nueva lista en la misma fila (`BarraDeSeccion`). No hay panel lateral: los datos de la lista van en la tarjeta de arriba, con los filtros.
 - **Tabla** (`lista-de-precios-tabla.tsx`): sobre `DataTable`, con foto y la columna **Cambio**, que muestra cuánto sube o baja cada precio antes de guardar. Con menos lugar, categoría y laboratorio (o marca) pasan debajo del nombre.
 - **Cambios de la lista**: la barra está siempre, para que la tabla no salte, y queda fija al bajar sólo si hay productos elegidos o cambios sin guardar.
-- **Para revisar**: un producto por renglón y «Mover también las otras listas» con interruptor.
+- **Ajuste masivo**: la vista previa muestra los productos y su precio actual apenas se abre y mientras se filtra; el precio nuevo aparece al poner cuánto ajustar.
+- **Para revisar**: numerito de lo que falta ver, también en el menú (ámbar; ya visto, gris con lo pendiente), un producto por renglón y «Ajustar otras listas» con interruptor y su explicación en el «?».
 - Las ventanas usan `Dialogo`.
 
 La paginación común muestra su resumen en texto chico (14 px) en todas las pantallas y agranda las flechas. Dentro de una tarjeta de listado va con `integrated`.

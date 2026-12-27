@@ -246,6 +246,51 @@ describe("precios para revisar por aumento de costo (esquema aislado)", () => {
     expect((await f.revisar.cantidad(f.dueño, f.org)).cantidad).toBe(0);
   }, 60000);
 
+  it("cuenta los que cada usuario no vio (SISTEMA-209)", async () => {
+    const f = await fixture();
+    const sinVer = async (usuario: string) =>
+      (await f.revisar.cantidad(usuario, f.org)).sinVer;
+    expect(await sinVer(f.dueño)).toBe(0);
+    await f.ingreso(f.shampoo, "A", 1139000);
+    await f.ingreso(f.shampoo, "B", 1200000);
+    expect(await sinVer(f.dueño)).toBe(1);
+    // Abrir la pestaña lo marca visto sólo para quien la abrió: sigue pendiente.
+    await f.revisar.marcarVistos(f.dueño, f.org);
+    expect(await f.revisar.cantidad(f.dueño, f.org)).toMatchObject({
+      cantidad: 1,
+      sinVer: 0,
+    });
+    expect(await sinVer(f.sinCostos)).toBe(1);
+    // Otra compra más cara de lo mismo vuelve a avisar.
+    await f.ingreso(f.shampoo, "C", 1252900);
+    expect(await sinVer(f.dueño)).toBe(1);
+    await f.revisar.marcarVistos(f.dueño, f.org);
+    // Los que no se actualizan solos no tienen fecha: se compara cuántos había.
+    const congelado = (nombre: string) =>
+      f.db.product.create({
+        data: {
+          organizationId: f.org,
+          name: nombre,
+          isMedication: true,
+          externalReferenceSource: "preciosderemedios",
+          externalReferenceName: nombre,
+          externalReferencePriceMinor: 1000000n,
+        },
+      });
+    const magnesio = await congelado("MAGNESIO");
+    expect(await sinVer(f.dueño)).toBe(1);
+    await f.revisar.marcarVistos(f.dueño, f.org);
+    expect(await sinVer(f.dueño)).toBe(0);
+    // Uno se resuelve y después aparece otro: ese otro es nuevo.
+    await f.db.product.update({
+      where: { id: magnesio.id },
+      data: { active: false },
+    });
+    expect(await sinVer(f.dueño)).toBe(0);
+    await congelado("ZINC");
+    expect(await sinVer(f.dueño)).toBe(1);
+  }, 60000);
+
   it("una compra en $0 no es costo: manda el costo a mano", async () => {
     const f = await fixture();
     // Stock de muestra cargado en $0 y el costo escrito a mano después.

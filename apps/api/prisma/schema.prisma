@@ -164,6 +164,7 @@ model Organization {
   // Juegos del catálogo online (SISTEMA-132).
   juegosConfiguracion JuegosConfiguracion?
   catalogPedidosVistos CatalogPedidosVistos[]
+  preciosRevisarVistos PreciosRevisarVistos[]
   juegos Juego[]
   juegoJugadas JuegoJugada[]
   juegoTickets JuegoTicketMovimiento[]
@@ -963,6 +964,7 @@ model FiscalPoint {
 model User {
   purchaseDrafts PurchaseDraft[]
   catalogPedidosVistos CatalogPedidosVistos[]
+  preciosRevisarVistos PreciosRevisarVistos[]
   preventaSeller PreventaSeller[]
   preventaOrdersSold PreventaOrder[] @relation("PreventaOrderSeller")
   preventaOrdersDelivering PreventaOrder[] @relation("PreventaOrderDeliverer")
@@ -3377,6 +3379,22 @@ model CatalogPedidosVistos {
   organizationId String @db.Uuid
   userId String @db.Uuid
   seenUntil DateTime @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([organizationId, userId])
+  @@index([userId])
+}
+
+/// Qué vio cada usuario en Para revisar (SISTEMA-209): lo que falta ver es el
+/// numerito de Listas de precios. Los que no se actualizan solos no tienen fecha
+/// propia: de ésos se guarda cuántos había.
+model PreciosRevisarVistos {
+  organizationId String @db.Uuid
+  userId String @db.Uuid
+  seenUntil DateTime @db.Timestamptz(6)
+  sinActualizarVistos Int @default(0)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)

@@ -193,6 +193,32 @@ describe("Ajuste masivo de precios en la base (SISTEMA-175)", () => {
           expect(await precio(inactivo.id, mayorista.id)).toBe(100n);
           expect(await precio(ibu.id, general.id)).toBe(1000n);
 
+          // Sin cuánto ajustar muestra los elegidos con su precio actual
+          // (SISTEMA-209); aplicar un ajuste cero se rechaza.
+          const sinAjuste = await ajuste.vistaPrevia(
+            user.id,
+            org.id,
+            mayorista.id,
+            { mode: "PERCENT", value: 0 },
+          );
+          expect(sinAjuste).toMatchObject({
+            cantidad: 2,
+            cambian: 0,
+            problema: null,
+          });
+          expect(
+            sinAjuste.ejemplos.every((e) => e.amountMinor === e.expectedMinor),
+          ).toBe(true);
+          await expect(
+            ajuste.aplicar(user.id, org.id, mayorista.id, {
+              mode: "PERCENT",
+              value: 0,
+              requestId: randomUUID(),
+              esperados: 2,
+              listaActualizada: sinAjuste.listaActualizada,
+            }),
+          ).rejects.toThrow("distinto de cero");
+
           // Filtro por código de barras y por laboratorio, monto fijo.
           const porCodigo = await ajuste.vistaPrevia(
             user.id,

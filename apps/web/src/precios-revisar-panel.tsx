@@ -11,6 +11,7 @@ import {
   TrendingUp,
   Undo2,
 } from "lucide-react";
+import { Ayuda } from "./ayuda";
 import { Boton } from "./boton";
 import { FilaConLlave } from "./fila-con-llave";
 import { Aviso } from "./finanzas/piezas";
@@ -21,6 +22,7 @@ import { StatusToast } from "./status-toast";
 import {
   EVENTO_PRECIOS_REVISADOS,
   getPreciosParaRevisar,
+  marcarPreciosVistos,
   resolverRevisiones,
   type PrecioParaRevisar,
   type Revision,
@@ -102,6 +104,10 @@ export function PreciosRevisarPanel({
     try {
       setFilas(await getPreciosParaRevisar(token, organizationId));
       setError("");
+      // Recién ahora se vieron: el numerito del menú se apaga (SISTEMA-209).
+      void marcarPreciosVistos(token, organizationId)
+        .catch(() => {})
+        .then(() => window.dispatchEvent(new Event(EVENTO_PRECIOS_REVISADOS)));
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -156,7 +162,6 @@ export function PreciosRevisarPanel({
         return siguiente;
       });
       await cargar();
-      window.dispatchEvent(new Event(EVENTO_PRECIOS_REVISADOS));
       onCambio();
     } catch (cause) {
       setToast({
@@ -208,14 +213,20 @@ export function PreciosRevisarPanel({
         </label>
         <fieldset
           disabled={busy}
-          className="flex min-h-12 min-w-0 flex-[1_1_340px] items-center rounded-lg border border-slate-200 bg-white px-3 shadow-sm disabled:opacity-60"
+          className="flex min-h-12 min-w-0 grow items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm disabled:opacity-60 md:grow-0"
         >
           <FilaConLlave
             icono={<Layers size={17} />}
-            texto="Mover también las otras listas que tienen el producto"
+            texto="Ajustar otras listas"
             valor={otrasListas}
             onCambio={setOtrasListas}
           />
+          <Ayuda titulo="Ajustar otras listas">
+            Al cambiar un precio acá, también cambia en las otras listas que
+            tienen ese producto (por ejemplo, Mayorista), en la misma
+            proporción: si sube 10 %, en las otras sube 10 %. Apagado, cambia
+            sólo el Precio general.
+          </Ayuda>
         </fieldset>
         <Boton
           alto="h-12"

@@ -250,7 +250,11 @@ export class AjusteMasivoPrecios {
       : `El ajuste dejaría ${resumen.fueraDeRango.toLocaleString("es-AR")} precios por encima del máximo permitido.`;
   }
 
-  /** Cuántos precios cambian y unos ejemplos, sin tocar nada. */
+  /**
+   * Cuántos precios cambian y unos ejemplos, sin tocar nada. Con ajuste cero
+   * muestra los productos elegidos con su precio actual, para verlos mientras se
+   * filtra (SISTEMA-209); aplicarlo se sigue rechazando.
+   */
   async vistaPrevia(
     actorId: string,
     organizationId: string,
@@ -262,7 +266,7 @@ export class AjusteMasivoPrecios {
       organizationId,
       "CATALOG_PRICE",
     );
-    this.validar(input);
+    if (input.value !== 0) this.validar(input);
     // El ajuste masivo también vale en el Precio general (SISTEMA-161).
     const lista = await this.lista(organizationId, id);
     const general = lista.name === "Precio general";

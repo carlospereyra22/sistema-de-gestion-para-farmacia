@@ -92,20 +92,6 @@ export function filtrosQueSiguen(alcance: AlcanceDelAjuste) {
   ];
 }
 
-/** Los mismos filtros, como los pide la página de una lista (para contar). */
-export const filtrosParaContar = (alcance: AlcanceDelAjuste) => ({
-  texto: alcance.q,
-  categoryId: alcance.categoryId,
-  laboratoryId: alcance.laboratoryId,
-  referencia:
-    alcance.tipoPrecio === "CON_PVP"
-      ? ("linked" as const)
-      : alcance.tipoPrecio === "SIN_PVP"
-        ? ("unlinked" as const)
-        : undefined,
-  generico: alcance.generico,
-});
-
 /**
  * Qué se ajusta: sin selección, o con todos los filtrados elegidos, el filtro
  * entero; con algunos elegidos, esos (o "todos menos" los que se sacaron, si

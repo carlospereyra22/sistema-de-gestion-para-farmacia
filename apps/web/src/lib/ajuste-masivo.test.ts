@@ -3,7 +3,6 @@ import {
   alcanceDelAjuste,
   conAlcance,
   filtrosDeLaLista,
-  filtrosParaContar,
   filtrosQueSiguen,
   sonSueltos,
   TOPE_ELEGIDOS,
@@ -85,24 +84,6 @@ describe("elegir a qué productos va el ajuste (SISTEMA-209)", () => {
       { clave: "q", texto: "«ibu»" },
       { clave: "tipoPrecio", texto: "Sin PVP" },
     ]);
-  });
-
-  it("cuenta con los mismos filtros que ajusta", () => {
-    expect(
-      filtrosParaContar({
-        q: "ibu",
-        categoryId: "cat",
-        laboratoryId: "lab",
-        tipoPrecio: "CON_PVP",
-        generico: true,
-      }),
-    ).toEqual({
-      texto: "ibu",
-      categoryId: "cat",
-      laboratoryId: "lab",
-      referencia: "linked",
-      generico: true,
-    });
   });
 
   it("con productos sueltos no se elige por categoría", () => {

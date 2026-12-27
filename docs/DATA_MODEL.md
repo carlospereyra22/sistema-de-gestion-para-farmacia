@@ -233,3 +233,5 @@ Talles y colores (22/12/2026, SISTEMA-184): la migración `20261222170000_talles
 Varias fotos por producto (23/12/2026, SISTEMA-184): la migración `20261223010000_varias_fotos_por_producto` agrega `ProductoFoto` (foto JPEG y `orden`) para las que siguen a la principal, que sigue en `ProductImage`. No cambia datos existentes.
 
 `20261226210000_diseno_de_etiquetas` (SISTEMA-208): `Organization.labelTemplate` (JSONB, nullable), el diseño de la etiqueta de códigos internos (datos con su orden y estilo, texto propio, logo junto al nombre, franja de oferta, forma, color, borde, letra, tamaño y medida). Null, o algo que no pasa la validación, es la etiqueta de siempre. Ver `PRODUCTS.md`. Aditiva.
+
+`20261227150000_precios_para_revisar_vistos` (SISTEMA-209): `PreciosRevisarVistos` (clave organización + usuario, FK a `Organization` y `User`): `seenUntil`, hasta cuándo vio el usuario Para revisar, y `sinActualizarVistos`, cuántos sin actualización automática había. Lo que falta ver es el numerito de Listas de precios. Una fila por usuario, no crece. Aditiva.

@@ -24,6 +24,17 @@ import { ContenidoAviso } from "../contenido-aviso";
 
 /** Piezas comunes de Tesorería y Contabilidad (SISTEMA-151). */
 
+type OpcionDePestana = {
+  label: string;
+  icono: ReactNode;
+  ayuda?: string;
+  /**
+   * Numerito al lado del nombre (SISTEMA-209). `nuevo` es lo que falta ver, en
+   * ámbar como en el menú; si no, es sólo cuántos hay.
+   */
+  contador?: { texto: string; nuevo: boolean } | null;
+};
+
 export function Pestanas<T extends string>({
   etiqueta,
   valor,
@@ -32,7 +43,7 @@ export function Pestanas<T extends string>({
 }: {
   etiqueta: string;
   valor: T;
-  opciones: { id: T; label: string; icono: ReactNode; ayuda?: string }[];
+  opciones: ({ id: T } & OpcionDePestana)[];
   onChange: (valor: T) => void;
 }) {
   const activa = opciones.find((opcion) => opcion.id === valor);
@@ -94,7 +105,7 @@ function Pestana({
   activa,
   onElegir,
 }: {
-  opcion: { label: string; icono: ReactNode; ayuda?: string };
+  opcion: OpcionDePestana;
   activa: boolean;
   onElegir: () => void;
 }) {
@@ -121,6 +132,20 @@ function Pestana({
           {opcion.icono}
         </span>
         <span className="text-sm font-semibold">{opcion.label}</span>
+        {opcion.contador && (
+          <span
+            className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+              opcion.contador.nuevo
+                ? "bg-amber-100 text-amber-800"
+                : activa
+                  ? "bg-white/20"
+                  : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {opcion.contador.texto}
+            {opcion.contador.nuevo && <span className="sr-only"> sin ver</span>}
+          </span>
+        )}
       </button>
       {opcion.ayuda &&
         aviso(
