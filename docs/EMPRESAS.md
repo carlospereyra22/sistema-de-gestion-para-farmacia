@@ -232,7 +232,7 @@ sistema bajaría el stock dos veces.
 | Lote, vencimiento y costo al entrar; devolver lo que se canceló | `stock-entre-empresas.ts`         |
 
 Los asientos los arma `apps/api/src/finanzas/contabilidad-documentos.ts`. En la web, `transferencias.tsx` junta la
-lista (`transfer-list.tsx`) y el armado (`nueva-transferencia.tsx`, con sus renglones en
+lista (`transfer-list.tsx`) y la ventana para armarla (`nueva-transferencia.tsx`, con sus renglones en
 `lib/renglones-de-transferencia.ts`). La ventana para recibir es `recibir-de-otra-empresa.tsx` y su lógica está en
 `lib/recepcion-entre-empresas.ts`.
 

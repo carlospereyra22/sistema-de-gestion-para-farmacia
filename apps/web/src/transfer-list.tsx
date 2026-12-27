@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  ArrowRight,
   Ban,
   ChevronDown,
   CircleCheck,
@@ -69,6 +70,7 @@ export function TransferList({
   onAdvance,
   onCancel,
   onNueva,
+  sinTerminar = 0,
 }: {
   transfers: Transfer[];
   /** Sin respuesta todavía (o con un error) no se dice que no hay. */
@@ -82,8 +84,10 @@ export function TransferList({
   onAdvance: (transfer: Transfer) => void;
   /** Quien envía la cancela mientras no se recibió (SISTEMA-203). */
   onCancel?: (transfer: Transfer) => void;
-  /** En el celular el formulario va debajo: lleva hasta ahí. */
+  /** Abre la ventana para armar una (SISTEMA-209). */
   onNueva?: () => void;
+  /** Productos de la que quedó a medio armar: se sigue con esa. */
+  sinTerminar?: number;
 }) {
   const branchNames = new Map(
     branches.map((branch) => [branch.id, branch.name]),
@@ -150,12 +154,13 @@ export function TransferList({
         </div>
         {onNueva ? (
           <Boton
-            variante="suave"
-            icono={<Plus size={15} />}
+            variante="primario"
+            icono={sinTerminar ? <ArrowRight size={15} /> : <Plus size={15} />}
             onClick={onNueva}
-            className="lg:hidden"
           >
-            Nueva transferencia
+            {sinTerminar
+              ? `Seguir la que dejaste (${sinTerminar})`
+              : "Nueva transferencia"}
           </Boton>
         ) : null}
       </header>
@@ -308,7 +313,7 @@ export function TransferList({
             Aún no hay transferencias
           </p>
           <p className="mt-1 max-w-xs text-sm leading-5 text-slate-500">
-            Prepará una transferencia para enviar productos a otra sucursal o a
+            Tocá «Nueva transferencia» para enviar productos a otra sucursal o a
             otra de tus empresas.
           </p>
         </div>

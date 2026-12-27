@@ -20,7 +20,7 @@ import {
 import { useBandejaVentas } from "./lib/bandeja-ventas";
 import { useEnPantalla } from "./lib/en-pantalla";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
-import type { Renglon } from "./lib/renglones-de-transferencia";
+import { totalesDe, type Renglon } from "./lib/renglones-de-transferencia";
 import { puntas } from "./lib/transferencias-entre-empresas";
 import {
   cancelarTransferencia,
@@ -53,14 +53,15 @@ type Ventana =
       categorias: CatalogNamedOption[];
     }
   | { tipo: "cancelar"; transfer: Transfer }
-  | { tipo: "resumen" };
+  | { tipo: "resumen" }
+  | { tipo: "nueva" };
 
 const mensajeDe = (causa: unknown, siNo: string) =>
   causa instanceof Error ? causa.message : siNo;
 
 /**
- * Transferencias: a la izquierda lo que se mandó y se recibió y a la derecha la
- * que se arma, en un panel angosto y del mismo alto (SISTEMA-203).
+ * Transferencias: lo que se mandó y se recibió, a todo el ancho. La nueva se arma
+ * en una ventana amplia (SISTEMA-209); antes iba en un panel angosto al costado.
  */
 export function Transferencias({
   revisionDeDatos,
@@ -124,7 +125,6 @@ export function Transferencias({
     "transferencia.renglones",
     [],
   );
-  const formulario = useRef<HTMLElement>(null);
 
   const load = async () => {
     const turno = ++pedido.current;
@@ -288,6 +288,29 @@ export function Transferencias({
           sucursal={sucursal}
           onCerrar={() => setVentana(undefined)}
         />
+      ) : ventana?.tipo === "nueva" && sePuedePreparar ? (
+        <NuevaTransferencia
+          sucursal={sucursal}
+          branches={branches}
+          deOtrasEmpresas={deOtrasEmpresas}
+          products={products}
+          stock={stock}
+          revisionDeDatos={revisionDeDatos}
+          alcance={alcance}
+          renglones={renglones}
+          onRenglones={setRenglones}
+          onCerrar={() => setVentana(undefined)}
+          onPreparada={async (donde) => {
+            await load();
+            setRenglones([]);
+            setVentana(undefined);
+            avisarDonde(
+              donde,
+              "La transferencia quedó preparada en esta PC. Se envía sola cuando vuelva internet.",
+              "Transferencia preparada. Falta despacharla: ahí sale del stock.",
+            );
+          }}
+        />
       ) : null}
       {sePuedePreparar ? null : (
         <Aviso tono="info" titulo="Transferencias está apagado">
@@ -295,50 +318,22 @@ export function Transferencias({
           preparan nuevas.
         </Aviso>
       )}
-      <div
-        className={`grid flex-1 items-stretch gap-5 ${sePuedePreparar ? "workspace-split" : ""}`}
-      >
-        <TransferList
-          transfers={transfers}
-          estado={estadoDeLaLista}
-          onReintentar={() => void load()}
-          branchId={branchId}
-          branches={branches}
-          // Con la copia de la PC a medio bajar, lo que haya de esta sucursal.
-          products={sharedProducts.length ? sharedProducts : products}
-          busyId={advancingId}
-          onAdvance={(transfer) => void advance(transfer)}
-          onCancel={(transfer) => setVentana({ tipo: "cancelar", transfer })}
-          onNueva={
-            sePuedePreparar
-              ? () => formulario.current?.scrollIntoView({ behavior: "smooth" })
-              : undefined
-          }
-        />
-        {sePuedePreparar ? (
-          <NuevaTransferencia
-            formulario={formulario}
-            sucursal={sucursal}
-            branches={branches}
-            deOtrasEmpresas={deOtrasEmpresas}
-            products={products}
-            stock={stock}
-            revisionDeDatos={revisionDeDatos}
-            alcance={alcance}
-            renglones={renglones}
-            onRenglones={setRenglones}
-            onPreparada={async (donde) => {
-              await load();
-              setRenglones([]);
-              avisarDonde(
-                donde,
-                "La transferencia quedó preparada en esta PC. Se envía sola cuando vuelva internet.",
-                "Transferencia preparada. Falta despacharla: ahí sale del stock.",
-              );
-            }}
-          />
-        ) : null}
-      </div>
+      <TransferList
+        transfers={transfers}
+        estado={estadoDeLaLista}
+        onReintentar={() => void load()}
+        branchId={branchId}
+        branches={branches}
+        // Con la copia de la PC a medio bajar, lo que haya de esta sucursal.
+        products={sharedProducts.length ? sharedProducts : products}
+        busyId={advancingId}
+        onAdvance={(transfer) => void advance(transfer)}
+        onCancel={(transfer) => setVentana({ tipo: "cancelar", transfer })}
+        onNueva={
+          sePuedePreparar ? () => setVentana({ tipo: "nueva" }) : undefined
+        }
+        sinTerminar={totalesDe(renglones).productos}
+      />
     </div>
   );
 }
