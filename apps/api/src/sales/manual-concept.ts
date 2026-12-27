@@ -1,10 +1,13 @@
 import { BadRequestException } from "@nestjs/common";
+import type { AlicuotaIva } from "@gestion/fiscal";
 export function manualConcept(line: {
   productId?: string;
   description?: string;
   unitPriceMinor?: number;
   quantity: number;
   discountMinor?: number;
+  vatRate?: AlicuotaIva;
+  isService?: boolean;
 }) {
   if (
     line.productId &&
@@ -40,5 +43,7 @@ export function manualConcept(line: {
     quantity: line.quantity,
     unitPriceMinor: BigInt(line.unitPriceMinor!),
     discountMinor: BigInt(line.discountMinor ?? 0),
+    vatRate: line.vatRate ?? ("IVA_21" as const),
+    isService: line.isService ?? false,
   };
 }

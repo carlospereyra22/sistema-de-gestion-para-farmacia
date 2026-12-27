@@ -10,10 +10,8 @@ import {
   SalesService,
   type OfflineSaleInput,
 } from "../src/sales/sales.service";
-import { FiscalSalesService } from "../src/fiscal/fiscal-sales.service";
-import { FiscalTrialService } from "../src/fiscal/fiscal-trial.service";
-import { ProductionSalesService } from "../src/fiscal/production-sales.service";
-import { ProductionConfigurationService } from "../src/fiscal/production-configuration.service";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
+import { ConfiguracionFiscalService } from "../src/fiscal/configuracion-fiscal.service";
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
 import { CredentialVault } from "../src/fiscal/credential-vault";
@@ -166,7 +164,7 @@ describe("ventas hechas sin conexión (base local con rollback)", () => {
     const organizations = new OrganizationsService(scoped);
     const connection = app.get(ArcaConnectionService);
     const vault = app.get(CredentialVault);
-    const config = new ProductionConfigurationService(
+    const config = new ConfiguracionFiscalService(
       scoped,
       organizations,
       connection,
@@ -176,23 +174,17 @@ describe("ventas hechas sin conexión (base local con rollback)", () => {
     const arca = jest.spyOn(soap, "call").mockImplementation(async () => {
       throw new Error("Sin conexión no se habla con ARCA al sincronizar.");
     });
-    const production = new ProductionSalesService(
+    const emision = new EmisionFiscalService(
       scoped,
       config,
       connection,
       soap,
       organizations,
     );
-    const fiscal = new FiscalSalesService(
-      scoped,
-      connection,
-      new FiscalTrialService(scoped, organizations, connection, soap),
-    );
     const sales = new SalesService(
       scoped,
       new AuditService(scoped),
-      fiscal,
-      production,
+      emision,
       config,
     );
     const sale = (

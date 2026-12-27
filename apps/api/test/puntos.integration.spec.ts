@@ -8,10 +8,9 @@ import { AccountsService } from "../src/accounts/accounts.service";
 import { PuntosService } from "../src/accounts/puntos.service";
 import { SalesService } from "../src/sales/sales.service";
 import { NotasCreditoService } from "../src/sales/notas-credito.service";
-import { FiscalSalesService } from "../src/fiscal/fiscal-sales.service";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
 import { CatalogoOnlineService } from "../src/catalogo-online/catalogo-online.service";
-import { ProductionSalesService } from "../src/fiscal/production-sales.service";
-import { ProductionCreditService } from "../src/fiscal/production-credit.service";
+import { NotasFiscalesService } from "../src/fiscal/notas-fiscales.service";
 
 // Puntos de clientes (SISTEMA-129): suma por lo cobrado en cualquier
 // sucursal, cuenta corriente al cobrarse, canje como descuento, anulación,
@@ -174,7 +173,6 @@ describe("Puntos de clientes", () => {
             audit,
             undefined,
             undefined,
-            undefined,
             accounts,
             puntos,
           );
@@ -183,9 +181,8 @@ describe("Puntos de clientes", () => {
             audit,
             sales,
             accounts,
-            app.get(FiscalSalesService),
-            app.get(ProductionSalesService),
-            app.get(ProductionCreditService),
+            app.get(EmisionFiscalService),
+            app.get(NotasFiscalesService),
             puntos,
           );
           const saldo = async () =>

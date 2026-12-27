@@ -210,25 +210,30 @@ export function pasosMp(datos: ConfiguracionMp): {
 export type Comprobante = "INTERNAL" | "INVOICE";
 
 /**
- * Comprobante de la venta que se está cobrando. Con Mercado Pago va solo a
- * Factura, porque ese cobro queda registrado afuera, pero quien cobra puede
- * cambiarlo para esa venta. Con los demás medios, y si la farmacia no factura, no
- * cambia nada.
+ * Comprobante de la venta que se está cobrando. Arranca en el que eligió la
+ * sucursal (SISTEMA-207) y con Mercado Pago va solo a Factura, porque ese cobro
+ * queda registrado afuera. Quien cobra puede cambiarlo para esa venta. Si la
+ * empresa no factura, es siempre comprobante interno.
  */
 export function comprobanteDelCobro({
   elegido,
   conMercadoPago,
   puedeFacturar,
+  facturaPorDefecto = false,
   elegidoConMercadoPago,
 }: {
-  /** Lo que se usa con los demás medios. */
-  elegido: Comprobante;
+  /** Si lo cambió a mano en esta venta, con los demás medios. */
+  elegido?: Comprobante;
   conMercadoPago: boolean;
   puedeFacturar: boolean;
-  /** Si lo cambió a mano en esta venta. */
+  facturaPorDefecto?: boolean;
+  /** Si lo cambió a mano en esta venta, pagando con Mercado Pago. */
   elegidoConMercadoPago?: Comprobante;
 }): Comprobante {
-  if (!conMercadoPago) return elegido;
-  if (elegidoConMercadoPago) return elegidoConMercadoPago;
-  return puedeFacturar ? "INVOICE" : elegido;
+  return (
+    (conMercadoPago ? elegidoConMercadoPago : elegido) ??
+    (puedeFacturar && (conMercadoPago || facturaPorDefecto)
+      ? "INVOICE"
+      : "INTERNAL")
+  );
 }

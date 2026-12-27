@@ -1,15 +1,15 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
-import { Send, UserRound, X } from "lucide-react";
-import type {
-  SaleFiscalCapabilities,
-  SaleFiscalOptions,
-} from "@gestion/contracts";
-import { ConsumerFiscalFields } from "./consumer-fiscal-fields";
-import { ProductFilterSelect } from "./product-filter-select";
+import { Send, X } from "lucide-react";
+import type { SaleFiscalCapabilities } from "@gestion/contracts";
+import { Boton } from "./boton";
 import { invoiceInternalSale, type Sale } from "./lib/api";
-import { motivoParaNoEnviarAArca } from "./lib/enviar-a-arca";
-import { defaultSaleFiscalOptions } from "./lib/sale-fiscal-options";
+import { motivoParaNoEnviarAArca, usaElIvaDeHoy } from "./lib/enviar-a-arca";
+import type { ClienteAFacturar } from "./lib/sale-fiscal-options";
+import { useFacturaDeLaVenta } from "./lib/use-factura-de-la-venta";
+import { useUnaVez } from "./lib/una-vez";
+import { ReceptorDeLaFactura } from "./receptor-de-la-factura";
+import { PayableDialog } from "./supplier-payables/dialog";
 
 const pesos = (minor: string) =>
   (Number(minor) / 100).toLocaleString("es-AR", {
@@ -30,7 +30,7 @@ const fechaYHora = (iso: string | null | undefined) =>
 
 /**
  * Botón "Enviar a ARCA" del detalle de una venta hecha con comprobante interno
- * (SISTEMA-65): emite su factura C a mano, con confirmación, hasta 30 días
+ * (SISTEMA-65): emite su factura a mano, con confirmación, hasta 30 días
  * después. Nunca se hace solo.
  */
 export function EnviarAArca({
@@ -39,7 +39,7 @@ export function EnviarAArca({
   branchId,
   sale,
   capabilities,
-  customerName,
+  cliente,
   onSent,
 }: {
   token: string;
@@ -47,7 +47,7 @@ export function EnviarAArca({
   branchId: string;
   sale: Sale;
   capabilities: SaleFiscalCapabilities | null | undefined;
-  customerName?: string;
+  cliente?: ClienteAFacturar;
   onSent: () => void;
 }) {
   const [abierto, setAbierto] = useState(false);
@@ -59,22 +59,22 @@ export function EnviarAArca({
       <button
         type="button"
         disabled={Boolean(motivo)}
-        title={motivo ?? "Emitir la factura C de esta venta"}
+        title={motivo ?? "Emitir la factura de esta venta"}
         onClick={() => setAbierto(true)}
         className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Send size={16} aria-hidden="true" />
         Enviar a ARCA
       </button>
-      {motivo && <p className="mt-1 text-xs text-slate-500">{motivo}</p>}
+      {motivo && <p className="mt-1 text-sm text-slate-500">{motivo}</p>}
       {abierto && capabilities && (
         <ConfirmarEnvio
           token={token}
           organizationId={organizationId}
           branchId={branchId}
           sale={sale}
-          environment={capabilities.environment}
-          customerName={customerName}
+          capabilities={capabilities}
+          cliente={cliente}
           onClose={() => setAbierto(false)}
           onSent={() => {
             setAbierto(false);
@@ -91,8 +91,8 @@ function ConfirmarEnvio({
   organizationId,
   branchId,
   sale,
-  environment,
-  customerName,
+  capabilities,
+  cliente,
   onClose,
   onSent,
 }: {
@@ -100,153 +100,91 @@ function ConfirmarEnvio({
   organizationId: string;
   branchId: string;
   sale: Sale;
-  environment: SaleFiscalCapabilities["environment"];
-  customerName?: string;
+  capabilities: SaleFiscalCapabilities;
+  cliente?: ClienteAFacturar;
   onClose: () => void;
   onSent: () => void;
 }) {
-  const id = useId();
-  // <dialog> modal propio: queda delante del detalle de la venta.
-  const dialog = useRef<HTMLDialogElement>(null);
-  const pending = useRef(false);
-  const [opciones, setOpciones] = useState<SaleFiscalOptions>(
-    defaultSaleFiscalOptions,
-  );
-  const [busy, setBusy] = useState(false);
+  const factura = useFacturaDeLaVenta(capabilities, cliente);
+  const { enviando: ocupado, unaVez } = useUnaVez();
   const [error, setError] = useState("");
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    return () => {
-      if (element?.open) element.close();
-    };
-  }, []);
-  const enviar = async () => {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      await invoiceInternalSale(token, organizationId, branchId, sale.id, {
-        fiscalEnvironment: environment,
-        fiscalOptions:
-          opciones.recipient === "CUSTOMER"
-            ? { recipient: "CUSTOMER", voucherType: opciones.voucherType }
-            : {
-                ...opciones,
-                consumerName: opciones.consumerName?.trim() || undefined,
-                consumerDocument: opciones.consumerDocument || undefined,
-              },
-      });
-      onSent();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "No se pudo enviar a ARCA.",
-      );
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
+  const cerrar = () => {
+    if (!ocupado) onClose();
   };
+  const enviar = () =>
+    unaVez(async () => {
+      setError("");
+      try {
+        await invoiceInternalSale(token, organizationId, branchId, sale.id, {
+          fiscalEnvironment: capabilities.environment,
+          fiscalOptions: factura.paraEnviar(),
+        });
+        onSent();
+      } catch (causa) {
+        factura.alFallar(causa);
+        setError(
+          causa instanceof Error ? causa.message : "No se pudo enviar a ARCA.",
+        );
+      }
+    });
   return createPortal(
-    <dialog
-      ref={dialog}
-      aria-labelledby={`${id}-titulo`}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!pending.current) onClose();
-      }}
-      className="m-auto max-h-[90dvh] w-[min(480px,calc(100%-2rem))] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-xl backdrop:bg-velo/35"
+    <PayableDialog
+      title="Enviar a ARCA"
+      icono={<Send size={20} />}
+      onClose={cerrar}
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 id={`${id}-titulo`} className="text-base font-semibold">
-          Enviar a ARCA
-        </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          aria-label="Cerrar"
-          className="rounded-lg p-2 hover:bg-slate-100 disabled:opacity-50"
-        >
-          <X size={18} />
-        </button>
-      </div>
-      <dl className="mt-4 space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
-        <div className="flex justify-between gap-3">
+      <dl className="mb-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm">
+        <div className="flex justify-between gap-3 py-2.5">
           <dt className="text-slate-500">Venta</dt>
-          <dd>{fechaYHora(sale.completedAt)}</dd>
+          <dd className="font-medium">{fechaYHora(sale.completedAt)}</dd>
         </div>
-        <div className="flex justify-between gap-3">
+        <div className="flex justify-between gap-3 py-2.5">
           <dt className="text-slate-500">Total</dt>
           <dd className="font-semibold">{pesos(sale.totalMinor)}</dd>
         </div>
       </dl>
-      <p className="mt-3 text-xs leading-relaxed text-slate-600">
-        Se emite la factura C con la fecha de hoy. La venta conserva su fecha y
-        queda marcada como facturada después. Si el cobro todavía no entró a una
-        caja, la factura espera a que lo incorpores.
-      </p>
-      {environment === "HOMOLOGATION" && (
-        <p className="mt-2 text-xs font-medium text-amber-700">
-          Homologación · Sin validez fiscal
+      <ReceptorDeLaFactura
+        value={factura.opciones}
+        cliente={cliente}
+        capabilities={capabilities}
+        tipo={factura.tipo}
+        onChange={factura.elegir}
+      />
+      <div className="mt-4 space-y-2 text-sm leading-6 text-slate-600">
+        <p>
+          Sale con la fecha de hoy. La venta conserva la suya y queda marcada
+          como facturada después. Si el cobro todavía no entró a una caja, la
+          factura espera a que lo incorpores.
         </p>
-      )}
-      <div className="mt-4">
-        <ProductFilterSelect
-          compact
-          label="Receptor"
-          value={opciones.recipient}
-          icon={<UserRound size={16} aria-hidden="true" />}
-          options={[
-            { value: "FINAL_CONSUMER", label: "Consumidor final" },
-            ...(customerName
-              ? [
-                  {
-                    value: "CUSTOMER",
-                    label: `Datos fiscales del cliente · ${customerName}`,
-                  },
-                ]
-              : []),
-          ]}
-          onChange={(value) =>
-            setOpciones({
-              ...opciones,
-              recipient: value as SaleFiscalOptions["recipient"],
-            })
-          }
-        />
+        {usaElIvaDeHoy(sale, factura.tipo) && (
+          <p className="text-amber-800">
+            Esta venta es anterior a que el sistema guardara el IVA de cada
+            producto: se usa el que tienen cargado hoy.
+          </p>
+        )}
       </div>
-      {opciones.recipient === "FINAL_CONSUMER" && (
-        <ConsumerFiscalFields value={opciones} onChange={setOpciones} />
-      )}
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700"
+          className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"
         >
           {error}
         </p>
       )}
-      <footer className="mt-5 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
-        >
+      <footer className="mt-5 flex flex-wrap justify-end gap-2">
+        <Boton icono={<X size={15} />} disabled={ocupado} onClick={cerrar}>
           Cancelar
-        </button>
-        <button
-          type="button"
+        </Boton>
+        <Boton
+          variante="primario"
+          icono={<Send size={15} />}
+          disabled={ocupado}
           onClick={() => void enviar()}
-          disabled={busy}
-          className="rounded-lg bg-teal-700 px-4 py-2 text-sm text-white disabled:opacity-50"
         >
-          {busy ? "Enviando…" : "Sí, enviar a ARCA"}
-        </button>
+          {ocupado ? "Enviando…" : "Enviar a ARCA"}
+        </Boton>
       </footer>
-    </dialog>,
+    </PayableDialog>,
     document.body,
   );
 }

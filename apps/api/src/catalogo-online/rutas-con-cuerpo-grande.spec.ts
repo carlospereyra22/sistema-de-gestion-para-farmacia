@@ -4,6 +4,7 @@ import {
   conAvisoDePeso,
   RUTA_ARCHIVOS_CHAT,
   RUTA_COMPROBANTES_PEDIDO,
+  RUTA_CONSTANCIA_ARCA,
   RUTA_CAMBIOS_DE_PRECIOS,
   RUTA_FOTOS_PRODUCTO,
   RUTA_STICKERS,
@@ -100,6 +101,15 @@ describe("comprobantes de transferencia (SISTEMA-179)", () => {
     expect(
       RUTA_COMPROBANTES_PEDIDO.test(`/api/v1/catalogo/juncos-prueba/pedidos`),
     ).toBe(false);
+  });
+});
+
+describe("constancia de la autorización en ARCA (SISTEMA-207)", () => {
+  it("sólo la ruta de subirla, no la de verla", () => {
+    const base = `/api/v1/organizations/${ID}/vinculo-arca`;
+    expect(RUTA_CONSTANCIA_ARCA.test(`${base}/constancias`)).toBe(true);
+    for (const ruta of [base, `${base}/constancias/${ID}`, `${base}/aviso`])
+      expect(RUTA_CONSTANCIA_ARCA.test(ruta)).toBe(false);
   });
 });
 

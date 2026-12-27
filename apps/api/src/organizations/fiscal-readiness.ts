@@ -18,15 +18,8 @@ const fecha = (value: Date) =>
     timeZone: "America/Argentina/Buenos_Aires",
   });
 
-/**
- * Estado de cada paso para dejar lista la facturación (SISTEMA-95). Sólo
- * informa: no habilita la emisión. Textos sin jerga técnica.
- */
-export function fiscalReadiness(
-  profileValue: unknown,
-  activePoints: number,
-  extra: FiscalReadinessExtra = {},
-) {
+/** Datos de la empresa que faltan o están mal para facturar. */
+export function datosFiscalesQueFaltan(profileValue: unknown): string[] {
   const profile = readFiscalProfile(profileValue);
   const missing = [
     ["legalName", "Razón social"],
@@ -38,7 +31,7 @@ export function fiscalReadiness(
     ["activityStart", "Inicio de actividades"],
   ]
     .filter(([key]) => !profile[key as keyof typeof profile])
-    .map(([, label]) => label);
+    .map(([, label]) => label!);
   if (
     profile.vatCondition &&
     !["MONOTAX", "REGISTERED", "EXEMPT"].includes(profile.vatCondition)
@@ -49,10 +42,23 @@ export function fiscalReadiness(
   } catch {
     missing.push("Revisar CUIT o fecha de inicio");
   }
+  return missing;
+}
+
+/**
+ * Estado de cada paso para dejar lista la facturación (SISTEMA-95). Sólo
+ * informa: no habilita la emisión. Textos sin jerga técnica.
+ */
+export function fiscalReadiness(
+  profileValue: unknown,
+  activePoints: number,
+  extra: FiscalReadinessExtra = {},
+) {
+  const missing = datosFiscalesQueFaltan(profileValue);
   const trial = extra.trial;
   const last = trial?.last;
   const numero = (point: number, number: number | null) =>
-    `${String(point).padStart(4, "0")}-${String(number ?? 0).padStart(8, "0")}`;
+    `${String(point).padStart(5, "0")}-${String(number ?? 0).padStart(8, "0")}`;
   return {
     environment: "HOMOLOGATION" as const,
     issuanceEnabled: false as const,

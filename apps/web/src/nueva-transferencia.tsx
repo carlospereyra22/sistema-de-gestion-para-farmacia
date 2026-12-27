@@ -42,6 +42,7 @@ import { useOrigenDeDatos } from "./lib/copia-de-trabajo";
 import { destinoElegido } from "./lib/destino-de-transferencia";
 import { useTextosDelRubro } from "./lib/empresas";
 import { useEnPantalla } from "./lib/en-pantalla";
+import { fichaDeProducto } from "./lib/ficha-producto";
 import { opcionDeProducto } from "./lib/inventory-products";
 import {
   filterInventoryOptions,
@@ -602,14 +603,11 @@ export function NuevaTransferencia({
                       key={opcion.value}
                       opcion={opcion}
                       foto={
-                        <ProductThumbnail
+                        <FotoDelProducto
                           token={token}
                           organizationId={organizationId}
-                          productId={opcion.value}
-                          name={opcion.label}
-                          version={
-                            productoDe.get(opcion.value)?.image?.updatedAt
-                          }
+                          opcion={opcion}
+                          producto={productoDe.get(opcion.value)}
                         />
                       }
                       lotes={lotesDe.get(opcion.value) ?? []}
@@ -849,6 +847,30 @@ function BuscadorDeProductos({
 function DetalleDelProducto({ texto }: { texto: string }) {
   const t = useTextosDelRubro();
   return texto.replace(/^Sin laboratorio/, t("Sin laboratorio"));
+}
+
+/** La foto; al tocarla se ven también los datos del producto. */
+function FotoDelProducto({
+  token,
+  organizationId,
+  opcion,
+  producto,
+}: {
+  token: string;
+  organizationId: string;
+  opcion: InventoryOption;
+  producto: CatalogProduct | undefined;
+}) {
+  return (
+    <ProductThumbnail
+      token={token}
+      organizationId={organizationId}
+      productId={opcion.value}
+      name={opcion.label}
+      version={producto?.image?.updatedAt}
+      ficha={producto ? fichaDeProducto(producto) : undefined}
+    />
+  );
 }
 
 /** Un producto con stock y su botón «Cargar». */

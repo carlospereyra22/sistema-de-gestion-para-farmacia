@@ -186,7 +186,6 @@ describe("Premio de los juegos en una venta", () => {
             undefined,
             undefined,
             undefined,
-            undefined,
             new JuegosTicketsService(scoped),
           );
           // Dos unidades de $100: el 10 % son $20.

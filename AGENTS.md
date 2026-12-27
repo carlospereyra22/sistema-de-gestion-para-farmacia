@@ -3,7 +3,7 @@
 Sistema de gestion comercial multi-organizacion y multi-sucursal para farmacias
 (Argentina): catalogo de medicamentos y productos, stock por lote/vencimiento,
 ventas POS, caja, cuentas corrientes, compras, proveedores, facturacion electronica
-ARCA (factura C) y tickets termicos de 80 mm.
+ARCA (facturas A, B y C) y tickets termicos de 80 mm.
 
 Equipo: dos desarrolladores; uno usa Claude Code y otro Codex. Este archivo y las
 skills de `.agents/skills/` son compartidos por ambas herramientas.
@@ -26,6 +26,8 @@ Monorepo pnpm (Node 24, pnpm 11), monolito modular:
 - `apps/catalogo`: catalogo online publico de cada farmacia (React + Vite +
   Tailwind), sitio aparte de la gestion. Ver `docs/CATALOGO_ONLINE.md`.
 - `packages/contracts`: solo tipos compartidos, sin logica.
+- `packages/fiscal`: que factura sale, IVA y leyendas. La API lo carga sin compilar: un
+  solo archivo, sin `enum`. Ver `docs/FISCAL_BILLING.md`.
 - `packages/documentos`: diseño unico de los documentos impresos (remito, factura,
   comprobantes) que usan la gestion y el catalogo. Ver `docs/DOCUMENTOS.md`.
 - `packages/tema`: paleta de 10 colores de cada farmacia y como se aplica a la

@@ -1,4 +1,11 @@
 import type { Prisma } from "@prisma/client";
+import {
+  ALICUOTAS_IVA,
+  leerDesglose,
+  letraDelTipo,
+  leyendasDelComprobante,
+  renglonImpresoSegunLetra,
+} from "@gestion/fiscal";
 
 import { fiscalQrUrl } from "../fiscal/fiscal-qr";
 import { readFiscalProfile } from "../organizations/fiscal-profile";
@@ -17,7 +24,8 @@ export type FacturaGuardada = {
   number: number | null;
   /** AAAAMMDD */
   date: string;
-  totalMinor: number;
+  totalMinor: bigint;
+  vatDetail: Prisma.JsonValue;
   cae: string | null;
   /** AAAAMMDD */
   caeExpires: string | null;
@@ -74,14 +82,21 @@ export function facturaParaElPortal(f: FacturaGuardada) {
         typeof item.quantity === "number" && Number.isSafeInteger(item.quantity)
           ? item.quantity
           : 0;
-      const unitario = minor(item.unitPriceMinor);
-      const descuento = minor(item.discountMinor);
+      const impreso = renglonImpresoSegunLetra(f.voucherType, {
+        quantity: cantidad,
+        unitPriceMinor: minor(item.unitPriceMinor).toString(),
+        discountMinor: minor(item.discountMinor).toString(),
+        vatRate: ALICUOTAS_IVA.find((a) => a === item.vatRate),
+        netMinor: typeof item.netMinor === "string" ? item.netMinor : undefined,
+      });
       return {
         descripcion: texto(item.name) || "Producto",
+        // Sólo en la A, que se imprime con los precios sin IVA.
+        alicuota: impreso.alicuota,
         cantidad,
-        precioUnitarioMinor: unitario.toString(),
-        descuentoMinor: descuento.toString(),
-        importeMinor: (unitario * BigInt(cantidad) - descuento).toString(),
+        precioUnitarioMinor: impreso.unitPriceMinor,
+        descuentoMinor: impreso.discountMinor,
+        importeMinor: impreso.amountMinor,
       };
     },
   );
@@ -104,7 +119,7 @@ export function facturaParaElPortal(f: FacturaGuardada) {
         point: f.point,
         voucherType: f.voucherType,
         number: f.number,
-        totalMinor: BigInt(f.totalMinor),
+        totalMinor: f.totalMinor,
         currency: "PES",
         cae: f.cae,
         recipient: { docType: f.docType, docNumber: f.docNumber },
@@ -115,11 +130,12 @@ export function facturaParaElPortal(f: FacturaGuardada) {
     }
   const documento = texto(receptor.docNumber);
   return {
-    letra: [1, 3].includes(f.voucherType)
-      ? "A"
-      : [6, 8].includes(f.voucherType)
-        ? "B"
-        : "C",
+    letra: letraDelTipo(f.voucherType) || "C",
+    iva: leerDesglose(f.vatDetail),
+    leyendas: leyendasDelComprobante(
+      f.voucherType,
+      typeof receptor.vatId === "number" ? receptor.vatId : 0,
+    ),
     codigo: String(f.voucherType).padStart(3, "0"),
     numero: `${String(f.point).padStart(5, "0")}-${String(f.number).padStart(8, "0")}`,
     fecha: fechaFiscal(f.date),
@@ -143,6 +159,7 @@ export function facturaParaElPortal(f: FacturaGuardada) {
         typeof receptor.vatId === "number"
           ? (CONDICIONES_RECEPTOR[receptor.vatId] ?? null)
           : null,
+      domicilio: texto(receptor.address) || null,
     },
     renglones,
     subtotalMinor: subtotal.toString(),

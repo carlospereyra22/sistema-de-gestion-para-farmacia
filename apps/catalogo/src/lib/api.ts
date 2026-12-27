@@ -1021,6 +1021,7 @@ export type FacturaDelPortal = {
     nombre: string | null;
     documento: string | null;
     condicionIva: string | null;
+    domicilio?: string | null;
   };
   renglones: {
     descripcion: string;
@@ -1028,10 +1029,14 @@ export type FacturaDelPortal = {
     precioUnitarioMinor: string;
     descuentoMinor: string;
     importeMinor: string;
+    /** Sólo en la A: «IVA 21 %». Los precios van sin IVA. */
+    alicuota?: string | null;
   }[];
   subtotalMinor: string;
   descuentoMinor: string;
   totalMinor: string;
+  iva?: ComprobanteParaImprimir["iva"];
+  leyendas?: string[];
   cae: string;
   vencimientoCae: string | null;
   qrUrl: string | null;

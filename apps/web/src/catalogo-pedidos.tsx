@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 
 import { Boton } from "./boton";
+import { ComprobanteDelPedido } from "./comprobante-del-pedido";
+import { useComprobanteDelPedido } from "./lib/use-comprobante-del-pedido";
 import { ProductFilterSelect } from "./product-filter-select";
 import { ResolverRevision } from "./resolver-revision";
 import {
@@ -19,6 +21,7 @@ import {
   useEnPantalla,
 } from "./lib/en-pantalla";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
+import { readCashRegisterChoice } from "./lib/active-cash-register";
 import { linkDelMapa } from "./lib/catalogo-sucursales";
 import {
   PagoPorTransferenciaFarmacia,
@@ -36,6 +39,7 @@ import {
   marcarPagoRecibido,
   marcarPedidosVistos,
   type DecisionPedido,
+  type DatosDeLaDecision,
   type EstadoPedido,
   type PedidoDeLaFarmacia,
 } from "./lib/catalogo-online-api";
@@ -359,7 +363,7 @@ export function CatalogoPedidos({
           pedido={pedido}
           canManage={canManage}
           descuentaStock={descuentaStock}
-          onDecidir={async (accion, nota) => {
+          onDecidir={async (accion, datos) => {
             try {
               actualizar(
                 await decidirPedido(
@@ -367,7 +371,7 @@ export function CatalogoPedidos({
                   organizationId,
                   pedido,
                   accion,
-                  nota,
+                  datos,
                 ),
               );
             } catch (cause) {
@@ -412,7 +416,10 @@ export function DetallePedidoCatalogo({
   canManage: boolean;
   descuentaStock: boolean;
   enDialogo?: boolean;
-  onDecidir: (accion: DecisionPedido, nota?: string) => Promise<void>;
+  onDecidir: (
+    accion: DecisionPedido,
+    datos?: DatosDeLaDecision,
+  ) => Promise<void>;
   /** Comprobantes y «Pago recibido» de la transferencia (SISTEMA-179). */
   acceso?: AccesoAlPago;
 }) {
@@ -421,14 +428,42 @@ export function DetallePedidoCatalogo({
   // Entregar una transferencia sin controlar pide confirmarlo (SISTEMA-179).
   const [confirmandoCobro, setConfirmandoCobro] = useState(false);
   const [nota, setNota] = useState("");
-  const decidir = async (accion: DecisionPedido, motivo?: string) => {
+  // Factura o comprobante interno, sólo si entregarlo registra la venta
+  // (SISTEMA-207). Lo ya cobrado por internet propone factura, como el QR.
+  const comprobante = useComprobanteDelPedido({
+    token: acceso?.token,
+    organizationId: acceso?.organizationId,
+    modulo: "catalogo-online",
+    pedidoId:
+      canManage && pedido.status === "CONFIRMED" && pedido.paymentMethod
+        ? pedido.id
+        : null,
+    propuesto: pedido.pagoOnline ? "INVOICE" : "INTERNAL",
+  });
+  /** La misma caja en la que este equipo cobra en Ventas, si eligió una. */
+  const cajaDelEquipo = () =>
+    (acceso &&
+      pedido.branchId &&
+      readCashRegisterChoice(acceso.organizationId, pedido.branchId)) ||
+    undefined;
+  const decidir = async (accion: DecisionPedido, nota?: string) => {
     setEnviando(true);
     try {
-      await onDecidir(accion, motivo);
+      await onDecidir(accion, {
+        nota,
+        ...(accion === "entregar"
+          ? {
+              factura: comprobante.paraEnviar(),
+              cashRegisterId: cajaDelEquipo(),
+            }
+          : {}),
+      });
       setRechazando(false);
       setConfirmandoCobro(false);
     } finally {
       setEnviando(false);
+      // Si no se entregó, pudo cambiar con qué se factura.
+      comprobante.releer();
     }
   };
   const transferenciaSinControlar =
@@ -642,6 +677,12 @@ export function DetallePedidoCatalogo({
       ) : null}
       {canManage ? (
         <div className="mt-auto flex flex-col gap-2">
+          {!rechazando && (
+            <ComprobanteDelPedido
+              comprobante={comprobante}
+              disabled={enviando}
+            />
+          )}
           {confirmandoCobro ? (
             <div className="flex flex-col gap-2 rounded-lg bg-amber-50 p-3">
               <p className="text-sm text-amber-900">

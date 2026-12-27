@@ -181,7 +181,12 @@ export type BorradorAsistenteGestion =
       amountMinor: string | null;
       method: MedioCobroAsistente;
       /** Cajas abiertas de la sucursal (el cobro en efectivo entra en una). */
-      cajas: { id: string; nombre: string }[];
+      cajas: {
+        id: string;
+        nombre: string;
+        cashRegisterId: string;
+        openedByCurrentUser: boolean;
+      }[];
       /** La sucursal exige una caja abierta para cobrar. */
       requiereCaja: boolean;
     }

@@ -6,10 +6,8 @@ import { PrismaService } from "../src/prisma/prisma.service";
 import { AuditService } from "../src/audit/audit.service";
 import { OrganizationsService } from "../src/organizations/organizations.service";
 import { SalesService } from "../src/sales/sales.service";
-import { FiscalSalesService } from "../src/fiscal/fiscal-sales.service";
-import { FiscalTrialService } from "../src/fiscal/fiscal-trial.service";
-import { ProductionSalesService } from "../src/fiscal/production-sales.service";
-import { ProductionConfigurationService } from "../src/fiscal/production-configuration.service";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
+import { ConfiguracionFiscalService } from "../src/fiscal/configuracion-fiscal.service";
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
 import { CredentialVault } from "../src/fiscal/credential-vault";
@@ -18,6 +16,7 @@ import {
   arcaSimulada,
   dentroDeLaTransaccion,
   envejecer,
+  puntoHabilitado,
 } from "./support/arca-simulada";
 
 const minuto = 60_000;
@@ -171,16 +170,9 @@ describe("cola fiscal (base local con rollback, ARCA simulada)", () => {
             jest.spyOn(connection, "points").mockImplementation(async () => {
               if (arcaCaida)
                 throw new BadGatewayException("ARCA no responde (simulado).");
-              return [
-                {
-                  number: 99996,
-                  type: "CAE - Monotributo",
-                  blocked: "N",
-                  closed: "",
-                },
-              ];
+              return [puntoHabilitado(99996)];
             });
-            const config = new ProductionConfigurationService(
+            const config = new ConfiguracionFiscalService(
               scoped,
               organizations,
               connection,
@@ -189,28 +181,20 @@ describe("cola fiscal (base local con rollback, ARCA simulada)", () => {
             const soap = new ArcaSoap();
             const arca = arcaSimulada(profile.cuit, 99996);
             jest.spyOn(soap, "call").mockImplementation(arca.call);
-            const production = new ProductionSalesService(
+            const emision = new EmisionFiscalService(
               scoped,
               config,
               connection,
               soap,
               organizations,
             );
-            const trials = new FiscalTrialService(
-              scoped,
-              organizations,
-              connection,
-              soap,
-            );
-            const fiscal = new FiscalSalesService(scoped, connection, trials);
             const sales = new SalesService(
               scoped,
               new AuditService(scoped),
-              fiscal,
-              production,
+              emision,
               config,
             );
-            const cola = new ColaFiscalService(scoped, production, fiscal);
+            const cola = new ColaFiscalService(scoped, emision);
             let reloj = Date.now();
             const vuelta = (masMinutos: number) => {
               reloj += masMinutos * minuto;
@@ -302,7 +286,7 @@ describe("cola fiscal (base local con rollback, ARCA simulada)", () => {
             });
             expect((await factura(d.id)).number).toBe(3);
 
-            // Una factura sin confirmar traba el punto hasta resolverse.
+            // Una factura sin confirmar traba la serie hasta resolverse.
             arca.estado.envio = "no-llega";
             const e = await vender();
             expect((await factura(e.id)).status).toBe("UNCERTAIN");
@@ -342,20 +326,29 @@ describe("cola fiscal (base local con rollback, ARCA simulada)", () => {
                 completedAt: new Date(),
               },
             });
-            const prueba = await tx.fiscalTrial.create({
+            // El mismo número de punto que la real: son dos series distintas.
+            const prueba = await tx.fiscalDocument.create({
               data: {
                 organizationId: org.id,
+                branchId: branch.id,
                 requestId: venta.id,
                 sourceSaleId: venta.id,
+                environment: "HOMOLOGATION",
+                kind: "INVOICE",
                 status: "QUEUED",
+                issuerCuit: profile.cuit,
                 point: 99996,
                 voucherType: 11,
                 date: "20261107",
-                totalMinor: 10000,
+                totalMinor: 10000n,
+                docType: 99,
+                docNumber: "0",
+                recipientVatId: 5,
                 issuer: { ...profile },
+                saleSnapshot: {},
+                createdAt: new Date(Date.now() - 5 * minuto),
               },
             });
-            await tx.$executeRaw`UPDATE "FiscalTrial" SET "createdAt" = now() - interval '5 minutes' WHERE id = ${prueba.id}::uuid`;
             delete process.env.FISCAL_PRODUCTION_ISSUANCE;
             expect(await vuelta(1)).toMatchObject({
               intentados: 1,
@@ -363,7 +356,7 @@ describe("cola fiscal (base local con rollback, ARCA simulada)", () => {
             });
             expect(
               (
-                await tx.fiscalTrial.findUniqueOrThrow({
+                await tx.fiscalDocument.findUniqueOrThrow({
                   where: { id: prueba.id },
                 })
               ).status,

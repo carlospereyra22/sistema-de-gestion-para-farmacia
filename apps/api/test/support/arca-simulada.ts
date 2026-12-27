@@ -1,9 +1,68 @@
 import type { Prisma } from "@prisma/client";
+import { argentinaDate } from "../../src/fiscal/fecha-fiscal";
+import type { PuntoDeArca } from "../../src/fiscal/puntos-arca";
 import type { PrismaService } from "../../src/prisma/prisma.service";
 
 /** Cómo responde la ARCA simulada al próximo FECAESolicitar. */
 export type EnvioSimulado =
-  "ok" | "no-llega" | "respuesta-perdida" | "solo-errores";
+  "ok" | "no-llega" | "respuesta-perdida" | "solo-errores" | "rechaza";
+
+const valor = (body: string, tag: string) =>
+  new RegExp(`<${tag}>([^<]+)</${tag}>`).exec(body)?.[1] ?? "";
+const centavos = (body: string, tag: string) =>
+  Math.round(Number(valor(body, tag) || 0) * 100);
+/** Tasa de cada alícuota de ARCA, en milésimos. */
+const TASAS: Record<string, number> = { "4": 105, "5": 210 };
+
+/**
+ * Los controles de importes de la ARCA real que se pueden romper armando mal un
+ * pedido, con su código del manual (WSFEv1 4.8). Null si está todo bien.
+ */
+function controlDeImportes(tipo: number, body: string): string | null {
+  const [total, neto, iva, exento, noGravado, tributos] = [
+    "ImpTotal",
+    "ImpNeto",
+    "ImpIVA",
+    "ImpOpEx",
+    "ImpTotConc",
+    "ImpTrib",
+  ].map((tag) => centavos(body, tag)) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  if (total !== neto + iva + exento + noGravado + tributos) return "10048";
+  const alicuotas = [...body.matchAll(/<AlicIva>(.*?)<\/AlicIva>/g)].map(
+    ([, a]) => ({
+      tasa: TASAS[valor(a!, "Id")],
+      base: centavos(a!, "BaseImp"),
+      importe: centavos(a!, "Importe"),
+    }),
+  );
+  // Sin IVA discriminado: la C.
+  if ([11, 12, 13].includes(tipo))
+    return iva || exento || body.includes("<Iva>") ? "10071" : null;
+  if (neto > 0 && !alicuotas.length) return "10070";
+  if (!neto && body.includes("<Iva>")) return "10018";
+  if (alicuotas.reduce((s, a) => s + a.base, 0) !== neto) return "10061";
+  if (alicuotas.reduce((s, a) => s + a.importe, 0) !== iva) return "10023";
+  if (
+    alicuotas.some(
+      ({ tasa, base, importe }) =>
+        !tasa || Math.abs(importe - (base * tasa) / 1000) > 1,
+    )
+  )
+    return "10051";
+  // La A es siempre a un CUIT.
+  if ([1, 3, 51, 53].includes(tipo) && valor(body, "DocTipo") !== "80")
+    return "10013";
+  if (valor(body, "Concepto") !== "1" && !valor(body, "FchServDesde"))
+    return "10049";
+  return null;
+}
 
 /**
  * ARCA simulada para tests: sólo "existen" los números que llegaron a
@@ -13,8 +72,9 @@ export type EnvioSimulado =
 export function arcaSimulada(cuit: string, point: number) {
   const registrados = new Map<number, Map<number, string>>();
   const estado = { envio: "ok" as EnvioSimulado, emisiones: 0 };
-  const valor = (body: string, tag: string) =>
-    new RegExp(`<${tag}>([^<]+)</${tag}>`).exec(body)?.[1] ?? "";
+  /** Un CAE distinto por comprobante, como la real. */
+  const caeDe = (tipo: number, numero: number) =>
+    `7${String(tipo).padStart(3, "0")}${String(numero).padStart(10, "0")}`;
   const call = async (
     _kind: string,
     operation: string,
@@ -39,28 +99,45 @@ export function arcaSimulada(cuit: string, point: number) {
             Err: { Code: "600", Msg: "ValidacionDeToken: no validaron" },
           },
         };
-      estado.emisiones++;
-      porTipo.set(number, body);
+      const control = controlDeImportes(type, body);
+      const rechaza = estado.envio === "rechaza" || control !== null;
+      if (!rechaza) {
+        estado.emisiones++;
+        porTipo.set(number, body);
+      }
       if (estado.envio === "respuesta-perdida")
         throw new Error("ARCA autorizó pero se perdió la respuesta");
+      const Resultado = rechaza ? "R" : "A";
       return {
         FeCabResp: {
           Cuit: cuit,
           PtoVta: String(point),
           CbteTipo: String(type),
           CantReg: "1",
-          Resultado: "A",
+          Resultado,
         },
         FeDetResp: {
           FECAEDetResponse: {
-            Resultado: "A",
+            Resultado,
             CbteDesde: String(number),
             CbteHasta: String(number),
             CbteFch: valor(body, "CbteFch"),
             DocTipo: valor(body, "DocTipo"),
             DocNro: valor(body, "DocNro"),
-            CAE: "12345678901234",
-            CAEFchVto: "20991231",
+            CAE: rechaza ? "" : caeDe(type, number),
+            CAEFchVto: rechaza ? "" : "20991231",
+            ...(rechaza
+              ? {
+                  Observaciones: {
+                    Obs: {
+                      Code: control ?? "10015",
+                      Msg: control
+                        ? "Importes o datos inconsistentes"
+                        : "Dato del receptor inválido",
+                    },
+                  },
+                }
+              : {}),
           },
         },
       };
@@ -78,6 +155,7 @@ export function arcaSimulada(cuit: string, point: number) {
           },
         };
       const total = valor(enviado, "ImpTotal");
+      const asociado = /<CbteAsoc>(.*?)<\/CbteAsoc>/.exec(enviado)?.[1];
       return {
         ResultGet: {
           Resultado: "A",
@@ -86,26 +164,61 @@ export function arcaSimulada(cuit: string, point: number) {
           CbteDesde: String(number),
           CbteHasta: String(number),
           CbteFch: valor(enviado, "CbteFch"),
-          Concepto: "1",
+          Concepto: valor(enviado, "Concepto") || "1",
           DocTipo: valor(enviado, "DocTipo"),
           DocNro: valor(enviado, "DocNro"),
           MonId: "PES",
           MonCotiz: "1",
           ImpTotal: total,
-          ImpNeto: total,
-          ImpIVA: "0",
+          ImpNeto: valor(enviado, "ImpNeto") || total,
+          ImpIVA: valor(enviado, "ImpIVA") || "0",
           ImpTrib: "0",
-          ImpOpEx: "0",
+          ImpOpEx: valor(enviado, "ImpOpEx") || "0",
           ImpTotConc: "0",
-          CodAutorizacion: "12345678901234",
+          ...(asociado
+            ? {
+                CbtesAsoc: {
+                  CbteAsoc: {
+                    Tipo: valor(asociado, "Tipo"),
+                    PtoVta: valor(asociado, "PtoVta"),
+                    Nro: valor(asociado, "Nro"),
+                  },
+                },
+              }
+            : {}),
+          CodAutorizacion: caeDe(type, number),
           FchVto: "20991231",
         },
       };
     }
     throw new Error(`Operación inesperada ${operation}`);
   };
-  return { estado, call };
+  /** Otro sistema emitió ese número en el mismo punto de venta. */
+  const deOtroSistema = (tipo: number, numero: number, total = "999.99") => {
+    const porTipo = registrados.get(tipo) ?? new Map<number, string>();
+    registrados.set(tipo, porTipo);
+    porTipo.set(
+      numero,
+      `<CbteFch>${argentinaDate()}</CbteFch><DocTipo>99</DocTipo><DocNro>0</DocNro><ImpTotal>${total}</ImpTotal>`,
+    );
+  };
+  /** ARCA deja de tener ese número: va por uno menor que el nuestro. */
+  const olvidar = (tipo: number, numero: number) =>
+    registrados.get(tipo)?.delete(numero);
+  return { estado, call, caeDe, deOtroSistema, olvidar };
 }
+
+/** Un punto que sirve para facturar todos los días, como lo lee el sistema. */
+export const puntoHabilitado = (
+  number: number,
+  condicion: PuntoDeArca["condicion"] = "MONOTAX",
+): PuntoDeArca => ({
+  number,
+  type: condicion === "MONOTAX" ? "CAE - Monotributo" : "CAE",
+  contingencia: false,
+  condicion,
+  problema: null,
+});
 
 /** PrismaService que corre todo dentro de la transacción del test (rollback). */
 export const dentroDeLaTransaccion = (tx: Prisma.TransactionClient) =>
@@ -117,12 +230,16 @@ export const dentroDeLaTransaccion = (tx: Prisma.TransactionClient) =>
     },
   }) as unknown as PrismaService;
 
-/** Simula que pasaron 11 minutos desde el último cambio del comprobante. */
-export const envejecer = (
+/** Simula que pasaron 11 minutos desde que se envió el comprobante. */
+export async function envejecer(
   tx: Prisma.TransactionClient,
   table: "FiscalDocument" | "FiscalTrial",
   id: string,
-) =>
-  table === "FiscalDocument"
-    ? tx.$executeRaw`UPDATE "FiscalDocument" SET "updatedAt" = now() - interval '11 minutes' WHERE id = ${id}::uuid`
-    : tx.$executeRaw`UPDATE "FiscalTrial" SET "updatedAt" = now() - interval '11 minutes' WHERE id = ${id}::uuid`;
+) {
+  if (table === "FiscalTrial") {
+    await tx.$executeRaw`UPDATE "FiscalTrial" SET "updatedAt" = now() - interval '11 minutes' WHERE id = ${id}::uuid`;
+    return;
+  }
+  await tx.$executeRaw`UPDATE "FiscalDocument" SET "updatedAt" = now() - interval '11 minutes' WHERE id = ${id}::uuid`;
+  await tx.$executeRaw`UPDATE "FiscalAttempt" SET "sentAt" = now() - interval '11 minutes' WHERE "documentId" = ${id}::uuid`;
+}

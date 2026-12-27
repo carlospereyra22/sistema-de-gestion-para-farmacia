@@ -7,6 +7,7 @@ import { OrganizationsService } from "../src/organizations/organizations.service
 import { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
 import { FiscalTrialService } from "../src/fiscal/fiscal-trial.service";
+import { puntoHabilitado } from "./support/arca-simulada";
 import { concederDerivados } from "./support/permisos-derivados";
 
 describe("homologation trials (rollback DB, mocked ARCA only)", () => {
@@ -89,9 +90,7 @@ describe("homologation trials (rollback DB, mocked ARCA only)", () => {
           });
           const points = jest
             .spyOn(connection, "points")
-            .mockResolvedValue([
-              { number: 1, blocked: "N", type: "CAE", closed: "" },
-            ]);
+            .mockResolvedValue([puntoHabilitado(1)]);
           const soap = new ArcaSoap();
           let sends = 0;
           const external = jest

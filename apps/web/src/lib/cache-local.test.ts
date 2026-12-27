@@ -54,6 +54,8 @@ describe("copia local", () => {
       "branches/b1/inventory/pagina?pagina=1",
       "finanzas/tesoreria/vista-previa",
       "finanzas/contabilidad/vista-previa",
+      "vinculo-arca/puntos",
+      "vinculo-arca/puntos/b1/series",
     ])
       expect(seGuarda(`${base}/organizations/o1/${ruta}`, "GET")).toBe(false);
     expect(

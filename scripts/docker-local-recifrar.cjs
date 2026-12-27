@@ -226,6 +226,42 @@ async function main() {
         );
     }
 
+    // Quien firma por las empresas que lo autorizaron (SISTEMA-207).
+    const delProveedor = await prisma.fiscalProviderCertificate.findMany({
+      where: { provider: { environment: { not: "PRODUCTION" } } },
+      select: {
+        id: true,
+        encryptedPrivateKey: true,
+        provider: { select: { environment: true } },
+      },
+    });
+    for (const fila of delProveedor) {
+      const valor = await convertir(
+        fila.encryptedPrivateKey,
+        `fiscal-provider:v1:${fila.provider.environment}:${fila.id}`,
+      );
+      if (valor)
+        sentencias.push(
+          `UPDATE "FiscalProviderCertificate" SET "encryptedPrivateKey" = ${valor} WHERE id = '${fila.id}';`,
+        );
+    }
+
+    // Permisos de ARCA: son una caché. El que no se puede pasar se borra y la
+    // API de Docker pide otro.
+    const permisos = await prisma.fiscalAccessTicket.findMany({
+      select: { key: true, encryptedTicket: true },
+    });
+    for (const { key, encryptedTicket } of permisos) {
+      const valor = key.startsWith("PRODUCTION:")
+        ? null
+        : await convertir(encryptedTicket, `fiscal-permiso:v1:${key}`);
+      sentencias.push(
+        valor
+          ? `UPDATE "FiscalAccessTicket" SET "encryptedTicket" = ${valor}, "leaseId" = NULL, "leaseUntil" = NULL WHERE key = ${sqlTexto(key)};`
+          : `DELETE FROM "FiscalAccessTicket" WHERE key = ${sqlTexto(key)};`,
+      );
+    }
+
     const cuentasMp = await prisma.mercadoPagoConexion.findMany({
       select: {
         organizationId: true,

@@ -1,12 +1,16 @@
 import { useEffect, useId, useState } from "react";
-import { filterConcepts } from "./lib/saved-sale-concepts";
+import {
+  filterConcepts,
+  type ConceptoGuardado,
+} from "./lib/saved-sale-concepts";
+import { field } from "./supplier-payables/dialog";
 
 export function SavedConceptSearch({
   items,
   onSelect,
 }: {
-  items: string[];
-  onSelect: (value: string) => void;
+  items: ConceptoGuardado[];
+  onSelect: (value: ConceptoGuardado) => void;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -19,8 +23,8 @@ export function SavedConceptSearch({
         ?.scrollIntoView({ block: "nearest" });
   }, [active, open, id]);
   const results = filterConcepts(items, query);
-  const choose = (value: string) => {
-    setQuery(value);
+  const choose = (value: ConceptoGuardado) => {
+    setQuery(value.description);
     setOpen(false);
     onSelect(value);
   };
@@ -31,7 +35,9 @@ export function SavedConceptSearch({
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
-      <label htmlFor={id}>Descripciones guardadas</label>
+      <label htmlFor={id} className="font-medium text-slate-700">
+        Conceptos guardados
+      </label>
       <input
         id={id}
         role="combobox"
@@ -42,7 +48,7 @@ export function SavedConceptSearch({
           open && results[active] ? `${id}-option-${active}` : undefined
         }
         autoComplete="off"
-        placeholder="Buscar descripción…"
+        placeholder="Buscar por la descripción…"
         value={query}
         onFocus={() => {
           setOpen(true);
@@ -77,18 +83,14 @@ export function SavedConceptSearch({
             if (results[active]) choose(results[active]);
           }
         }}
-        className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2"
+        className={`${field} mt-1.5`}
       />
       {open && (
         <div className="absolute inset-x-0 top-full z-10 mt-1 max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
-          <ul
-            id={`${id}-list`}
-            role="listbox"
-            aria-label="Descripciones guardadas"
-          >
+          <ul id={`${id}-list`} role="listbox" aria-label="Conceptos guardados">
             {results.map((item, index) => (
               <li
-                key={item}
+                key={item.description}
                 id={`${id}-option-${index}`}
                 role="option"
                 aria-selected={index === active}
@@ -96,12 +98,12 @@ export function SavedConceptSearch({
                 onClick={() => choose(item)}
                 className={`cursor-pointer rounded-md px-3 py-2 hover:bg-teal-50 ${index === active ? "bg-teal-50 text-teal-800" : "text-slate-700"}`}
               >
-                {item}
+                {item.description}
               </li>
             ))}
           </ul>
           {!results.length && (
-            <p role="status" className="px-3 py-2 text-xs text-slate-500">
+            <p role="status" className="px-3 py-2 text-slate-500">
               Sin coincidencias. Podés escribir una descripción nueva abajo.
             </p>
           )}

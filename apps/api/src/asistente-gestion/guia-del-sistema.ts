@@ -71,7 +71,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
     ],
     texto: [
       "Caja (menú lateral): las cajas de la sucursal y su efectivo.",
-      "Abrir: «Abrir caja», con el «Fondo inicial».",
+      "Abrir: «Abrir caja», con el «Fondo inicial». Una persona puede tener varias cajas abiertas a la vez: arriba se elige con cuál trabaja ese equipo y Ventas cobra en esa.",
       "Movimientos de efectivo: «Movimiento manual», elegís «↑ Ingreso» o «↓ Egreso», el «Importe» y el «Motivo».",
       "Cerrar: «Cerrar caja» → cargá el «Efectivo contado»; si no coincide con el «Efectivo esperado», escribí el «Motivo de diferencia» y confirmá el cierre. Los cierres anteriores quedan en el «Historial».",
     ].join("\n"),

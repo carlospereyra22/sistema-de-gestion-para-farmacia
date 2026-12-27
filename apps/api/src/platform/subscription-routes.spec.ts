@@ -156,6 +156,8 @@ const EXCEPTIONS = [
   // Vista previa del ajuste masivo (SISTEMA-175): sólo calcula, no guarda.
   `READ_ONLY POST organizations/:organizationId/catalog/price-lists/:priceListId/ajuste/vista-previa`,
   `READ_ONLY POST organizations/:organizationId/fiscal-testing/trials/:id/reconcile`,
+  // Un comprobante que quedó en revisión (SISTEMA-207): termina algo pendiente.
+  `READ_ONLY POST organizations/:organizationId/comprobantes/:documentId/revisar`,
 ];
 
 describe("rutas frente al corte", () => {

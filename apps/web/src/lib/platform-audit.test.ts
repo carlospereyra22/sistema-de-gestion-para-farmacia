@@ -9,7 +9,7 @@ import {
 } from "./platform-audit";
 
 const NO_SON_REGISTROS =
-  /_REQUIRED$|_CREDENTIAL$|_(IA_CATALOGO|IA_GESTION|MERCADO_PAGO)$/;
+  /_REQUIRED$|_CREDENTIAL$|_(IA_CATALOGO|IA_GESTION|MERCADO_PAGO)$|^FISCAL_(PROVIDER|LINK)$/;
 
 describe("auditoría de plataforma", () => {
   it("traduce las acciones conocidas", () => {
@@ -28,7 +28,7 @@ describe("auditoría de plataforma", () => {
       .flatMap((archivo) =>
         [
           ...readFileSync(new URL(archivo, carpeta), "utf8").matchAll(
-            /"((?:PLATFORM|SOPORTE|PADRON)_[A-Z_]+)"/g,
+            /"((?:PLATFORM|SOPORTE|PADRON|FISCAL)_[A-Z_]+)"/g,
           ),
         ].map(([, accion]) => accion!),
       )
@@ -40,6 +40,11 @@ describe("auditoría de plataforma", () => {
       "PLATFORM_IA_CATALOGO_ENABLED",
       "PLATFORM_IA_GESTION_DISABLED",
       "PLATFORM_MERCADO_PAGO_ENABLED",
+      "FISCAL_EMPRESA_PASOS",
+      "FISCAL_EMPRESA_APROBADA",
+      "FISCAL_EMPRESA_CORRECCION_PEDIDA",
+      "FISCAL_EMPRESA_PAUSADA",
+      "FISCAL_EMPRESA_REANUDADA",
     ])
       expect(platformActionLabel(accion)).not.toBe(accion);
     expect(platformActionLabel("PLATFORM_JUEGOS_DISABLED")).toBe(
@@ -70,7 +75,24 @@ describe("filtro y detalle de la auditoría (SISTEMA-89)", () => {
     expect(platformAuditGroup("PLATFORM_TOKEN_ISSUED")).toBe("accesos");
     expect(platformAuditGroup("PLATFORM_PROMOCION_UPDATED")).toBe("cobros");
     expect(platformAuditGroup("PADRON_CERTIFICADO_CARGADO")).toBe("arca");
+    expect(platformAuditGroup("FISCAL_EMPRESA_APROBADA")).toBe("arca");
     expect(platformAuditGroup("PLATFORM_USER_CREATED")).toBe("farmacias");
+  });
+
+  it("en facturación muestra el motivo, o de qué certificado o CUIT se trata", () => {
+    const detalle = (after: object) =>
+      platformAuditDetail({ action: "FISCAL_EMPRESA_APROBADA", after });
+    expect(detalle({ cuit: "20111111112", motivo: "Me la mandó." })).toBe(
+      "Motivo: Me la mandó.",
+    );
+    expect(detalle({ nota: "Es de otro CUIT." })).toBe(
+      "Se le pidió: Es de otro CUIT.",
+    );
+    expect(detalle({ alias: "facturacion", cuit: "20111111112" })).toBe(
+      "Computador Fiscal facturacion",
+    );
+    expect(detalle({ cuit: "20111111112" })).toBe("CUIT 20-11111111-2");
+    expect(detalle({ environment: "PRODUCTION" })).toBeUndefined();
   });
 
   it("en soporte muestra a qué usuario se entró", () => {

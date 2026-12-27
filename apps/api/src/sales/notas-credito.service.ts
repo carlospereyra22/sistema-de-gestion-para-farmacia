@@ -5,7 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from "@nestjs/common";
-import { Prisma, type FiscalDocument, type FiscalTrial } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { AccountsService } from "../accounts/accounts.service";
 import { PuntosService } from "../accounts/puntos.service";
 import { AuditService } from "../audit/audit.service";
@@ -13,12 +13,11 @@ import { SALDO_A_FAVOR } from "../accounts/item-allocations";
 import { lockCashSession } from "../cash/lock-cash-session";
 import { reopenForHistoricStock } from "../catalog/branch-product-lifecycle";
 import { obj, list, str } from "../fiscal/arca-soap";
+import { EmisionFiscalService } from "../fiscal/emision-fiscal.service";
 import {
-  FiscalSalesService,
+  NotasFiscalesService,
   type NotaFiscal,
-} from "../fiscal/fiscal-sales.service";
-import { ProductionCreditService } from "../fiscal/production-credit.service";
-import { ProductionSalesService } from "../fiscal/production-sales.service";
+} from "../fiscal/notas-fiscales.service";
 import { anotarDevolucion } from "../mercado-pago/cobro-en-venta";
 import { MercadoPagoDevolucionesService } from "../mercado-pago/devoluciones.service";
 import { disponibleParaDevolver } from "../mercado-pago/reglas";
@@ -69,9 +68,8 @@ export class NotasCreditoService {
     private readonly audit: AuditService,
     private readonly sales: SalesService,
     private readonly accounts: AccountsService,
-    private readonly fiscal: FiscalSalesService,
-    private readonly production: ProductionSalesService,
-    private readonly productionCredits: ProductionCreditService,
+    private readonly emision: EmisionFiscalService,
+    private readonly notasFiscales: NotasFiscalesService,
     /** Puntos de clientes (SISTEMA-129): la nota revierte su parte. */
     @Optional() private readonly puntos?: PuntosService,
     /** Devuelve la plata por Mercado Pago (SISTEMA-136). */
@@ -88,19 +86,11 @@ export class NotasCreditoService {
     if (sale.status !== "COMPLETED")
       return { tipo: null, motivo: "La venta está anulada." };
     if (sale.documentType !== "INVOICE") return { tipo: "INTERNA" };
-    const real = await db.fiscalDocument.findFirst({
+    // Los dos ambientes: la nota sale en el mismo que la factura.
+    const factura = await db.fiscalDocument.findFirst({
       where: { organizationId: org, sourceSaleId: sale.id, kind: "INVOICE" },
+      select: { status: true, environment: true },
     });
-    const prueba = real
-      ? null
-      : await db.fiscalTrial.findFirst({
-          where: {
-            organizationId: org,
-            sourceSaleId: sale.id,
-            kind: "INVOICE",
-          },
-        });
-    const factura = real ?? prueba;
     if (!factura)
       return { tipo: null, motivo: "La venta no tiene factura registrada." };
     if (factura.status !== "AUTHORIZED")
@@ -108,9 +98,13 @@ export class NotasCreditoService {
         tipo: null,
         motivo: ["QUEUED", "REJECTED", "HELD"].includes(factura.status)
           ? "La factura todavía no llegó a ARCA. Si querés deshacer la venta, anulala."
-          : "La factura está esperando la respuesta de ARCA. Probá de nuevo en unos minutos.",
+          : factura.status === "REVIEW"
+            ? "La factura está en revisión. El encargado tiene que resolverla antes de hacer la nota."
+            : "La factura está esperando la respuesta de ARCA. Probá de nuevo en unos minutos.",
       };
-    return { tipo: real ? "FACTURA" : "FACTURA_PRUEBA" };
+    return {
+      tipo: factura.environment === "PRODUCTION" ? "FACTURA" : "FACTURA_PRUEBA",
+    };
   }
 
   private async devuelto(
@@ -131,6 +125,7 @@ export class NotasCreditoService {
         where: {
           organizationId: org,
           sourceSaleId: saleId,
+          environment: "PRODUCTION",
           kind: "CREDIT_NOTE",
           customerReturnId: null,
           status: { not: "REJECTED" },
@@ -307,11 +302,9 @@ export class NotasCreditoService {
     }>[],
   ) {
     const ids = notas.map((nota) => nota.id);
-    const [reales, pruebas, nombre] = await Promise.all([
+    const [comprobantes, nombre] = await Promise.all([
+      // Los dos ambientes: cada nota muestra el comprobante que tenga.
       this.prisma.fiscalDocument.findMany({
-        where: { organizationId: org, customerReturnId: { in: ids } },
-      }),
-      this.prisma.fiscalTrial.findMany({
         where: { organizationId: org, customerReturnId: { in: ids } },
       }),
       this.nombres(
@@ -321,9 +314,9 @@ export class NotasCreditoService {
       ),
     ]);
     return notas.map((nota) => {
-      const fiscal =
-        reales.find((doc) => doc.customerReturnId === nota.id) ??
-        pruebas.find((doc) => doc.customerReturnId === nota.id);
+      const fiscal = comprobantes.find(
+        (doc) => doc.customerReturnId === nota.id,
+      );
       return {
         id: nota.id,
         saleId: nota.saleId,
@@ -341,14 +334,9 @@ export class NotasCreditoService {
           amountMinor: String(linea.amountMinor ?? 0n),
           restocked: linea.restocked,
         })),
-        fiscal: fiscal ? this.presentar(fiscal) : null,
+        fiscal: fiscal ? this.emision.present(fiscal) : null,
       };
     });
-  }
-
-  private presentar(doc: FiscalDocument | FiscalTrial) {
-    if ("issuerCuit" in doc) return this.production.present(doc);
-    return { ...doc, environment: "HOMOLOGATION" as const };
   }
 
   async crear(
@@ -382,7 +370,6 @@ export class NotasCreditoService {
             throw new ConflictException("La operación pertenece a otra venta.");
           return {
             notaId: repetida.id,
-            tipo: null,
             fiscalId: null,
             devolucionId: undefined,
           };
@@ -617,40 +604,29 @@ export class NotasCreditoService {
                 unitPriceMinor: renglon.unitPriceMinor.toString(),
                 discountMinor: renglon.discountMinor.toString(),
                 amountMinor: renglon.amountMinor.toString(),
+                vatRate: vendido.vatRate,
+                isService: vendido.isService,
               };
             }),
           };
-          fiscalId =
-            tipo === "FACTURA"
-              ? (
-                  await this.productionCredits.enqueueCredit(
-                    tx,
-                    actor,
-                    org,
-                    branch,
-                    saleId,
-                    fiscal,
-                    {
-                      accountMinor: Number(aCuenta),
-                      refundMinor: Number(enPlata),
-                      method: metodo,
-                      cashSessionId,
-                      reference: reason,
-                      received: true,
-                      restocked: renglones.some((r) => r.reponer),
-                    },
-                  )
-                ).id
-              : (
-                  await this.fiscal.enqueueCredit(
-                    tx,
-                    actor,
-                    org,
-                    branch,
-                    saleId,
-                    fiscal,
-                  )
-                ).id;
+          const { id } = await this.notasFiscales.enqueueCredit(
+            tx,
+            actor,
+            org,
+            branch,
+            saleId,
+            fiscal,
+            {
+              accountMinor: Number(aCuenta),
+              refundMinor: Number(enPlata),
+              method: metodo,
+              cashSessionId,
+              reference: reason,
+              received: true,
+              restocked: renglones.some((r) => r.reponer),
+            },
+          );
+          fiscalId = id;
         }
         await this.audit.recordInTransaction(tx, {
           organizationId: org,
@@ -686,7 +662,7 @@ export class NotasCreditoService {
             })),
           },
         });
-        return { notaId: nota.id, tipo, fiscalId, devolucionId };
+        return { notaId: nota.id, fiscalId, devolucionId };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -698,14 +674,10 @@ export class NotasCreditoService {
     // Fuera de la transacción: el envío a ARCA. Si falla, queda en cola y la
     // cola fiscal lo reintenta; la devolución ya está registrada.
     if (resultado.fiscalId)
-      await this.enviarSinFallar(
-        actor,
-        org,
-        branch,
-        saleId,
-        resultado.tipo,
-        resultado.fiscalId,
-      );
+      await this.emision
+        .process(actor, org, branch, saleId, resultado.fiscalId)
+        // Sigue en cola con su detalle; no se repite la devolución.
+        .catch(() => undefined);
     return {
       notaId: resultado.notaId,
       ...(resultado.devolucionId
@@ -720,44 +692,21 @@ export class NotasCreditoService {
     };
   }
 
-  private async enviarSinFallar(
-    actor: string,
-    org: string,
-    branch: string,
-    saleId: string,
-    tipo: Tipo | null,
-    fiscalId: string,
-  ) {
-    try {
-      if (tipo === "FACTURA")
-        await this.production.process(actor, org, branch, saleId, fiscalId);
-      else
-        await this.fiscal.processCredit(actor, org, branch, saleId, fiscalId);
-    } catch {
-      // Sigue en cola con su detalle; no se repite la devolución.
-    }
-  }
-
   private async comprobante(org: string, saleId: string, notaId: string) {
-    const real = await this.prisma.fiscalDocument.findFirst({
+    // Los dos ambientes: el comprobante de la nota dice cuál es el suyo.
+    const doc = await this.prisma.fiscalDocument.findFirst({
       where: {
         organizationId: org,
         sourceSaleId: saleId,
         customerReturnId: notaId,
       },
+      select: { id: true },
     });
-    if (real) return { tipo: "FACTURA" as const, id: real.id };
-    const prueba = await this.prisma.fiscalTrial.findFirst({
-      where: {
-        organizationId: org,
-        creditSaleId: saleId,
-        customerReturnId: notaId,
-      },
-    });
-    if (prueba) return { tipo: "FACTURA_PRUEBA" as const, id: prueba.id };
-    throw new BadRequestException(
-      "La nota de crédito no tiene comprobante fiscal.",
-    );
+    if (!doc)
+      throw new BadRequestException(
+        "La nota de crédito no tiene comprobante fiscal.",
+      );
+    return doc.id;
   }
 
   /** Envía o consulta en ARCA el comprobante de una nota. */
@@ -769,12 +718,8 @@ export class NotasCreditoService {
     notaId: string,
   ) {
     await this.sales.autorizar(actor, org, "SALE_MANAGE");
-    const { tipo, id } = await this.comprobante(org, saleId, notaId);
-    return tipo === "FACTURA"
-      ? this.production.process(actor, org, branch, saleId, id)
-      : this.presentar(
-          await this.fiscal.processCredit(actor, org, branch, saleId, id),
-        );
+    const id = await this.comprobante(org, saleId, notaId);
+    return this.emision.process(actor, org, branch, saleId, id);
   }
 
   /** Vuelve a poner en cola el comprobante rechazado de una nota y lo envía. */
@@ -786,10 +731,8 @@ export class NotasCreditoService {
     notaId: string,
   ) {
     await this.sales.autorizar(actor, org, "SALE_MANAGE");
-    const { tipo, id } = await this.comprobante(org, saleId, notaId);
-    if (tipo === "FACTURA")
-      await this.production.requeue(actor, org, branch, saleId, id);
-    else await this.fiscal.requeue(actor, org, branch, saleId, id);
-    return this.procesar(actor, org, branch, saleId, notaId);
+    const id = await this.comprobante(org, saleId, notaId);
+    await this.emision.requeue(actor, org, branch, saleId, id);
+    return this.emision.process(actor, org, branch, saleId, id);
   }
 }

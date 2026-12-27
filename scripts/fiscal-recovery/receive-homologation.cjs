@@ -66,13 +66,15 @@ async function main() {
       throw new Error("identity");
     if (current.certificate || current.version !== data.expectedVersion)
       throw new Error("changed");
+    const sinConfirmar = {
+      organizationId: targetOrg,
+      status: { in: ["PENDING", "UNCERTAIN"] },
+    };
     if (
-      await tx.fiscalTrial.count({
-        where: {
-          organizationId: targetOrg,
-          status: { in: ["PENDING", "UNCERTAIN"] },
-        },
-      })
+      (await tx.fiscalTrial.count({ where: sinConfirmar })) ||
+      (await tx.fiscalDocument.count({
+        where: { ...sinConfirmar, environment: "HOMOLOGATION" },
+      }))
     )
       throw new Error("pending");
     if (data.dryRun === true) return "CHECK_OK";

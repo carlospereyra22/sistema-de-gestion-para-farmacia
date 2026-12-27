@@ -1,13 +1,26 @@
 import type { CatalogProduct } from "./api";
+import type { GrupoDeModelo } from "./modelos";
+import type { ProductoPreventa } from "./preventa-api";
 
 /** Un dato de la ficha: etiqueta y valor ya listos para mostrar. */
 export type DatoFicha = { etiqueta: string; valor: string };
+
+/** Va aparte de los demás datos: es un texto largo, con sus renglones. */
+export const DESCRIPCION = "Descripción";
 
 const UNIDAD: Record<CatalogProduct["saleUnit"], string> = {
   BOX: "Caja",
   BLISTER: "Blíster",
   UNIT: "Unidad",
 };
+
+const texto = (valor: string | null | undefined) => valor?.trim() || "";
+
+/** Sólo los datos cargados, con su etiqueta. */
+const conDatos = (datos: [string, string][]): DatoFicha[] =>
+  datos
+    .filter(([, valor]) => valor)
+    .map(([etiqueta, valor]) => ({ etiqueta, valor }));
 
 const pesos = (minor: string) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(
@@ -17,8 +30,9 @@ const pesos = (minor: string) =>
 /**
  * Ficha completa de un producto (SISTEMA-127): lo que se ve al tocar su foto
  * en cualquier lista. Sólo los datos cargados; el orden es el de la góndola:
- * qué es, de quién, cómo viene y cómo se cobra. El nombre ya es el título del
- * visor y las notas internas (descripción) no se muestran.
+ * qué es, de quién, cómo viene, cómo se cobra y la descripción que escribió el
+ * negocio (SISTEMA-207). El nombre ya es el título del visor; la nota interna
+ * («Indicaciones de la farmacia») no se muestra.
  */
 export function fichaDeProducto(
   producto: Pick<
@@ -34,17 +48,23 @@ export function fichaDeProducto(
     | "prescriptionRequired"
   > &
     Partial<
-      Pick<CatalogProduct, "brand" | "isMedication" | "isGeneric" | "prices">
+      Pick<
+        CatalogProduct,
+        | "brand"
+        | "isMedication"
+        | "isGeneric"
+        | "prices"
+        | "descripcionCatalogo"
+      >
     >,
   extra: { stock?: number } = {},
 ): DatoFicha[] {
-  const texto = (valor: string | null | undefined) => valor?.trim() || "";
   const codigos = producto.barcodes
     .filter(
       (codigo) => codigo.kind !== "INTERNAL" || producto.barcodes.length === 1,
     )
     .map((codigo) => codigo.code);
-  const datos: [string, string][] = [
+  return conDatos([
     ["Marca", texto(producto.brand)],
     ["Presentación", texto(producto.presentation)],
     ["Concentración", texto(producto.concentration)],
@@ -71,8 +91,38 @@ export function fichaDeProducto(
         : "",
     ],
     ["Genérico", producto.isMedication && producto.isGeneric ? "Sí" : ""],
-  ];
-  return datos
-    .filter(([, valor]) => valor)
-    .map(([etiqueta, valor]) => ({ etiqueta, valor }));
+    [DESCRIPCION, texto(producto.descripcionCatalogo)],
+  ]);
 }
+
+/**
+ * Un modelo con talles y colores: lo que vale para todas las combinaciones,
+ * sin el código ni el precio de una sola.
+ */
+export const fichaDeModelo = (
+  producto: CatalogProduct,
+  grupo: Pick<GrupoDeModelo, "disponible" | "variosPrecios">,
+): DatoFicha[] =>
+  fichaDeProducto(
+    {
+      ...producto,
+      barcodes: [],
+      prices: grupo.variosPrecios ? [] : producto.prices,
+    },
+    { stock: grupo.disponible },
+  );
+
+/** La ficha en el pedido de un preventista, con el precio de su cliente. */
+export const fichaDePreventa = (
+  producto: Pick<
+    ProductoPreventa,
+    "brand" | "presentation" | "priceMinor" | "stock" | "descripcion"
+  >,
+): DatoFicha[] =>
+  conDatos([
+    ["Marca", texto(producto.brand)],
+    ["Presentación", texto(producto.presentation)],
+    ["Precio", producto.priceMinor ? pesos(producto.priceMinor) : ""],
+    ["Stock", producto.stock === null ? "" : `${producto.stock} disponibles`],
+    [DESCRIPCION, texto(producto.descripcion)],
+  ]);

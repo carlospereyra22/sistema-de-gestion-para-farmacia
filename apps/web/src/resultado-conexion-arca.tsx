@@ -22,7 +22,7 @@ export function ResultadoConexionArca({
   return (
     <div
       role="status"
-      className={`mt-4 rounded-xl border p-4 ${ok ? "border-teal-200 bg-teal-50 text-teal-900" : "border-amber-200 bg-amber-50 text-amber-950"}`}
+      className={`mt-4 rounded-xl border p-4 ${ok ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-950"}`}
     >
       <p className="flex items-center gap-2 font-semibold">
         {icono}

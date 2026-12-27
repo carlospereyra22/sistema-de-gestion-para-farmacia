@@ -12,7 +12,13 @@ const autorizada = (
   point: 3,
   number: 12,
   date: "20261120",
-  totalMinor: 190000,
+  totalMinor: 190000n,
+  vatDetail: {
+    netoGravadoMinor: "157025",
+    ivaMinor: "32975",
+    exentoMinor: "0",
+    alicuotas: [{ alicuota: "IVA_21", baseMinor: "157025", ivaMinor: "32975" }],
+  },
   cae: "76123456789012",
   caeExpires: "20261130",
   issuer: {
@@ -32,6 +38,7 @@ const autorizada = (
       name: "Farmacia Belgrano",
       docNumber: "30711111111",
       vatId: 1,
+      address: "Belgrano 1120, Córdoba",
     },
     items: [
       {
@@ -39,7 +46,9 @@ const autorizada = (
         quantity: 2,
         unitPriceMinor: "100000",
         discountMinor: "10000",
-        amountMinor: "200000",
+        amountMinor: "190000",
+        vatRate: "IVA_21",
+        netMinor: "157025",
       },
     ],
   },
@@ -69,18 +78,21 @@ describe("factura en Mi cuenta (SISTEMA-124)", () => {
         nombre: "Farmacia Belgrano",
         documento: "30711111111",
         condicionIva: "Responsable inscripto",
+        domicilio: "Belgrano 1120, Córdoba",
       },
       renglones: [
         {
           descripcion: "Ibuprofeno 400",
           cantidad: 2,
-          precioUnitarioMinor: "100000",
-          descuentoMinor: "10000",
-          importeMinor: "190000",
+          // La A se imprime con los precios sin IVA.
+          alicuota: "IVA 21 %",
+          precioUnitarioMinor: "82645",
+          descuentoMinor: "8264",
+          importeMinor: "157025",
         },
       ],
-      subtotalMinor: "200000",
-      descuentoMinor: "10000",
+      iva: { netoGravadoMinor: "157025", ivaMinor: "32975" },
+      leyendas: [],
       totalMinor: "190000",
       cae: "76123456789012",
       vencimientoCae: "30/11/2026",
@@ -89,6 +101,25 @@ describe("factura en Mi cuenta (SISTEMA-124)", () => {
     });
     // Nada de la gestión: ni el cajero ni la sucursal.
     expect(JSON.stringify(factura)).not.toMatch(/Cajera|Depósito/);
+  });
+
+  it("la B y la C muestran el precio final", () => {
+    for (const [voucherType, letra] of [
+      [6, "B"],
+      [11, "C"],
+    ] as const)
+      expect(facturaParaElPortal(autorizada({ voucherType }))).toMatchObject({
+        letra,
+        renglones: [
+          {
+            alicuota: null,
+            precioUnitarioMinor: "100000",
+            descuentoMinor: "10000",
+            importeMinor: "190000",
+          },
+        ],
+        totalMinor: "190000",
+      });
   });
 
   it("la de producción lleva el QR de ARCA", () => {

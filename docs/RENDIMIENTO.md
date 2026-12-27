@@ -564,7 +564,9 @@ la PC no tiene el catálogo: el que filtra sólo `products` dice «Sin resultado
 existen (pasaba al vincular a mano un renglón de una factura en Compras).
 
 **Prueba permanente.** Con `node scripts/fluidez/entorno.mjs` andando (base propia, se borra al
-terminar; `--todo` prende también puntos, juegos, IA, Mercado Pago y la pantalla única de Pedidos),
+terminar; `--todo` prende también puntos, juegos, IA, Mercado Pago y la pantalla única de Pedidos;
+la facturación usa una ARCA simulada en el puerto 3012, y con `--factura-real` se comporta como en
+producción: ver `FISCAL_PRUEBAS.md`),
 `node scripts/probar-titileos.mjs` demora la red y mira cuadro por cuadro: carteles que
 aparecen y se van, textos que parpadean y lo que salta de lugar.
 

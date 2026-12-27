@@ -88,8 +88,8 @@ export async function liberarFacturaEnEspera(
   },
 ): Promise<boolean> {
   const { organizationId, branchId, saleId, actorId, ahora } = datos;
-  const liberar = { status: "QUEUED", releasedAt: ahora, detail: null };
-  const produccion = await tx.fiscalDocument.updateMany({
+  // Los dos ambientes: sale en el mismo en que se pidió.
+  const factura = await tx.fiscalDocument.findFirst({
     where: {
       organizationId,
       branchId,
@@ -97,34 +97,30 @@ export async function liberarFacturaEnEspera(
       kind: "INVOICE",
       status: "HELD",
     },
-    data: liberar,
+    select: { id: true, environment: true },
   });
-  const prueba = produccion.count
-    ? { count: 0 }
-    : await tx.fiscalTrial.updateMany({
-        where: { organizationId, sourceSaleId: saleId, status: "HELD" },
-        data: liberar,
-      });
-  if (!produccion.count && !prueba.count) return false;
-  const documento = produccion.count
-    ? await tx.fiscalDocument.findFirstOrThrow({
-        where: { organizationId, sourceSaleId: saleId, kind: "INVOICE" },
-        select: { id: true },
-      })
-    : await tx.fiscalTrial.findFirstOrThrow({
-        where: { organizationId, sourceSaleId: saleId },
-        select: { id: true },
-      });
+  if (!factura) return false;
+  const { id, environment } = factura;
+  const { count } = await tx.fiscalDocument.updateMany({
+    where: { id, environment, status: "HELD" },
+    data: { status: "QUEUED", releasedAt: ahora, detail: null },
+  });
+  if (!count) return false;
   await tx.auditLog.create({
     data: {
       organizationId,
       branchId,
       actorId,
-      entityType: produccion.count ? "FISCAL_DOCUMENT" : "FISCAL_TRIAL",
-      entityId: documento.id,
+      entityType: "FISCAL_DOCUMENT",
+      entityId: id,
       action: "LIBERADA",
       before: { status: "HELD" },
-      after: { status: "QUEUED", saleId, releasedAt: ahora.toISOString() },
+      after: {
+        status: "QUEUED",
+        environment,
+        saleId,
+        releasedAt: ahora.toISOString(),
+      },
     },
   });
   return true;

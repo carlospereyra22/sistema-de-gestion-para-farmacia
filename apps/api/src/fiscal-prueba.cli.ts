@@ -38,7 +38,9 @@ async function main(): Promise<void> {
     await import("./fiscal/arca-connection.service");
   const { ArcaSoap, arcaMessages, obj, str } =
     await import("./fiscal/arca-soap");
-  const { argentinaDate, matchesTrial, trialBody } =
+  const { argentinaDate } = await import("./fiscal/fecha-fiscal");
+  const { esPuntoValido } = await import("./fiscal/puntos-arca");
+  const { matchesTrial, trialBody } =
     await import("./fiscal/fiscal-trial.service");
   const { ultimoAutorizado } = await import("./fiscal/resolucion-incierta");
   const { readFiscalProfile } = await import("./organizations/fiscal-profile");
@@ -103,9 +105,9 @@ async function main(): Promise<void> {
     const punto = Number(
       opcion(args, "punto") ?? asociado?.number ?? puntos[0]?.number ?? 1,
     );
-    if (!Number.isInteger(punto) || punto < 1 || punto > 99999)
+    if (!esPuntoValido(punto))
       throw new Error(
-        "El punto de venta tiene que ser un número de 1 a 99999.",
+        "El punto de venta tiene que ser un número de 1 a 99998.",
       );
     log.log(
       `2. Puntos informados por ARCA: ${puntos.length ? puntos.map((p) => p.number).join(", ") : "ninguno (normal en homologación)"}. Se usa el ${punto}.`,

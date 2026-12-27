@@ -30,6 +30,7 @@ import {
   ValidateNested,
   validate,
 } from "class-validator";
+import { ALICUOTAS_IVA, type AlicuotaIva } from "@gestion/fiscal";
 import {
   MAXIMO_PAGINA_HISTORIAL,
   TAMANIO_PAGINA_HISTORIAL,
@@ -44,8 +45,8 @@ import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { SalesService } from "./sales.service";
 import { NotasCreditoService } from "./notas-credito.service";
 import { SaleFiscalOptionsDto } from "../fiscal/sale-fiscal-options";
-import { ProductionCreditService } from "../fiscal/production-credit.service";
-import { ProductionSalesService } from "../fiscal/production-sales.service";
+import { EmisionFiscalService } from "../fiscal/emision-fiscal.service";
+import { NotasFiscalesService } from "../fiscal/notas-fiscales.service";
 import {
   AllowOwnerWhenBlocked,
   AllowWhenReadOnly,
@@ -75,6 +76,9 @@ class SaleLineDto {
   @IsOptional() @IsUUID() productId?: string;
   @IsOptional() @IsString() @MinLength(3) @MaxLength(160) description?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) unitPriceMinor?: number;
+  // Concepto a mano (SISTEMA-207): su IVA y si es un servicio.
+  @IsOptional() @IsIn(ALICUOTAS_IVA) vatRate?: AlicuotaIva;
+  @IsOptional() @IsBoolean() isService?: boolean;
   @Type(() => Number) @IsInt() @Min(1) quantity!: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) discountMinor?: number;
   // Unidades de la línea vendidas como exhibidor cerrado.
@@ -300,8 +304,8 @@ class SalesHistoryQueryDto {
 export class SalesController {
   constructor(
     private readonly sales: SalesService,
-    private readonly credits: ProductionCreditService,
-    private readonly production: ProductionSalesService,
+    private readonly notasFiscales: NotasFiscalesService,
+    private readonly emision: EmisionFiscalService,
     private readonly notas: NotasCreditoService,
   ) {}
   @AllowOwnerWhenBlocked()
@@ -359,13 +363,7 @@ export class SalesController {
     @Param("documentId", ParseUUIDPipe) documentId: string,
   ) {
     assertNoEsSoporte(req);
-    return this.production.process(
-      req.auth!.sub,
-      org,
-      branch,
-      saleId,
-      documentId,
-    );
+    return this.emision.process(req.auth!.sub, org, branch, saleId, documentId);
   }
   @AllowOwnerWhenBlocked()
   @Get(":saleId/credits/:documentId/settlement")
@@ -376,7 +374,7 @@ export class SalesController {
     @Param("saleId", ParseUUIDPipe) saleId: string,
     @Param("documentId", ParseUUIDPipe) documentId: string,
   ) {
-    return this.credits.previewSettlement(
+    return this.notasFiscales.previewSettlement(
       req.auth!.sub,
       org,
       branch,
@@ -395,7 +393,7 @@ export class SalesController {
     @Body() input: SettleCreditDto,
   ) {
     assertNoEsSoporte(req);
-    return this.credits.settle(
+    return this.notasFiscales.settle(
       req.auth!.sub,
       org,
       branch,
@@ -450,7 +448,7 @@ export class SalesController {
       body?.fiscalOptions,
     );
   }
-  /** Comprobante interno → factura C, a mano y hasta 30 días después. */
+  /** Comprobante interno → factura, a mano y hasta 30 días después. */
   @Post(":saleId/invoice/emitir")
   invoiceInternal(
     @Req() req: AuthenticatedRequest,
@@ -550,6 +548,7 @@ export class SalesController {
     @Param("branchId") branchId: string,
     @Body() body: OfflineSaleDto,
   ) {
+    if (body.fiscalEnvironment === "PRODUCTION") assertNoEsSoporte(request);
     if (!body.clientOperationId)
       throw new BadRequestException(
         "La venta sin conexión necesita su identificador.",
@@ -589,6 +588,7 @@ export class SalesController {
       throw new BadRequestException("La venta firmada tiene datos inválidos.");
     if (input.deviceId !== body.deviceId)
       throw new BadRequestException("La venta no corresponde a esa PC.");
+    if (input.fiscalEnvironment === "PRODUCTION") assertNoEsSoporte(request);
     return this.sales.completeOfflineSigned(
       request.auth!.sub,
       organizationId,

@@ -68,6 +68,8 @@ módulo**, que siguen siendo la autoridad (estados, permisos, stock, cobros).
   o el de preventa (compartir, editar, pasar a reparto, entregar y cobrar,
   cancelar), en un diálogo. **Editar** un pedido de preventa abre Preventa → Nuevo
   pedido y, al terminar o cancelar, vuelve a Pedidos.
+- **Factura al entregar** (SISTEMA-207): si la empresa factura, al entregar se elige
+  Factura o comprobante interno, igual que en cada módulo.
 - **Pasar a reparto**: quien administra preventa elige pendientes de preventa con
   la casilla y los asigna juntos a un repartidor.
 - Se actualiza sola cada 20 s. Sin conexión muestra lo último que se cargó.

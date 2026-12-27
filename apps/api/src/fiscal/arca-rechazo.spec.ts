@@ -25,6 +25,13 @@ describe("problemas con ARCA al probar la conexión (SISTEMA-97)", () => {
       new BadGatewayException("No se pudo completar la comunicación con ARCA."),
     ) as UnprocessableEntityException;
     expect(error.getResponse()).toMatchObject({ error: "ARCA_SIN_RESPUESTA" });
+    // ARCA contesta que está caída: tampoco es un rechazo.
+    const caida = rechazoDeArca(
+      Object.assign(new BadGatewayException("ARCA no está disponible"), {
+        arcaFault: "ns1:wsaa.unavailable",
+      }),
+    ) as UnprocessableEntityException;
+    expect(caida.getResponse()).toMatchObject({ error: "ARCA_SIN_RESPUESTA" });
   });
 
   it("los demás errores pasan sin cambios", async () => {

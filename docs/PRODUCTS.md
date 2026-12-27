@@ -88,9 +88,11 @@ Actualización 24/10/2026: el popup de producto ofrece carga directa de foto den
 - `imageDataUrl` en crear y editar sigue cambiando sólo la principal.
 - Código: `fotos-producto.service.ts`, `fotos-producto.controller.ts`, `lib/fotos-del-producto.ts` y `product-image.tsx`.
 
-### Descripción para el catálogo online (26/12/2026, SISTEMA-204)
+### Descripción del producto (26/12/2026, SISTEMA-204; en toda la gestión desde el 27/12/2026, SISTEMA-207)
 
-- «Descripción para el catálogo online» es un texto libre de hasta 2000 caracteres que el cliente ve al tocar la foto del producto. Es opcional: vacía, no se muestra nada.
+- «Descripción del producto» es un texto libre de hasta 2000 caracteres. Es opcional: vacía, no se muestra nada.
+- Se lee al tocar la foto, debajo de los demás datos y con los renglones como se escribieron: en Productos, Listas de precios, Ventas (la lista, el producto elegido y los de la venta), Inicio, Compras, Nueva transferencia y los pedidos de preventa. En el catálogo online la lee el cliente, así que es pública.
+- Sin conexión también se ve: viene en la copia del catálogo que guarda la PC.
 - Se guarda en `Product.descripcionCatalogo`. En un producto con talles o colores vale para todas las combinaciones que se crean juntas.
 - No es la nota «Indicaciones de la farmacia» (`description`), que es interna y no sale en el catálogo.
 

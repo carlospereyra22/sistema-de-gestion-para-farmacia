@@ -145,7 +145,7 @@ export function NotasCreditoHistorial({
             options={[
               { value: "", label: "Todas" },
               { value: "INTERNA", label: "Nota interna" },
-              { value: "FACTURA", label: "Nota de crédito C" },
+              { value: "FACTURA", label: "De una factura" },
             ]}
             onChange={(valor) =>
               cambiar({
@@ -526,30 +526,32 @@ function DetalleNota({
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
-        {nota.fiscal && nota.fiscal.status !== "AUTHORIZED" && (
-          <Boton
-            variante="suave"
-            icono={<RotateCcw size={15} aria-hidden />}
-            disabled={busy}
-            onClick={() =>
-              void correr(async () => {
-                await enviarNotaCredito(
-                  token,
-                  organizationId,
-                  branchId,
-                  nota.saleId,
-                  nota.id,
-                  nota.fiscal?.status === "REJECTED",
-                );
-                onCambio();
-              })
-            }
-          >
-            {nota.fiscal.status === "REJECTED"
-              ? "Volver a emitir"
-              : "Consultar ARCA"}
-          </Boton>
-        )}
+        {nota.fiscal &&
+          nota.fiscal.status !== "AUTHORIZED" &&
+          nota.fiscal.status !== "REVIEW" && (
+            <Boton
+              variante="suave"
+              icono={<RotateCcw size={15} aria-hidden />}
+              disabled={busy}
+              onClick={() =>
+                void correr(async () => {
+                  await enviarNotaCredito(
+                    token,
+                    organizationId,
+                    branchId,
+                    nota.saleId,
+                    nota.id,
+                    nota.fiscal?.status === "REJECTED",
+                  );
+                  onCambio();
+                })
+              }
+            >
+              {nota.fiscal.status === "REJECTED"
+                ? "Volver a emitir"
+                : "Consultar ARCA"}
+            </Boton>
+          )}
         <Boton
           icono={<X size={15} aria-hidden />}
           tecla="Esc"

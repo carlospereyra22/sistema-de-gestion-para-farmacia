@@ -170,7 +170,6 @@ describe("guía para conectar Mercado Pago", () => {
 describe("comprobante al cobrar con Mercado Pago", () => {
   const con = (cambio: Partial<Parameters<typeof comprobanteDelCobro>[0]>) =>
     comprobanteDelCobro({
-      elegido: "INTERNAL",
       conMercadoPago: true,
       puedeFacturar: true,
       ...cambio,
@@ -187,5 +186,20 @@ describe("comprobante al cobrar con Mercado Pago", () => {
       con({ conMercadoPago: false, elegidoConMercadoPago: "INVOICE" }),
     ).toBe("INTERNAL");
     expect(con({ puedeFacturar: false })).toBe("INTERNAL");
+  });
+
+  it("arranca en lo que eligió la sucursal y se puede cambiar en esa venta", () => {
+    const efectivo = { conMercadoPago: false, facturaPorDefecto: true };
+    expect(con(efectivo)).toBe("INVOICE");
+    expect(con({ ...efectivo, elegido: "INTERNAL" })).toBe("INTERNAL");
+    // Una sucursal que todavía no factura sigue con comprobante interno.
+    expect(con({ ...efectivo, puedeFacturar: false })).toBe("INTERNAL");
+    expect(
+      con({
+        conMercadoPago: false,
+        facturaPorDefecto: false,
+        elegido: "INVOICE",
+      }),
+    ).toBe("INVOICE");
   });
 });

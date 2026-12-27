@@ -106,6 +106,8 @@ describe("piezas de la preventa", () => {
   it("al entregar como venta explica a dónde va el cobro", () => {
     const html = renderToStaticMarkup(
       <DialogoEntrega
+        token="t"
+        organizationId="o"
         pedido={pedido}
         contexto={contexto}
         onClose={() => undefined}

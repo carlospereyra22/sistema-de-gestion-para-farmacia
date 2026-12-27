@@ -43,6 +43,10 @@ export const RUTA_ARCHIVOS_ASISTENTE =
 export const RUTA_FOTO_FACTURA =
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/branches\/[0-9a-f-]{36}\/purchases\/leer-foto$/i;
 
+/** Constancia de la autorización en ARCA (SISTEMA-207): los bytes, hasta 10 MB. */
+export const RUTA_CONSTANCIA_ARCA =
+  /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/vinculo-arca\/constancias$/i;
+
 /**
  * El lector del cuerpo, pero si se pasa del tope contesta 413 con un mensaje
  * en castellano (si no, el error llega como "error interno").

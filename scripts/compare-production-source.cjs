@@ -11,6 +11,7 @@ const sourcePaths = [
   "apps/api/prisma/schema.prisma",
   "apps/web/src",
   "packages/contracts/src",
+  "packages/fiscal/src",
   "package.json",
   "pnpm-lock.yaml",
   "apps/api/package.json",

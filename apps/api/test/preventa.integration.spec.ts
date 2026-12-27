@@ -285,6 +285,24 @@ describe("preventa", () => {
     expect(await buscar("100%")).toEqual([]);
   });
 
+  it("cada producto lleva la descripción que escribió el negocio", async () => {
+    const f = await farmacia();
+    await f.configurar("NONE");
+    await db.product.update({
+      where: { id: f.gaseosa.id },
+      data: { descripcionCatalogo: "Botella de 2 litros, retornable" },
+    });
+    const { items } = await preventa.productos(f.vendedor.id, f.org.id, {});
+    const descripcionDe = (id: string) =>
+      items.find((p) => p.id === id)?.descripcion;
+    expect(descripcionDe(f.gaseosa.id)).toBe("Botella de 2 litros, retornable");
+    expect(
+      items
+        .filter((p) => p.id !== f.gaseosa.id)
+        .every((p) => p.descripcion === null),
+    ).toBe(true);
+  });
+
   it("el preventista baja el precio sólo si la farmacia lo habilita y nunca lo sube", async () => {
     const f = await farmacia();
     await f.configurar("NONE");
@@ -414,14 +432,7 @@ describe("preventa", () => {
     const cuentas = new AccountsService(db, new AuditService(db));
     const conFreno = new PreventaPedidosService(
       db,
-      new SalesService(
-        db,
-        new AuditService(db),
-        undefined,
-        undefined,
-        undefined,
-        cuentas,
-      ),
+      new SalesService(db, new AuditService(db), undefined, undefined, cuentas),
       cuentas,
     );
     // Una venta a cuenta que venció hace un mes y no se pagó.

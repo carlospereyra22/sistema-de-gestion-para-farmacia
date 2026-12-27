@@ -73,14 +73,7 @@ describe("óptica (esquema aislado)", () => {
     avisos = new AvisosDeOpticaService(db);
     const audit = new AuditService(db);
     cuentas = new AccountsService(db, audit);
-    ventas = new SalesService(
-      db,
-      audit,
-      undefined,
-      undefined,
-      undefined,
-      cuentas,
-    );
+    ventas = new SalesService(db, audit, undefined, undefined, cuentas);
     // Ventas sin factura: lo de ARCA no se usa.
     const sinArca = {} as never;
     notas = new NotasCreditoService(
@@ -88,7 +81,6 @@ describe("óptica (esquema aislado)", () => {
       audit,
       ventas,
       cuentas,
-      sinArca,
       sinArca,
       sinArca,
     );

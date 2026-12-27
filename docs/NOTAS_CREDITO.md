@@ -22,7 +22,7 @@ sirve sólo para hacerla:
   o transferencia (se registra lo que el operador devuelve por fuera) o, si la
   venta tiene cliente registrado, **Saldo a favor**. Se sugiere el medio con
   que se pagó.
-- Factura real: casilla de confirmación de que se emite una nota C real.
+- Factura real: casilla de confirmación de que se emite una nota de crédito real.
 - Sólo scrollea la lista de productos; los desplegables de abajo abren hacia
   arriba sin cortarse.
 - Al terminar muestra cuánto devolver, el estado en ARCA, **Imprimir** y
@@ -63,10 +63,10 @@ Una sola transacción serializable, idempotente por `requestId`:
 6. Registra la devolución (`CustomerReturn` con `creditKind`, importes, medio y
    caja; `CustomerReturnItem` con importe y si se repuso) y la auditoría
    `NOTA_CREDITO`.
-7. Si la venta se facturó, deja la nota C (13) en cola:
-   - Factura real → `FiscalDocument` CREDIT_NOTE, ya liquidada (`settledAt`).
-   - Factura de prueba → `FiscalTrial` kind CREDIT_NOTE (`creditSaleId`,
-     `originalId`).
+7. Si la venta se facturó, deja en cola su nota, con la letra y el IVA de la
+   factura (A 3, B 8, C 13; `packages/fiscal`): un `FiscalDocument`
+   CREDIT_NOTE ya liquidado (`settledAt`), en el mismo ambiente que la factura.
+   Si la factura está en revisión, primero hay que resolverla.
 
 8. Si con esta nota ya no queda nada de la venta sin devolver y cobraba un
    trabajo de óptica, el trabajo vuelve a quedar sin cobrar (`OPTICA.md`).

@@ -10,7 +10,8 @@ import { Check, Percent, Plus, Shirt, X } from "lucide-react";
 
 import { Boton } from "./boton";
 import { ConAyuda } from "./finanzas/piezas";
-import type { AlicuotaIva, PropuestaDeCodigo } from "./lib/api";
+import type { AlicuotaIva } from "@gestion/fiscal";
+import type { PropuestaDeCodigo } from "./lib/api";
 import {
   ALICUOTAS_CON_IVA,
   margenSobreCosto,

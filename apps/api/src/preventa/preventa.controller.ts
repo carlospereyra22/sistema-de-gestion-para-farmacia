@@ -32,6 +32,7 @@ import {
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { FacturaDelPedidoDto } from "../fiscal/sale-fiscal-options";
 import { PreventaComisionesService } from "./preventa-comisiones.service";
 import { PreventaPedidosService } from "./preventa-pedidos.service";
 import type { EfectoEntrega, EstadoPreventa } from "./preventa-reglas";
@@ -170,6 +171,11 @@ class EntregaDto {
   @IsUUID() requestId!: string;
   @IsString() @Matches(CENTAVOS) collectedMinor!: string;
   @IsOptional() @IsIn(MEDIOS) method?: (typeof MEDIOS)[number];
+  /** La factura elegida; sin ella, comprobante interno (SISTEMA-207). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => FacturaDelPedidoDto)
+  factura?: FacturaDelPedidoDto;
 }
 
 class CobroDto {
@@ -457,6 +463,16 @@ export class PreventaController {
       body,
       "noEntregado",
     );
+  }
+
+  /** Con qué se puede facturar el pedido al entregarlo (SISTEMA-207). */
+  @Get("pedidos/:orderId/facturacion")
+  facturacion(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) organizationId: string,
+    @Param("orderId", ParseUUIDPipe) orderId: string,
+  ) {
+    return this.pedidos.facturacion(request.auth!.sub, organizationId, orderId);
   }
 
   @Post("pedidos/:orderId/entregar")

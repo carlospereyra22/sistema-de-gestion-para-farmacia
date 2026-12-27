@@ -102,7 +102,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $source 'VERSION'), $version, [Text.UTF8Encoding]::new($false))
     # La web importa @gestion/tema y @gestion/documentos (SISTEMA-124); sin ellos no compila.
     # El catalogo online (SISTEMA-186) se verifica y compila en esta misma copia aislada.
-    foreach ($app in @('apps\api','apps\web','apps\catalogo','packages\contracts','packages\tema','packages\documentos')) {
+    foreach ($app in @('apps\api','apps\web','apps\catalogo','packages\contracts','packages\fiscal','packages\tema','packages\documentos')) {
         New-Item -ItemType Directory -Path (Join-Path $source $app) -Force | Out-Null
         foreach ($file in Get-ChildItem -LiteralPath (Join-Path $project $app) -File) {
             if ($file.Name -eq 'package.json' -or $file.Name -like 'tsconfig*.json' -or $file.Name -in @('eslint.config.mjs','eslint.config.js','jest.config.cjs','nest-cli.json','vite.config.ts','index.html','components.json','Dockerfile')) {
@@ -151,7 +151,7 @@ try {
         $catalogReady = Join-Path $stage 'netlify-catalogo-ready'
         Copy-Item -LiteralPath $catalog -Destination $catalogReady -Recurse
         $archive = Join-Path $stage 'backend.tar.gz'
-        Run $tar @('-czf',$archive,'--exclude=node_modules','--exclude=dist','--exclude=*.tsbuildinfo','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','SOURCE_REVISION','VERSION','.dockerignore','apps/api','packages/contracts','deploy/oracle','deploy/docker')
+        Run $tar @('-czf',$archive,'--exclude=node_modules','--exclude=dist','--exclude=*.tsbuildinfo','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','SOURCE_REVISION','VERSION','.dockerignore','apps/api','packages/contracts','packages/fiscal','deploy/oracle','deploy/docker')
     } finally { Pop-Location }
     if ($PrepareOnly) {
         Write-Host "PREPARACION OK: $frontend"

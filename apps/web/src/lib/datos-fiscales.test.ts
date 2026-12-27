@@ -3,9 +3,10 @@ import type { DatosDePadron, FiscalProfile } from "./api";
 import { cuitValido } from "./cuit";
 import {
   avisosDeDatosFiscales,
+  camposSinCompletar,
   fechaDeInicioValida,
+  perfilDesdeOtraEmpresa,
   perfilDesdePadron,
-  puedeContinuar,
 } from "./datos-fiscales";
 
 const HOY = new Date("2026-11-11T12:00:00Z");
@@ -42,24 +43,64 @@ describe("datos de la farmacia (SISTEMA-96)", () => {
 
   it("el borrador vacío se puede guardar, pero no seguir con errores", () => {
     expect(avisosDeDatosFiscales(vacio, HOY)).toEqual({});
-    expect(puedeContinuar({ ...vacio, cuit: "123" }, HOY)).toBe(false);
     expect(
-      puedeContinuar(
+      avisosDeDatosFiscales({ ...vacio, cuit: "123" }, HOY),
+    ).toHaveProperty("cuit");
+    expect(
+      avisosDeDatosFiscales(
         { ...vacio, cuit: "20247237837", vatCondition: "MONOTAX" },
         HOY,
       ),
-    ).toBe(true);
+    ).toEqual({});
   });
 
-  it("responsable inscripto no puede continuar: hoy sólo factura C", () => {
-    const avisos = avisosDeDatosFiscales(
-      { ...vacio, vatCondition: "REGISTERED" },
-      HOY,
-    );
-    expect(avisos.vatCondition).toContain("sólo emite factura C");
-    expect(puedeContinuar({ ...vacio, vatCondition: "REGISTERED" }, HOY)).toBe(
-      false,
-    );
+  it("marca los datos que faltan sólo mientras están vacíos", () => {
+    const faltan = ["Razón social", "CUIT", "Revisar CUIT o fecha de inicio"];
+    expect(Object.keys(camposSinCompletar(faltan, vacio))).toEqual([
+      "legalName",
+      "cuit",
+    ]);
+    expect(
+      Object.keys(camposSinCompletar(faltan, { ...vacio, legalName: "Uno" })),
+    ).toEqual(["cuit"]);
+    expect(camposSinCompletar([], vacio)).toEqual({});
+  });
+
+  it("cualquier condición frente al IVA puede seguir", () => {
+    for (const vatCondition of ["MONOTAX", "EXEMPT", "REGISTERED"])
+      expect(avisosDeDatosFiscales({ ...vacio, vatCondition }, HOY)).toEqual(
+        {},
+      );
+  });
+
+  it("copia de otra empresa todo lo que es del CUIT, también el domicilio", () => {
+    expect(
+      perfilDesdeOtraEmpresa({
+        id: "norte",
+        nombre: "Farmacia Norte",
+        cuit: "20247237837",
+        razonSocial: "Norte SRL",
+        condicionIva: "MONOTAX",
+        aConRetencion: false,
+        ingresosBrutos: "901-1",
+        inicioActividades: "2020-03-01",
+        domicilio: "Calle 123",
+        localidad: "Posadas",
+        provincia: "Misiones",
+        codigoPostal: "3300",
+      }),
+    ).toEqual({
+      cuit: "20247237837",
+      legalName: "Norte SRL",
+      vatCondition: "MONOTAX",
+      aConRetencion: false,
+      grossIncomeId: "901-1",
+      activityStart: "2020-03-01",
+      address: "Calle 123",
+      city: "Posadas",
+      province: "Misiones",
+      postalCode: "3300",
+    });
   });
 
   it("completa el perfil con el padrón sin borrar lo que el padrón no trae", () => {

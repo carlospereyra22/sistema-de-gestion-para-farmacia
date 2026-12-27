@@ -8,8 +8,15 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  X,
+} from "lucide-react";
+import {
+  aniosAlrededor,
   aTexto,
   comparar,
   desdeTexto,
@@ -17,6 +24,7 @@ import {
   formatoCorto,
   formatoLargo,
   hoy as hoyDelDia,
+  MESES_CORTOS,
   nombreDelMes,
   semanasDelMes,
   sumarDias,
@@ -26,10 +34,46 @@ import {
 
 const DIAS_SEMANA = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"];
 
+/** Días de un mes, meses de un año o años: para llegar rápido a uno lejano. */
+type Vista = "dias" | "meses" | "anios";
+/** Un mes o un año para elegir. */
+type Casillero = {
+  texto: string;
+  nombre: string;
+  conFoco: boolean;
+  elegido: boolean;
+  actual: boolean;
+  bloqueado: boolean;
+  alElegir: () => void;
+};
+const CASILLERO =
+  "grid place-items-center rounded-lg tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:text-slate-200";
+const colorDe = (casillero: {
+  elegido: boolean;
+  actual: boolean;
+  /** De otro mes: completa la semana. */
+  apagado?: boolean;
+}) =>
+  casillero.elegido
+    ? "bg-teal-700 font-semibold text-white shadow-sm"
+    : casillero.actual
+      ? "font-semibold text-teal-700 ring-1 ring-inset ring-teal-300 hover:bg-teal-50"
+      : casillero.apagado
+        ? "text-slate-300 hover:bg-slate-50"
+        : "text-slate-700 hover:bg-teal-50 hover:text-teal-800";
+/** Cuántos meses avanza cada flecha de arriba. */
+const PASO: Record<Vista, number> = { dias: 1, meses: 12, anios: 144 };
+const QUE_AVANZA: Record<Vista, [anterior: string, siguiente: string]> = {
+  dias: ["Mes anterior", "Mes siguiente"],
+  meses: ["Año anterior", "Año siguiente"],
+  anios: ["Años anteriores", "Años siguientes"],
+};
+
 /**
  * Selector de fecha del sistema (SISTEMA-110). Reemplaza a <input type=date>:
  * mismo campo que ProductFilterSelect (blanco, ícono teal, etiqueta arriba y
- * valor abajo) y un calendario propio, en español y empezando el lunes.
+ * valor abajo) y un calendario propio, en español y empezando el lunes. Tocando
+ * el mes se elige primero el año y después el mes (SISTEMA-207).
  * El valor es el texto "AAAA-MM-DD" de siempre, o "" sin fecha.
  */
 export function SelectorFecha({
@@ -70,6 +114,7 @@ export function SelectorFecha({
   // hay uno): así un diálogo con bordes recortados no lo corta.
   const [posicion, setPosicion] = useState<CSSProperties>({});
   const [foco, setFoco] = useState<Dia>(() => elegido ?? hoyDelDia());
+  const [vista, setVista] = useState<Vista>("dias");
   const hoy = hoyDelDia();
   const fueraDeRango = (dia: Dia) =>
     (minimo && comparar(dia, minimo) < 0) ||
@@ -80,7 +125,7 @@ export function SelectorFecha({
     if (!bounds) return;
     // Medidas del calendario (w-[16.5rem]) y margen al borde del bloque.
     const ANCHO = 264;
-    const ALTO = 318;
+    const ALTO = 328;
     const margen = 8;
     // El calendario no sale del bloque donde está (el diálogo abierto o, si
     // no hay, la ventana).
@@ -107,6 +152,7 @@ export function SelectorFecha({
         : { left: izquierda, top: bounds.bottom + 6 },
     );
     setFoco(elegido ?? hoy);
+    setVista("dias");
     setAbierto(true);
   };
   const dentro = (nodo: EventTarget | null) =>
@@ -137,24 +183,33 @@ export function SelectorFecha({
       window.removeEventListener("resize", alDesplazar);
     };
   }, [abierto]);
-  // El día con foco recibe el foco del teclado al moverse con las flechas.
+  // El casillero con foco recibe el del teclado al moverse con las flechas.
   useEffect(() => {
     if (!abierto) return;
-    grilla.current
-      ?.querySelector<HTMLButtonElement>(`[data-dia="${aTexto(foco)}"]`)
-      ?.focus();
-  }, [abierto, foco]);
+    grilla.current?.querySelector<HTMLButtonElement>("[data-foco]")?.focus();
+  }, [abierto, foco, vista]);
 
+  /** De a un casillero: un día, un mes o un año. */
+  const correr = (lugares: number) =>
+    vista === "dias"
+      ? sumarDias(foco, lugares)
+      : sumarMeses(foco, vista === "meses" ? lugares : lugares * 12);
+  const pasar = (paginas: number) => sumarMeses(foco, paginas * PASO[vista]);
   const teclas = (event: KeyboardEvent) => {
+    const porFila = vista === "dias" ? 7 : 3;
     const mover: Record<string, () => Dia> = {
-      ArrowLeft: () => sumarDias(foco, -1),
-      ArrowRight: () => sumarDias(foco, 1),
-      ArrowUp: () => sumarDias(foco, -7),
-      ArrowDown: () => sumarDias(foco, 7),
-      PageUp: () => sumarMeses(foco, -1),
-      PageDown: () => sumarMeses(foco, 1),
-      Home: () => sumarDias(foco, -diaDeLaSemana(foco)),
-      End: () => sumarDias(foco, 6 - diaDeLaSemana(foco)),
+      ArrowLeft: () => correr(-1),
+      ArrowRight: () => correr(1),
+      ArrowUp: () => correr(-porFila),
+      ArrowDown: () => correr(porFila),
+      PageUp: () => pasar(-1),
+      PageDown: () => pasar(1),
+      ...(vista === "dias"
+        ? {
+            Home: () => sumarDias(foco, -diaDeLaSemana(foco)),
+            End: () => sumarDias(foco, 6 - diaDeLaSemana(foco)),
+          }
+        : {}),
     };
     const siguiente = mover[event.key];
     if (siguiente) {
@@ -169,6 +224,49 @@ export function SelectorFecha({
   };
 
   const semanas = semanasDelMes(foco.anio, foco.mes);
+  const anios = aniosAlrededor(foco.anio);
+  const titulo =
+    vista === "dias"
+      ? nombreDelMes(foco.anio, foco.mes)
+      : vista === "meses"
+        ? String(foco.anio)
+        : `${anios[0]} a ${anios.at(-1)}`;
+  // Un mes o un año entero fuera de lo permitido no se puede elegir.
+  const casilleros: Casillero[] =
+    vista === "meses"
+      ? MESES_CORTOS.map((texto, indice) => {
+          const primero = { anio: foco.anio, mes: indice + 1, dia: 1 };
+          const ultimo = sumarDias(sumarMeses(primero, 1), -1);
+          return {
+            texto,
+            nombre: nombreDelMes(foco.anio, indice + 1),
+            conFoco: foco.mes === indice + 1,
+            elegido: elegido?.anio === foco.anio && elegido.mes === indice + 1,
+            actual: hoy.anio === foco.anio && hoy.mes === indice + 1,
+            bloqueado: Boolean(
+              (minimo && comparar(ultimo, minimo) < 0) ||
+              (maximo && comparar(primero, maximo) > 0),
+            ),
+            alElegir: () => {
+              setFoco(sumarMeses(foco, indice + 1 - foco.mes));
+              setVista("dias");
+            },
+          };
+        })
+      : anios.map((anio) => ({
+          texto: String(anio),
+          nombre: String(anio),
+          conFoco: foco.anio === anio,
+          elegido: elegido?.anio === anio,
+          actual: hoy.anio === anio,
+          bloqueado: Boolean(
+            (minimo && anio < minimo.anio) || (maximo && anio > maximo.anio),
+          ),
+          alElegir: () => {
+            setFoco(sumarMeses(foco, (anio - foco.anio) * 12));
+            setVista("meses");
+          },
+        }));
   return (
     <div
       ref={root}
@@ -229,22 +327,35 @@ export function SelectorFecha({
             <div className="mb-1.5 flex items-center justify-between">
               <button
                 type="button"
-                aria-label="Mes anterior"
-                onClick={() => setFoco(sumarMeses(foco, -1))}
+                aria-label={QUE_AVANZA[vista][0]}
+                onClick={() => setFoco(pasar(-1))}
                 className="grid size-7 place-items-center rounded-lg text-teal-700 hover:bg-teal-50"
               >
                 <ChevronLeft size={16} aria-hidden />
               </button>
-              <p
-                aria-live="polite"
-                className="text-sm font-semibold text-slate-800"
-              >
-                {nombreDelMes(foco.anio, foco.mes)}
-              </p>
               <button
                 type="button"
-                aria-label="Mes siguiente"
-                onClick={() => setFoco(sumarMeses(foco, 1))}
+                aria-label={
+                  vista === "anios"
+                    ? "Volver a los días"
+                    : `${titulo}: elegir otro año`
+                }
+                onClick={() => setVista(vista === "anios" ? "dias" : "anios")}
+                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-slate-800 hover:bg-teal-50 hover:text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-600"
+              >
+                <span aria-live="polite" className="text-sm font-semibold">
+                  {titulo}
+                </span>
+                <ChevronDown
+                  size={14}
+                  aria-hidden
+                  className={`text-teal-700 ${vista === "anios" ? "rotate-180" : ""}`}
+                />
+              </button>
+              <button
+                type="button"
+                aria-label={QUE_AVANZA[vista][1]}
+                onClick={() => setFoco(pasar(1))}
                 className="grid size-7 place-items-center rounded-lg text-teal-700 hover:bg-teal-50"
               >
                 <ChevronRight size={16} aria-hidden />
@@ -253,50 +364,64 @@ export function SelectorFecha({
             <div
               ref={grilla}
               role="grid"
-              aria-label={nombreDelMes(foco.anio, foco.mes)}
-              className="grid grid-cols-7 gap-0.5"
+              aria-label={titulo}
+              className={`grid h-[13.9375rem] gap-0.5 ${vista === "dias" ? "grid-cols-7" : "grid-cols-3 grid-rows-4"}`}
             >
-              {DIAS_SEMANA.map((dia) => (
-                <span
-                  key={dia}
-                  role="columnheader"
-                  className="pb-1 text-center text-[10px] font-semibold uppercase tracking-wide text-slate-400"
-                >
-                  {dia}
-                </span>
-              ))}
-              {semanas.flat().map((dia) => {
-                const texto = aTexto(dia);
-                const delMes = dia.mes === foco.mes;
-                const esElegido = elegido && comparar(dia, elegido) === 0;
-                const esHoy = comparar(dia, hoy) === 0;
-                const bloqueado = Boolean(fueraDeRango(dia));
-                return (
+              {vista !== "dias" &&
+                casilleros.map((casillero) => (
                   <button
-                    key={texto}
+                    key={casillero.texto}
                     type="button"
                     role="gridcell"
-                    data-dia={texto}
-                    tabIndex={comparar(dia, foco) === 0 ? 0 : -1}
-                    disabled={bloqueado}
-                    aria-label={formatoLargo(dia)}
-                    aria-selected={Boolean(esElegido)}
-                    aria-current={esHoy ? "date" : undefined}
-                    onClick={() => elegir(dia)}
-                    className={`grid h-8 place-items-center rounded-lg text-[13px] tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:text-slate-200 ${
-                      esElegido
-                        ? "bg-teal-700 font-semibold text-white shadow-sm"
-                        : esHoy
-                          ? "font-semibold text-teal-700 ring-1 ring-inset ring-teal-300 hover:bg-teal-50"
-                          : delMes
-                            ? "text-slate-700 hover:bg-teal-50 hover:text-teal-800"
-                            : "text-slate-300 hover:bg-slate-50"
-                    }`}
+                    data-foco={casillero.conFoco || undefined}
+                    tabIndex={casillero.conFoco ? 0 : -1}
+                    disabled={casillero.bloqueado}
+                    aria-label={casillero.nombre}
+                    aria-selected={casillero.elegido}
+                    aria-current={casillero.actual ? "date" : undefined}
+                    onClick={casillero.alElegir}
+                    className={`${CASILLERO} text-sm ${colorDe(casillero)}`}
                   >
-                    {dia.dia}
+                    {casillero.texto}
                   </button>
-                );
-              })}
+                ))}
+              {vista === "dias" &&
+                DIAS_SEMANA.map((dia) => (
+                  <span
+                    key={dia}
+                    role="columnheader"
+                    className="pb-1 text-center text-[10px] font-semibold uppercase tracking-wide text-slate-400"
+                  >
+                    {dia}
+                  </span>
+                ))}
+              {vista === "dias" &&
+                semanas.flat().map((dia) => {
+                  const texto = aTexto(dia);
+                  const delMes = dia.mes === foco.mes;
+                  const esElegido = Boolean(
+                    elegido && comparar(dia, elegido) === 0,
+                  );
+                  const esHoy = comparar(dia, hoy) === 0;
+                  const conFoco = comparar(dia, foco) === 0;
+                  return (
+                    <button
+                      key={texto}
+                      type="button"
+                      role="gridcell"
+                      data-foco={conFoco || undefined}
+                      tabIndex={conFoco ? 0 : -1}
+                      disabled={Boolean(fueraDeRango(dia))}
+                      aria-label={formatoLargo(dia)}
+                      aria-selected={esElegido}
+                      aria-current={esHoy ? "date" : undefined}
+                      onClick={() => elegir(dia)}
+                      className={`${CASILLERO} h-8 text-[13px] ${colorDe({ elegido: esElegido, actual: esHoy, apagado: !delMes })}`}
+                    >
+                      {dia.dia}
+                    </button>
+                  );
+                })}
             </div>
             <div className="mt-1.5 flex items-center justify-between border-t border-slate-100 pt-1.5">
               <button

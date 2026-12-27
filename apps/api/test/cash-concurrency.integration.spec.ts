@@ -5,7 +5,6 @@ import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma/prisma.service";
 import type { EnvironmentService } from "../src/config/environment.service";
 import { CashService } from "../src/cash/cash.service";
-import { findOwnOpenSession } from "../src/cash/own-open-session";
 import { AuditService } from "../src/audit/audit.service";
 
 describe("cash concurrency on an isolated synthetic schema", () => {
@@ -332,7 +331,7 @@ describe("cash concurrency on an isolated synthetic schema", () => {
       ).rejects.toThrow();
     });
   });
-  describe("una caja abierta por usuario", () => {
+  describe("varias cajas abiertas por persona", () => {
     const openOn = (
       service: CashService,
       args: readonly [string, string, string],
@@ -376,121 +375,78 @@ describe("cash concurrency on an isolated synthetic schema", () => {
         openOn(f.services[0]!, segundo, other.id),
       ).resolves.toBeDefined();
     });
-    it("serializa dos aperturas del mismo usuario en cajas distintas", async () => {
-      const f = await fixture();
-      const other = await secondRegister(f.branch.id);
-      const results = await Promise.allSettled([
-        openOn(f.services[0]!, f.args, f.register.id),
-        openOn(f.services[1]!, f.args, other.id),
-      ]);
-      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-      expect(
-        await first.cashSession.count({
-          where: { openedById: f.user.id, closedAt: null },
-        }),
-      ).toBe(1);
-    });
-    it("una apertura espera a que termine la otra del mismo usuario", async () => {
-      const f = await fixture();
-      const other = await secondRegister(f.branch.id);
-      let release = () => {};
-      const gate = new Promise<void>((resolve) => (release = resolve));
-      let markLocked = () => {};
-      const locked = new Promise<void>((resolve) => (markLocked = resolve));
-      // Mantiene la primera apertura sin confirmar: sin bloqueo, la segunda
-      // no vería esta sesión y abriría una caja de más.
-      const holder = first.$transaction(
-        async (tx) => {
-          await findOwnOpenSession(tx, f.user.id, f.org.id);
-          await tx.cashSession.create({
-            data: {
-              cashRegisterId: f.register.id,
-              openedById: f.user.id,
-              openingAmountMinor: 0n,
-            },
-          });
-          markLocked();
-          await gate;
-        },
-        { timeout: 20000 },
-      );
-      await locked;
-      const attempt = openOn(f.services[1]!, f.args, other.id).then(
-        () => "abrió",
-        (cause: Error) => cause.message,
-      );
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      release();
-      await holder;
-      await expect(attempt).resolves.toContain("Ya tenés abierta");
-    });
-    it("rechaza una segunda caja y la permite después de cerrar", async () => {
+    it("abre varias cajas, también en otra sucursal", async () => {
       const f = await fixture();
       const service = f.services[0]!;
-      const other = await secondRegister(f.branch.id);
-      const session = await f.open();
-      await expect(openOn(service, f.args, other.id)).rejects.toThrow(
-        "Ya tenés abierta Test en Test",
-      );
-      await service.close(...f.args, session.id, {
-        closingAmountMinor: 10000,
-        expectedAmountMinor: 10000,
-      });
-      await expect(openOn(service, f.args, other.id)).resolves.toBeDefined();
-    });
-    it("también rechaza una caja de otra sucursal de la organización", async () => {
-      const f = await fixture();
       const norte = await first.branch.create({
         data: { organizationId: f.org.id, name: "Norte", code: "NORTE" },
       });
       await first.userBranch.create({
         data: { userId: f.user.id, branchId: norte.id },
       });
-      const other = await secondRegister(norte.id);
+      const segunda = await secondRegister(f.branch.id);
+      const deNorte = await secondRegister(norte.id);
       await f.open();
-      await expect(
-        openOn(f.services[0]!, [f.user.id, f.org.id, norte.id], other.id),
-      ).rejects.toThrow("Ya tenés abierta Test en Test");
-    });
-    it("no cuenta las sesiones cerradas ni las de otra organización", async () => {
-      const f = await fixture();
-      const session = await f.open();
-      await f.services[0]!.close(...f.args, session.id, {
-        closingAmountMinor: 10000,
-        expectedAmountMinor: 10000,
-      });
-      const ajena = await fixture();
-      await first.userOrganization.create({
-        data: { organizationId: ajena.org.id, userId: f.user.id },
-      });
-      await ajena.open();
-      await expect(f.open()).resolves.toBeDefined();
-    });
-    it("deja operar las sesiones que ya estaban abiertas de más", async () => {
-      const f = await fixture();
-      const service = f.services[0]!;
-      const other = await secondRegister(f.branch.id);
-      const session = await f.open();
-      const previa = await first.cashSession.create({
-        data: {
-          cashRegisterId: other.id,
-          openedById: f.user.id,
-          openingAmountMinor: 0n,
-        },
-      });
-      await service.close(...f.args, previa.id, {
-        closingAmountMinor: 0,
-        expectedAmountMinor: 0,
-      });
-      await service.close(...f.args, session.id, {
-        closingAmountMinor: 10000,
-        expectedAmountMinor: 10000,
-      });
+      await openOn(service, f.args, segunda.id);
+      await openOn(service, [f.user.id, f.org.id, norte.id], deNorte.id);
       expect(
         await first.cashSession.count({
           where: { openedById: f.user.id, closedAt: null },
         }),
-      ).toBe(0);
+      ).toBe(3);
+      const { sessions } = await service.list(...f.args);
+      expect(sessions.map((row) => row.openedByCurrentUser)).toEqual([
+        true,
+        true,
+      ]);
+      // Cada caja sigue teniendo una sola sesión abierta.
+      await expect(openOn(service, f.args, segunda.id)).rejects.toThrow(
+        "Esta caja ya tiene una sesión abierta.",
+      );
+    });
+    it("abre dos cajas distintas a la vez sin trabarse", async () => {
+      const f = await fixture();
+      const other = await secondRegister(f.branch.id);
+      await Promise.all([
+        openOn(f.services[0]!, f.args, f.register.id),
+        openOn(f.services[1]!, f.args, other.id),
+      ]);
+      expect(
+        await first.cashSession.count({
+          where: { openedById: f.user.id, closedAt: null },
+        }),
+      ).toBe(2);
+    });
+    it("cada caja lleva su efectivo y se cierra por separado", async () => {
+      const f = await fixture();
+      const service = f.services[0]!;
+      const other = await secondRegister(f.branch.id);
+      const mostrador = await f.open();
+      const perfumeria = await openOn(service, f.args, other.id);
+      const ingreso = (sessionId: string, amountMinor: number) =>
+        service.movement(...f.args, sessionId, {
+          type: "IN",
+          amountMinor,
+          reason: "Cambio",
+          clientOperationId: randomUUID(),
+        });
+      await ingreso(mostrador.id, 500);
+      await ingreso(perfumeria.id, 700);
+      const esperado = async (id: string) =>
+        (await service.list(...f.args)).sessions.find((row) => row.id === id)
+          ?.expectedAmountMinor;
+      expect(await esperado(mostrador.id)).toBe("10500");
+      expect(await esperado(perfumeria.id)).toBe("700");
+      await service.close(...f.args, mostrador.id, {
+        closingAmountMinor: 10500,
+        expectedAmountMinor: 10500,
+      });
+      // Cerrar una no toca a la otra.
+      const abiertas = await first.cashSession.findMany({
+        where: { openedById: f.user.id, closedAt: null },
+      });
+      expect(abiertas.map(({ id }) => id)).toEqual([perfumeria.id]);
+      expect(await esperado(perfumeria.id)).toBe("700");
     });
     it("permite dos usuarios con cajas abiertas e informa cuál es propia", async () => {
       const f = await fixture();

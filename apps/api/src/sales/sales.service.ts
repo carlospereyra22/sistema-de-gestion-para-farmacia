@@ -67,6 +67,11 @@ import { stockAvailability } from "../inventory/stock-availability";
 import { allocateSaleLots } from "./sale-lot-allocation";
 import type { OpticaEnLaVenta, ThermalTicket } from "@gestion/contracts";
 import {
+  nombreDelTipo,
+  tiposQueEmite,
+  type AlicuotaIva,
+} from "@gestion/fiscal";
+import {
   bloquearTrabajos,
   cobroDeLaVenta,
   enlazarTrabajos,
@@ -96,20 +101,25 @@ import {
   type OfertaAplicadaEnPc,
 } from "./sale-offers";
 import type {
+  FacturaDelPedido,
+  FacturacionDelPedido,
   SaleFiscalOptions,
   SaleFiscalCapabilities,
 } from "@gestion/contracts";
-import { readFiscalProfile } from "../organizations/fiscal-profile";
-import { fiscalReadiness } from "../organizations/fiscal-readiness";
 import { organizationTicketStore } from "../organizations/ticket-header";
-import { FiscalSalesService } from "../fiscal/fiscal-sales.service";
-import { ProductionSalesService } from "../fiscal/production-sales.service";
-import { ProductionConfigurationService } from "../fiscal/production-configuration.service";
-import { productionIssuanceAvailable } from "../fiscal/production-document";
+import { ConfiguracionFiscalService } from "../fiscal/configuracion-fiscal.service";
+import { EmisionFiscalService } from "../fiscal/emision-fiscal.service";
+import {
+  facturaEnLista,
+  facturaPorAmbiente,
+} from "../fiscal/factura-de-la-venta";
+import { alicuotaDe } from "../fiscal/importes-del-comprobante";
+import { productionIssuanceAvailable } from "../fiscal/production-issuance";
 import { firmaValida } from "./firma-venta";
 import { sesionReal } from "../cash/offline-cash";
 import { obj, str, list } from "../fiscal/arca-soap";
 import { sinClaveRegistrada } from "./operacion-firmada";
+import { exigirMismaVenta, huellaDeVenta } from "./operacion-repetida";
 
 export type SaleInput = {
   fiscalEnvironment?: "HOMOLOGATION" | "PRODUCTION";
@@ -126,6 +136,9 @@ export type SaleInput = {
     unitPriceMinor?: number;
     quantity: number;
     discountMinor?: number;
+    /** Sólo en conceptos a mano: su IVA y si es un servicio (SISTEMA-207). */
+    vatRate?: AlicuotaIva;
+    isService?: boolean;
     expectedUnitPriceMinor?: string;
     requestedUnitPriceMinor?: number;
     /** Aumento general repartido por unidad (SISTEMA-184), en centavos. */
@@ -168,7 +181,10 @@ export type SaleInput = {
   optica?: OpticaEnLaVenta;
 };
 
-/** Venta pedida por otro módulo: siempre comprobante interno y con clave de reintento. */
+/**
+ * Venta pedida por otro módulo, con clave de reintento. Sale con comprobante
+ * interno, salvo que al entregar se haya elegido factura (SISTEMA-207).
+ */
 export type ModuleSaleInput = Omit<
   SaleInput,
   | "fiscalEnvironment"
@@ -183,13 +199,27 @@ export type ModuleSaleInput = Omit<
   | "prizeCode"
   | "expectedPrizeDiscountMinor"
   | "optica"
-> & { clientOperationId: string };
+> & { clientOperationId: string; factura?: FacturaDelPedido };
 
 export type OfflineSaleInput = SaleInput & {
   clientOperationId: string;
   occurredAt: string;
   deviceId: string;
 };
+
+/** La factura de un pedido, como la pide una venta del mostrador. */
+const comoVentaFacturada = (
+  factura: FacturaDelPedido | undefined,
+): Partial<SaleInput> =>
+  factura
+    ? {
+        documentType: "INVOICE",
+        fiscalEnvironment: factura.environment,
+        confirmHomologation: factura.environment === "HOMOLOGATION",
+        confirmProduction: factura.environment === "PRODUCTION",
+        fiscalOptions: factura.options,
+      }
+    : {};
 
 /** Lo que queda a cuenta corriente entre los pagos de una venta. */
 const aCuentaDe = (pagos: SaleInput["payments"]) =>
@@ -200,15 +230,27 @@ const aCuentaDe = (pagos: SaleInput["payments"]) =>
 /** Corta la transacción de un ensayo: la venta era válida y no se guarda nada. */
 class EnsayoCompleto extends Error {}
 
+/** Lo que `serialize` pasa a texto para la web. */
+type VentaConImportes = {
+  totalMinor: bigint;
+  pointsDiscountMinor: bigint;
+  items: {
+    unitPriceMinor: bigint;
+    discountMinor: bigint;
+    offerDiscountMinor: bigint;
+    pointsDiscountMinor: bigint;
+    listUnitPriceMinor: bigint | null;
+  }[];
+  payments: { amountMinor: bigint }[];
+};
+
 @Injectable()
 export class SalesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    @Optional() private readonly fiscal?: FiscalSalesService,
-    @Optional() private readonly production?: ProductionSalesService,
-    @Optional()
-    private readonly productionConfiguration?: ProductionConfigurationService,
+    @Optional() private readonly emision?: EmisionFiscalService,
+    @Optional() private readonly configuracion?: ConfiguracionFiscalService,
     /** Para descontar el saldo a favor del cliente (SISTEMA-110). */
     @Optional() private readonly accounts?: AccountsService,
     /** Puntos de clientes (SISTEMA-129): suma, canje y reversión. */
@@ -227,70 +269,77 @@ export class SalesService {
   ): Promise<SaleFiscalCapabilities> {
     await this.assert(actor, org, "SALE_MANAGE");
     await this.ensureBranch(org, branch);
-    const organization = await this.prisma.organization.findUniqueOrThrow({
-      where: { id: org },
-    });
-    const supported = ["MONOTAX", "EXEMPT"].includes(
-      readFiscalProfile(organization.fiscalProfile).vatCondition,
-    );
-    const activated = await this.prisma.fiscalProductionConfiguration.findFirst(
-      { where: { organizationId: org, branchId: branch, enabled: true } },
-    );
-    if (activated) {
-      try {
-        if (!this.productionConfiguration) throw new Error();
-        await this.productionConfiguration.validate(this.prisma, org, branch);
-        return {
-          environment: "PRODUCTION",
-          voucherTypes: [{ code: 11, label: "Factura C" }],
-          reason: null,
-        };
-      } catch {
-        return {
-          environment: "PRODUCTION",
-          voucherTypes: [],
-          reason:
-            "La sucursal tiene producción activada, pero falta verificar su disponibilidad, certificado o perfil. No se vuelve a pruebas automáticamente.",
-        };
-      }
-    }
-    const profile = readFiscalProfile(organization.fiscalProfile);
-    const [points, credential] = await Promise.all([
-      this.prisma.fiscalPoint.findMany({
-        where: {
-          organizationId: org,
-          branchId: branch,
-          environment: "HOMOLOGATION",
-          active: true,
+    return this.capacidadesFiscales(org, branch);
+  }
+
+  /**
+   * Con qué se puede facturar un pedido y a quién (SISTEMA-207). El permiso para
+   * entregarlo lo revisa cada módulo, como al registrar la venta.
+   */
+  async facturacionDelPedido(
+    org: string,
+    branch: string,
+    customerId: string,
+    esperaCaja: boolean,
+  ): Promise<FacturacionDelPedido> {
+    const [capabilities, cliente] = await Promise.all([
+      this.capacidadesFiscales(org, branch),
+      this.prisma.customer.findFirst({
+        where: { id: customerId, organizationId: org },
+        select: {
+          id: true,
+          name: true,
+          document: true,
+          billingName: true,
+          billingTaxId: true,
+          billingVatCondition: true,
+          billingAddress: true,
+          billingCity: true,
+          billingProvince: true,
         },
-      }),
-      this.prisma.fiscalCredential.findUnique({
-        where: {
-          organizationId_environment: {
-            organizationId: org,
-            environment: "HOMOLOGATION",
-          },
-        },
-        select: { certificate: true, expiresAt: true, representedCuit: true },
       }),
     ]);
-    const configured = Boolean(
-      fiscalReadiness(profile, 1).checks[0]?.ready &&
-      points.length === 1 &&
-      credential?.certificate &&
-      credential.expiresAt &&
-      credential.expiresAt.getTime() > Date.now() &&
-      credential.representedCuit === profile.cuit,
+    if (!cliente) throw new NotFoundException("El cliente no está disponible.");
+    return { capabilities, cliente, esperaCaja };
+  }
+
+  private async capacidadesFiscales(
+    org: string,
+    branch: string,
+  ): Promise<SaleFiscalCapabilities> {
+    // Una sucursal activada no vuelve a las pruebas aunque hoy no pueda
+    // facturar: se muestra el motivo.
+    const activada = await this.prisma.fiscalProductionConfiguration.findFirst({
+      where: { organizationId: org, branchId: branch, enabled: true },
+      select: { id: true },
+    });
+    const environment = activada ? "PRODUCTION" : "HOMOLOGATION";
+    const datos = await this.configuracion?.paraVender(
+      org,
+      branch,
+      environment,
     );
+    if (!datos?.emisor)
+      return {
+        environment,
+        voucherTypes: [],
+        reason: datos?.reason ?? "La facturación no está disponible.",
+      };
+    const { condicionIva, aConRetencion = false } = datos.emisor;
+    const { invoiceByDefault } = await this.prisma.branch.findFirstOrThrow({
+      where: { id: branch, organizationId: org },
+      select: { invoiceByDefault: true },
+    });
     return {
-      environment: "HOMOLOGATION",
-      voucherTypes:
-        supported && configured ? [{ code: 11, label: "Factura C" }] : [],
-      reason: supported
-        ? configured
-          ? null
-          : "Completá el perfil fiscal, el certificado vigente y el punto de venta de esta sucursal en Organización → Facturación."
-        : "El circuito de Ventas admite factura C para monotributo/exento. Otros tipos requieren configurar los impuestos del emisor y los productos.",
+      environment,
+      voucherTypes: tiposQueEmite(datos.emisor).map((code) => ({
+        code,
+        label: nombreDelTipo(code),
+      })),
+      emisor: { condicionIva, aConRetencion },
+      point: datos.point,
+      facturaPorDefecto: invoiceByDefault,
+      reason: null,
     };
   }
 
@@ -301,24 +350,15 @@ export class SalesService {
         where: { organizationId, branchId },
         orderBy: { createdAt: "desc" },
         take: 200,
+        omit: { requestHash: true },
         include: {
           items: true,
           payments: true,
-          fiscalTrial: true,
           // El historial muestra el número de ARCA de la factura (SISTEMA-64).
-          fiscalDocuments: {
-            where: { kind: "INVOICE" },
-            select: {
-              status: true,
-              point: true,
-              number: true,
-              voucherType: true,
-              deferredReason: true,
-            },
-          },
+          fiscalDocuments: facturaEnLista,
         },
       })
-      .then((sales) => sales.map((sale) => this.serialize(sale)));
+      .then((sales) => sales.map((sale) => this.conFactura(sale)));
   }
 
   /**
@@ -345,10 +385,10 @@ export class SalesService {
         ],
         skip: (page - 1) * pageSize,
         take: pageSize,
+        omit: { requestHash: true },
         include: {
           items: true,
           payments: true,
-          fiscalTrial: true,
           // Qué ofertas se aplicaron, para el detalle del historial.
           offers: {
             orderBy: { createdAt: "asc" },
@@ -369,18 +409,7 @@ export class SalesService {
               },
             },
           },
-          fiscalDocuments: {
-            where: { kind: "INVOICE" },
-            select: {
-              status: true,
-              point: true,
-              number: true,
-              voucherType: true,
-              deferredReason: true,
-              // Motivo de un rechazo de ARCA (SISTEMA-129).
-              detail: true,
-            },
-          },
+          fiscalDocuments: facturaEnLista,
           // Para marcar en el historial las ventas con nota de crédito.
           customerReturns: {
             where: { creditKind: { not: null } },
@@ -533,7 +562,7 @@ export class SalesService {
             : { tipo: "MOSTRADOR" as const, numero: null };
     return {
       items: sales.map(({ customerReturns, ...sale }) => ({
-        ...this.serialize(sale),
+        ...this.conFactura(sale),
         origen: origen(sale),
         items: this.serialize(sale).items.map((item) => ({
           ...item,
@@ -574,45 +603,21 @@ export class SalesService {
       organizationId,
       process ? "SALE_MANAGE" : "SALE_READ",
     );
-    const sale = await this.prisma.sale.findFirst({
-      where: { id: saleId, organizationId, branchId },
-      include: { fiscalTrial: true },
+    // Los dos ambientes: la web avisa si es de prueba.
+    const document = await this.prisma.fiscalDocument.findFirst({
+      where: {
+        sourceSaleId: saleId,
+        organizationId,
+        branchId,
+        kind: "INVOICE",
+      },
     });
-    if (sale && this.production) {
-      const document = await this.prisma.fiscalDocument.findFirst({
-        where: {
-          sourceSaleId: saleId,
-          organizationId,
-          branchId,
-          kind: "INVOICE",
-        },
-      });
-      if (document)
-        return {
-          ...(process
-            ? await this.production.process(
-                actorId,
-                organizationId,
-                branchId,
-                saleId,
-              )
-            : this.production.present(document)),
-          ticket: await this.buildTicket(
-            organizationId,
-            branchId,
-            saleId,
-            true,
-          ),
-        };
-    }
-    if (!sale?.fiscalTrial)
-      throw new NotFoundException("Factura de homologación no encontrada.");
-    const trial =
-      process && this.fiscal
-        ? await this.fiscal.process(actorId, organizationId, branchId, saleId)
-        : sale.fiscalTrial;
+    if (!document || !this.emision)
+      throw new NotFoundException("La venta no tiene factura.");
     return {
-      ...trial,
+      ...(process
+        ? await this.emision.process(actorId, organizationId, branchId, saleId)
+        : this.emision.present(document)),
       ticket: await this.buildTicket(organizationId, branchId, saleId, true),
     };
   }
@@ -630,41 +635,16 @@ export class SalesService {
     fiscalOptions?: SaleFiscalOptions,
   ) {
     await this.assert(actorId, organizationId, "SALE_MANAGE");
-    const sale = await this.prisma.sale.findFirst({
-      where: { id: saleId, organizationId, branchId },
-      include: { fiscalTrial: true },
-    });
-    if (!sale) throw new NotFoundException("Venta no encontrada.");
-    const document = this.production
-      ? await this.prisma.fiscalDocument.findFirst({
-          where: {
-            sourceSaleId: saleId,
-            organizationId,
-            branchId,
-            kind: "INVOICE",
-          },
-          select: { id: true },
-        })
-      : null;
-    if (document && this.production)
-      await this.production.requeue(
-        actorId,
-        organizationId,
-        branchId,
-        saleId,
-        undefined,
-        fiscalOptions,
-      );
-    else if (sale.fiscalTrial && this.fiscal)
-      await this.fiscal.requeue(
-        actorId,
-        organizationId,
-        branchId,
-        saleId,
-        undefined,
-        fiscalOptions,
-      );
-    else throw new NotFoundException("La venta no tiene factura.");
+    if (!this.emision)
+      throw new NotFoundException("La venta no tiene factura.");
+    await this.emision.requeue(
+      actorId,
+      organizationId,
+      branchId,
+      saleId,
+      undefined,
+      fiscalOptions,
+    );
     return this.invoice(actorId, organizationId, branchId, saleId, true);
   }
 
@@ -688,13 +668,15 @@ export class SalesService {
   ) {
     await this.assert(actorId, organizationId, "SALE_MANAGE");
     const isProduction = input.fiscalEnvironment === "PRODUCTION";
+    const ambiente = isProduction ? "PRODUCTION" : "HOMOLOGATION";
+    const emision = this.emision;
     if (
-      isProduction
-        ? !this.production ||
-          !input.confirmProduction ||
+      !emision ||
+      (isProduction
+        ? !input.confirmProduction ||
           input.confirmHomologation ||
           !productionIssuanceAvailable()
-        : !this.fiscal || !input.confirmHomologation || input.confirmProduction
+        : !input.confirmHomologation || input.confirmProduction)
     )
       throw new BadRequestException(
         "Confirmá explícitamente el ambiente fiscal disponible. No se envió nada a ARCA.",
@@ -705,9 +687,8 @@ export class SalesService {
         const sale = await tx.sale.findFirst({
           where: { id: saleId, organizationId, branchId },
           include: {
-            items: true,
             customerReturns: { select: { id: true } },
-            fiscalTrial: { select: { deferredReason: true } },
+            fiscalDocuments: facturaEnLista,
           },
         });
         if (!sale?.completedAt)
@@ -718,14 +699,10 @@ export class SalesService {
           );
         if (sale.documentType === "INVOICE") {
           // El mismo pedido repetido (doble clic, corte): devuelve lo hecho.
-          const produccion = await tx.fiscalDocument.findFirst({
-            where: { sourceSaleId: saleId, organizationId, kind: "INVOICE" },
-            select: { deferredReason: true },
-          });
+          const [factura] = sale.fiscalDocuments;
           if (
-            (produccion ?? sale.fiscalTrial)?.deferredReason ===
-              "COMPROBANTE_INTERNO" &&
-            Boolean(produccion) === isProduction
+            factura?.deferredReason === "COMPROBANTE_INTERNO" &&
+            factura.environment === ambiente
           )
             return "YA_ENVIADA" as const;
           throw new ConflictException("La venta ya tiene factura.");
@@ -747,7 +724,6 @@ export class SalesService {
           );
         const fiscalOptions = input.fiscalOptions ?? {
           recipient: "FINAL_CONSUMER" as const,
-          voucherType: 11 as const,
         };
         const cliente = sale.customerId
           ? await tx.customer.findFirst({
@@ -787,41 +763,20 @@ export class SalesService {
           enEspera,
           cajeroId: vendedor?.actorId ?? undefined,
         };
-        const items = sale.items.map((item) => ({
-          productId: item.productId,
-          description: item.description,
-          quantity: item.quantity,
-          unitPriceMinor: item.unitPriceMinor,
-          discountMinor: item.discountMinor,
-          listUnitPriceMinor: item.listUnitPriceMinor,
-        }));
-        if (isProduction)
-          await this.production!.enqueue(
-            tx,
-            actorId,
-            organizationId,
-            branchId,
-            saleId,
-            cliente?.id,
-            sale.totalMinor,
-            items,
-            fiscalOptions,
-            false,
-            diferida,
-          );
-        else
-          await this.fiscal!.enqueue(
-            tx,
-            actorId,
-            organizationId,
-            branchId,
-            saleId,
-            cliente?.id,
-            sale.totalMinor,
-            items,
-            fiscalOptions,
-            diferida,
-          );
+        await emision.fijarAlicuotas(tx, saleId);
+        const items = await tx.saleItem.findMany({
+          where: { saleId },
+          orderBy: { createdAt: "asc" },
+        });
+        await emision.enqueue(tx, actorId, organizationId, branchId, ambiente, {
+          saleId,
+          customerId: cliente?.id,
+          totalMinor: sale.totalMinor,
+          items,
+          fecha: sale.completedAt,
+          opciones: fiscalOptions,
+          diferida,
+        });
         await tx.sale.update({
           where: { id: saleId },
           data: { documentType: "INVOICE" },
@@ -837,7 +792,7 @@ export class SalesService {
             before: { documentType: "INTERNAL" },
             after: {
               documentType: "INVOICE",
-              environment: isProduction ? "PRODUCTION" : "HOMOLOGATION",
+              environment: ambiente,
               enEspera,
               completedAt: sale.completedAt.toISOString(),
             },
@@ -885,11 +840,12 @@ export class SalesService {
         branchId,
         status: { in: ["COMPLETED", "CANCELLED"] },
       },
-      include: { items: true, payments: true, fiscalTrial: true },
+      include: { items: true, payments: true },
     });
     if (!sale || !sale.completedAt)
       throw new NotFoundException("Comprobante no encontrado.");
-    const productionDocument =
+    // Los dos ambientes: el ticket sale de la factura que tenga la venta.
+    const factura =
       sale.documentType === "INVOICE"
         ? await this.prisma.fiscalDocument.findFirst({
             where: {
@@ -900,7 +856,6 @@ export class SalesService {
             },
           })
         : null;
-    const factura = productionDocument ?? sale.fiscalTrial;
     // Mientras la factura espera la caja, lo que se entrega es el comprobante
     // interno con su leyenda (SISTEMA-65).
     if (
@@ -909,7 +864,7 @@ export class SalesService {
       factura?.status !== "HELD"
     )
       throw new BadRequestException(
-        "Usá el comprobante de homologación de esta venta, no el ticket interno.",
+        "Esta venta tiene factura: imprimí la factura, no el ticket interno.",
       );
     const [branch, products, customer, audit] = await Promise.all([
       this.prisma.branch.findFirst({
@@ -958,9 +913,7 @@ export class SalesService {
     const names = new Map(
       products.map((product) => [product.id, product.name]),
     );
-    const snapshot = invoice
-      ? obj(productionDocument?.saleSnapshot ?? sale.fiscalTrial?.saleSnapshot)
-      : {};
+    const snapshot = invoice ? obj(factura?.saleSnapshot) : {};
     const snapshotItems = list(snapshot.items).map(obj);
     // Lo que rebajó la cajera se imprime como descuento (SISTEMA-184).
     const impresos = sale.items.map((item) => ({
@@ -1378,7 +1331,7 @@ export class SalesService {
     actorId: string,
     organizationId: string,
     branchId: string,
-    input: ModuleSaleInput,
+    { factura, ...input }: ModuleSaleInput,
   ) {
     // Lo cobra quien entrega, lejos de una caja: el cobro queda siempre en
     // Cobros pendientes hasta que se rinde (decisión SISTEMA-108).
@@ -1388,6 +1341,7 @@ export class SalesService {
       branchId,
       {
         ...input,
+        ...comoVentaFacturada(factura),
         payments: input.payments.map(({ method, amountMinor }) => ({
           method,
           amountMinor,
@@ -1410,7 +1364,10 @@ export class SalesService {
     actorId: string,
     organizationId: string,
     branchId: string,
-    input: ModuleSaleInput & {
+    {
+      factura,
+      ...input
+    }: ModuleSaleInput & {
       catalogOrderId: string;
       pointsToRedeem?: number;
     },
@@ -1422,6 +1379,7 @@ export class SalesService {
       branchId,
       {
         ...input,
+        ...comoVentaFacturada(factura),
         payments: input.payments.map(
           ({ method, amountMinor, catalogPaymentId }) => ({
             method,
@@ -1526,16 +1484,14 @@ export class SalesService {
     if (
       input.documentType === "INVOICE" &&
       (!input.clientOperationId ||
+        !this.emision ||
         (isProduction
-          ? !this.production ||
-            !input.confirmProduction ||
+          ? !input.confirmProduction ||
             input.confirmHomologation ||
             // Sin conexión la factura queda en la cola fiscal: sale cuando
             // la emisión esté habilitada.
             (!offline && !productionIssuanceAvailable())
-          : !this.fiscal ||
-            !input.confirmHomologation ||
-            input.confirmProduction))
+          : !input.confirmHomologation || input.confirmProduction))
     )
       throw new BadRequestException(
         "Confirmá explícitamente el ambiente fiscal disponible y la operación. No se registró ninguna venta ni cobro.",
@@ -1606,16 +1562,21 @@ export class SalesService {
         kind: "CLIENTE_INACTIVO",
         detail: { customerId: input.customerId ?? null },
       });
-    const generalPriceList = await this.prisma.priceList.findFirst({
-      where: { organizationId, name: "Precio general", active: true },
-      select: { id: true },
-    });
+    const generalPriceList = await this.listaGeneral(organizationId);
     const priceListId =
       input.priceListId || customer?.priceListId || generalPriceList?.id;
     if (!priceListId)
       throw new NotFoundException(
         "La lista de precios general no está disponible.",
       );
+    // Sólo ventas del mostrador. En las de otros módulos la clave es el pedido:
+    // reintentar una entrega es siempre la misma venta, aunque cambie un precio.
+    const huella =
+      input.clientOperationId && !offline && !opciones?.precioAcordado
+        ? huellaDeVenta(input)
+        : null;
+    const yaRegistrada = (db: Prisma.TransactionClient) =>
+      this.ventaYaRegistrada(db, organizationId, branchId, input, huella);
     try {
       const result = await this.prisma.$transaction(
         async (tx) => {
@@ -1632,43 +1593,17 @@ export class SalesService {
                 );
               const original = await tx.sale.findFirst({
                 where: { id: operation.entityId ?? undefined, organizationId },
-                include: { items: true, payments: true, fiscalTrial: true },
+                include: {
+                  items: true,
+                  payments: true,
+                  fiscalDocuments: facturaEnLista,
+                },
               });
-              if (original) return this.serialize(original);
+              if (original) return this.conFactura(original);
             }
           }
-          if (input.clientOperationId) {
-            const existing = await tx.sale.findFirst({
-              where: {
-                organizationId,
-                clientOperationId: input.clientOperationId,
-              },
-              include: { items: true, payments: true, fiscalTrial: true },
-            });
-            if (existing) {
-              if (input.documentType === "INVOICE") {
-                const productionDocument = await tx.fiscalDocument.findFirst({
-                  where: {
-                    sourceSaleId: existing.id,
-                    organizationId,
-                    kind: "INVOICE",
-                  },
-                });
-                if (Boolean(productionDocument) !== isProduction)
-                  throw new BadRequestException(
-                    "La operación ya pertenece a otro ambiente fiscal; consultá la venta original.",
-                  );
-              }
-              if (
-                existing.branchId !== branchId ||
-                existing.documentType !== (input.documentType ?? "INTERNAL")
-              )
-                throw new BadRequestException(
-                  "Esta operación ya pertenece a otra sucursal o tipo de comprobante.",
-                );
-              return this.serialize(existing);
-            }
-          }
+          const repetida = await yaRegistrada(tx);
+          if (repetida) return repetida;
           const selectedPriceList = await tx.priceList.findFirst({
             where: { id: priceListId, organizationId, active: true },
           });
@@ -1776,6 +1711,9 @@ export class SalesService {
             pointsDiscountMinor?: bigint;
             /** Precio de lista, si la cajera lo cambió (SISTEMA-184). */
             listUnitPriceMinor?: bigint;
+            /** IVA de este momento: si cambia el del producto, la venta no. */
+            vatRate: AlicuotaIva;
+            isService?: boolean;
           }[] = [];
           const priceOverrides: {
             productId: string;
@@ -1794,6 +1732,7 @@ export class SalesService {
               categoryId: string | null;
               laboratoryId: string | null;
               isMedication: boolean;
+              vatRate: AlicuotaIva | null;
             };
             unitPriceMinor: bigint;
             basePriceMinor: bigint;
@@ -1867,6 +1806,12 @@ export class SalesService {
                 unitPriceMinor: charged,
                 discountMinor: BigInt(line.discountMinor ?? 0) + ofertaCobrada,
                 offerDiscountMinor: ofertaCobrada,
+                vatRate: alicuotaDe(
+                  await tx.product.findFirst({
+                    where: { id: line.productId, organizationId },
+                    select: { vatRate: true, isMedication: true },
+                  }),
+                ),
               });
               offline.issues.push({
                 kind: "PRODUCTO_NO_DISPONIBLE",
@@ -2164,6 +2109,7 @@ export class SalesService {
                 unitPriceMinor,
                 discountMinor: lotOfferMinor + lotGeneralMinor,
                 offerDiscountMinor: lotOfferMinor,
+                vatRate: alicuotaDe(product),
                 ...conPrecioDeLista,
               });
               remaining -= quantity;
@@ -2179,6 +2125,7 @@ export class SalesService {
                 discountMinor:
                   faltanteOfferMinor + lineGeneralMinor - assignedGeneralMinor,
                 offerDiscountMinor: faltanteOfferMinor,
+                vatRate: alicuotaDe(product),
                 ...conPrecioDeLista,
               });
               offline.issues.push({
@@ -2456,6 +2403,7 @@ export class SalesService {
               branchId,
               customerId: input.customerId,
               clientOperationId: input.clientOperationId,
+              requestHash: huella,
               status: "COMPLETED",
               documentType,
               totalMinor: total,
@@ -2475,33 +2423,23 @@ export class SalesService {
                 ? { motivo: "CAJA_CERRADA", enEspera: true }
                 : undefined;
             try {
-              if (isProduction)
-                await this.production!.enqueue(
-                  tx,
-                  actorId,
-                  organizationId,
-                  branchId,
-                  sale.id,
-                  input.customerId,
-                  total,
+              await this.emision!.enqueue(
+                tx,
+                actorId,
+                organizationId,
+                branchId,
+                isProduction ? "PRODUCTION" : "HOMOLOGATION",
+                {
+                  saleId: sale.id,
+                  customerId: input.customerId,
+                  totalMinor: total,
                   items,
-                  input.fiscalOptions,
-                  Boolean(offline),
+                  fecha: completedAt,
+                  opciones: input.fiscalOptions,
+                  soloEnCola: Boolean(offline),
                   diferida,
-                );
-              else
-                await this.fiscal!.enqueue(
-                  tx,
-                  actorId,
-                  organizationId,
-                  branchId,
-                  sale.id,
-                  input.customerId,
-                  total,
-                  items,
-                  input.fiscalOptions,
-                  diferida,
-                );
+                },
+              );
             } catch (cause) {
               // Sólo errores de validación (antes de escribir): un error de
               // la base deja la transacción inutilizable y se propaga.
@@ -2835,10 +2773,15 @@ export class SalesService {
           });
           if (opciones?.ensayo) throw new EnsayoCompleto();
           return {
-            ...this.serialize(
+            ...this.conFactura(
               await tx.sale.findUniqueOrThrow({
                 where: { id: sale.id },
-                include: { items: true, payments: true, fiscalTrial: true },
+                omit: { requestHash: true },
+                include: {
+                  items: true,
+                  payments: true,
+                  fiscalDocuments: facturaEnLista,
+                },
               }),
             ),
             ...(puntosVenta ? { points: puntosVenta } : {}),
@@ -2858,26 +2801,19 @@ export class SalesService {
       );
       // Sin conexión no se envía acá: la cola fiscal las emite en orden, sin
       // demorar la sincronización.
-      if (result.documentType === "INVOICE" && this.fiscal && !offline) {
+      if (result.documentType === "INVOICE" && this.emision && !offline) {
         try {
-          if (isProduction && this.production)
-            return {
-              ...result,
-              fiscalDocument: await this.production.process(
-                actorId,
-                organizationId,
-                branchId,
-                result.id,
-              ),
-            };
+          const factura = await this.emision.process(
+            actorId,
+            organizationId,
+            branchId,
+            result.id,
+          );
           return {
             ...result,
-            fiscalTrial: await this.fiscal.process(
-              actorId,
-              organizationId,
-              branchId,
-              result.id,
-            ),
+            ...(isProduction
+              ? { fiscalDocument: factura }
+              : { fiscalTrial: factura }),
           };
         } catch {
           return result;
@@ -2893,37 +2829,52 @@ export class SalesService {
         cause instanceof Prisma.PrismaClientKnownRequestError &&
         cause.code === "P2002"
       ) {
-        const existing = await this.prisma.sale.findFirst({
-          where: { organizationId, clientOperationId: input.clientOperationId },
-          include: { items: true, payments: true, fiscalTrial: true },
-        });
-        if (existing) {
-          if (input.documentType === "INVOICE") {
-            const productionDocument =
-              await this.prisma.fiscalDocument.findFirst({
-                where: {
-                  sourceSaleId: existing.id,
-                  organizationId,
-                  kind: "INVOICE",
-                },
-              });
-            if (Boolean(productionDocument) !== isProduction)
-              throw new BadRequestException(
-                "La operación ya pertenece a otro ambiente fiscal; consultá la venta original.",
-              );
-          }
-          if (
-            existing.branchId !== branchId ||
-            existing.documentType !== (input.documentType ?? "INTERNAL")
-          )
-            throw new BadRequestException(
-              "Esta operación ya pertenece a otra sucursal o tipo de comprobante.",
-            );
-          return this.serialize(existing);
-        }
+        const existing = await yaRegistrada(this.prisma);
+        if (existing) return existing;
       }
       throw cause;
     }
+  }
+
+  /**
+   * La venta que ya se registró con esa clave, o null. Corta si la clave es de
+   * otra venta: otra sucursal, otro comprobante, otros productos u otros pagos.
+   */
+  private async ventaYaRegistrada(
+    db: Prisma.TransactionClient,
+    organizationId: string,
+    branchId: string,
+    input: SaleInput,
+    huella: string | null,
+  ) {
+    if (!input.clientOperationId) return null;
+    const registrada = await db.sale.findFirst({
+      where: { organizationId, clientOperationId: input.clientOperationId },
+      include: {
+        items: true,
+        payments: true,
+        fiscalDocuments: facturaEnLista,
+      },
+    });
+    if (!registrada) return null;
+    const { requestHash, ...existing } = registrada;
+    if (
+      input.documentType === "INVOICE" &&
+      (existing.fiscalDocuments[0]?.environment === "PRODUCTION") !==
+        (input.fiscalEnvironment === "PRODUCTION")
+    )
+      throw new BadRequestException(
+        "La operación ya pertenece a otro ambiente fiscal; consultá la venta original.",
+      );
+    if (
+      existing.branchId !== branchId ||
+      existing.documentType !== (input.documentType ?? "INTERNAL")
+    )
+      throw new BadRequestException(
+        "Esta operación ya pertenece a otra sucursal o tipo de comprobante.",
+      );
+    exigirMismaVenta(requestHash, huella);
+    return this.conFactura(existing);
   }
 
   async cancel(
@@ -2946,26 +2897,18 @@ export class SalesService {
         if (!sale)
           throw new NotFoundException("No encontramos esa venta completada.");
         if (sale.documentType === "INVOICE") {
-          const productionDocument = await tx.fiscalDocument.findFirst({
+          // Los dos ambientes: la regla es la misma.
+          const factura = await tx.fiscalDocument.findFirst({
             where: { sourceSaleId: saleId, organizationId, kind: "INVOICE" },
+            select: { status: true },
           });
           // En cola, rechazada o en espera de caja: no hay nada emitido en ARCA.
           if (
-            productionDocument &&
-            !["QUEUED", "REJECTED", "HELD"].includes(productionDocument.status)
+            factura &&
+            !["QUEUED", "REJECTED", "HELD"].includes(factura.status)
           )
             throw new BadRequestException(
-              "La factura productiva requiere nota de crédito; no se anula como ticket.",
-            );
-          const invoice = await tx.fiscalTrial.findUnique({
-            where: { sourceSaleId: saleId },
-          });
-          if (
-            invoice &&
-            !["QUEUED", "REJECTED", "HELD"].includes(invoice.status)
-          )
-            throw new BadRequestException(
-              "La factura está autorizada o pendiente en ARCA. No se permite anularla como ticket interno; requiere el circuito de nota de crédito.",
+              "La factura está autorizada o pendiente en ARCA: esta venta no se anula, requiere una nota de crédito.",
             );
         }
         if (sale.customerReturns.length)
@@ -3304,20 +3247,7 @@ export class SalesService {
     });
   }
 
-  private serialize<
-    T extends {
-      totalMinor: bigint;
-      pointsDiscountMinor: bigint;
-      items: {
-        unitPriceMinor: bigint;
-        discountMinor: bigint;
-        offerDiscountMinor: bigint;
-        pointsDiscountMinor: bigint;
-        listUnitPriceMinor: bigint | null;
-      }[];
-      payments: { amountMinor: bigint }[];
-    },
-  >(sale: T) {
+  private serialize<T extends VentaConImportes>(sale: T) {
     return {
       ...sale,
       totalMinor: sale.totalMinor.toString(),
@@ -3336,6 +3266,17 @@ export class SalesService {
       })),
     };
   }
+  /** La venta para la web, con su factura de prueba y la real por separado. */
+  private conFactura<
+    T extends VentaConImportes & {
+      fiscalDocuments: { environment: string }[];
+    },
+  >(sale: T) {
+    return {
+      ...this.serialize(sale),
+      ...facturaPorAmbiente<T["fiscalDocuments"][number]>(sale.fiscalDocuments),
+    };
+  }
   private async ensureBranch(organizationId: string, branchId: string) {
     if (
       !(await this.prisma.branch.findFirst({
@@ -3343,6 +3284,22 @@ export class SalesService {
       }))
     )
       throw new NotFoundException("La sucursal no está disponible.");
+  }
+  /** Nace con el primer producto, pero se puede empezar cobrando servicios. */
+  private async listaGeneral(organizationId: string) {
+    const where = {
+      organizationId_name: { organizationId, name: "Precio general" },
+    };
+    const select = { id: true, active: true };
+    const lista =
+      (await this.prisma.priceList.findUnique({ where, select })) ??
+      (await this.prisma.priceList.upsert({
+        where,
+        update: {},
+        create: where.organizationId_name,
+        select,
+      }));
+    return lista.active ? lista : null;
   }
   /** Chequeo de permisos de ventas, para otros servicios del módulo. */
   autorizar(actorId: string, organizationId: string, code: string) {

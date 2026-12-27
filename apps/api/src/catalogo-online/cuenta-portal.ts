@@ -1,4 +1,5 @@
 import type { PaymentMethod, Prisma } from "@prisma/client";
+import { letraDelTipo } from "@gestion/fiscal";
 
 import { esSaldoAFavor, readAllocations } from "../accounts/item-allocations";
 import { readReceiptPayments } from "../accounts/receipt-payments";
@@ -77,21 +78,13 @@ export const hoyEnArgentina = (ahora = new Date()) =>
     day: "2-digit",
   }).format(ahora);
 
-/**
- * "Factura A 00003-00000012", como en Comprobantes de la gestión (11/13 = C,
- * 6/8 = B, 1/3 = A).
- */
+/** "Factura A 00003-00000012", como en Comprobantes de la gestión. */
 export function nombreDeFactura(
   voucherType: number,
   punto: number,
   numero: number,
 ) {
-  const letra = [1, 3].includes(voucherType)
-    ? "A"
-    : [6, 8].includes(voucherType)
-      ? "B"
-      : "C";
-  return `Factura ${letra} ${String(punto).padStart(5, "0")}-${String(numero).padStart(8, "0")}`;
+  return `Factura ${letraDelTipo(voucherType)} ${String(punto).padStart(5, "0")}-${String(numero).padStart(8, "0")}`;
 }
 
 export const medio = (metodo: string | null) =>

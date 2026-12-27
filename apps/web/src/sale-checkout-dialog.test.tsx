@@ -45,6 +45,13 @@ it("renders an accessible modal with payment methods and shortcuts", () => {
   expect(html).toContain("Confirmar venta");
 });
 
+it("el botón dice que factura sólo si se eligió factura", () => {
+  expect(render()).not.toContain("Cobrar y facturar");
+  const html = render({ facturar: true });
+  expect(html).toContain("Cobrar y facturar");
+  expect(html).not.toContain("Confirmar venta");
+});
+
 it("shows quick cash amounts and the change to deliver", () => {
   const html = render();
   expect(html).toContain('aria-label="Montos rápidos"');

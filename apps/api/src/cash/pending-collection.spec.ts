@@ -36,12 +36,8 @@ function setup() {
     cashMovement: { create: jest.fn().mockResolvedValue({}) },
     // Factura en espera de la venta (SISTEMA-65): por defecto no hay.
     fiscalDocument: {
-      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-      findFirstOrThrow: jest.fn().mockResolvedValue({ id: "doc" }),
-    },
-    fiscalTrial: {
-      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-      findFirstOrThrow: jest.fn().mockResolvedValue({ id: "trial" }),
+      findFirst: jest.fn().mockResolvedValue(null),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
@@ -209,15 +205,29 @@ describe("pending collections", () => {
   });
   it("al incorporar el cobro libera la factura que esperaba la caja", async () => {
     const { tx, audit, assign } = setup();
-    tx.fiscalTrial.updateMany.mockResolvedValue({ count: 1 });
+    tx.fiscalDocument.findFirst.mockResolvedValue({
+      id: "doc",
+      environment: "HOMOLOGATION",
+    });
     await expect(assign()).resolves.toMatchObject({ facturaLiberada: true });
-    expect(tx.fiscalTrial.updateMany).toHaveBeenCalledWith({
-      where: { organizationId: "org", sourceSaleId: "sale", status: "HELD" },
+    expect(tx.fiscalDocument.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          organizationId: "org",
+          branchId: "branch",
+          sourceSaleId: "sale",
+          kind: "INVOICE",
+          status: "HELD",
+        },
+      }),
+    );
+    expect(tx.fiscalDocument.updateMany).toHaveBeenCalledWith({
+      where: { id: "doc", environment: "HOMOLOGATION", status: "HELD" },
       data: expect.objectContaining({ status: "QUEUED" }),
     });
     expect(tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        entityType: "FISCAL_TRIAL",
+        entityType: "FISCAL_DOCUMENT",
         action: "LIBERADA",
       }),
     });
@@ -231,6 +241,7 @@ describe("pending collections", () => {
   it("sin factura en espera no toca nada fiscal", async () => {
     const { tx, assign } = setup();
     await expect(assign()).resolves.toMatchObject({ facturaLiberada: false });
+    expect(tx.fiscalDocument.updateMany).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
   it("assigns electronic-only collections without a cash movement", async () => {

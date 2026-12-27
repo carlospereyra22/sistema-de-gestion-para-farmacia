@@ -12,6 +12,9 @@ import type { FiscalPointDto } from "./fiscal-point.dto";
 
 import { PrismaService } from "../prisma/prisma.service";
 import { ocultarEliminadosEnSucursalNueva } from "../catalog/eliminar-producto";
+import { buscarConexion, hayConexion } from "../fiscal/conexion-fiscal";
+import { facturasDePrueba } from "../fiscal/facturas-de-prueba";
+import { PUNTO_MAXIMO, esPuntoValido } from "../fiscal/puntos-arca";
 import { readTicketHeader, type TicketHeaderDto } from "./ticket-header";
 import {
   readDocumentTemplate,
@@ -64,61 +67,26 @@ export class OrganizationsService {
     const active = points.filter(
       (p) => p.active && branches.some((b) => b.id === p.branchId),
     );
-    const [credential, trials, production] = await Promise.all([
-      this.prisma.fiscalCredential.findUnique({
-        where: {
-          organizationId_environment: {
-            organizationId,
-            environment: "HOMOLOGATION",
-          },
-        },
-        select: { verifiedAt: true, representedCuit: true, expiresAt: true },
-      }),
-      // Facturas de prueba (homologación): la última y si alguna se autorizó.
-      this.prisma.fiscalTrial.findMany({
-        where: { organizationId, environment: "HOMOLOGATION" },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-        select: {
-          status: true,
-          point: true,
-          number: true,
-          cae: true,
-          createdAt: true,
-        },
-      }),
+    const [conexion, pruebas, production] = await Promise.all([
+      buscarConexion(this.prisma, organizationId, "HOMOLOGATION"),
+      facturasDePrueba(this.prisma, organizationId),
       this.prisma.fiscalProductionConfiguration.findMany({
         where: { organizationId, enabled: true },
         select: { branchId: true, point: true, activatedAt: true },
       }),
     ]);
-    const authorizedTrial = await this.prisma.fiscalTrial.findFirst({
-      where: {
-        organizationId,
-        environment: "HOMOLOGATION",
-        status: "AUTHORIZED",
-      },
-      select: { id: true },
-    });
     // La conexión vale mientras el certificado esté vigente y sea del CUIT
     // emisor. El acceso de ARCA (unas 12 h) se renueva solo al usar: antes
     // vencía y el paso aparecía pendiente al día siguiente (SISTEMA-95).
-    const connectedAt =
-      credential?.verifiedAt &&
-      credential.representedCuit ===
-        readFiscalProfile(organization.fiscalProfile).cuit &&
-      credential.expiresAt &&
-      credential.expiresAt.getTime() > Date.now()
-        ? credential.verifiedAt
-        : null;
-    const last = trials[0] ?? null;
+    const connectedAt = hayConexion(conexion) ? conexion.comprobada : null;
+    const last = pruebas.ultima;
     const readiness = fiscalReadiness(
       organization.fiscalProfile,
       active.length,
       {
         connectedAt,
         trial: {
-          authorized: !!authorizedTrial,
+          authorized: pruebas.autorizada,
           last: last
             ? { status: last.status, point: last.point, number: last.number }
             : null,
@@ -159,13 +127,9 @@ export class OrganizationsService {
     input: FiscalPointDto,
   ) {
     await this.assertPermission(actorId, organizationId, "FISCAL_MANAGE");
-    if (
-      !Number.isInteger(input.number) ||
-      input.number < 1 ||
-      input.number > 99999
-    )
+    if (!esPuntoValido(input.number))
       throw new BadRequestException(
-        "El punto de venta debe estar entre 1 y 99999.",
+        `El punto de venta debe estar entre 1 y ${PUNTO_MAXIMO}.`,
       );
     try {
       return await this.prisma.$transaction(async (tx) => {

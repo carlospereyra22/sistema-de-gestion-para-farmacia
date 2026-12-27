@@ -43,6 +43,10 @@ export const hoyArgentina = (ahora = new Date()) =>
 export const fechaCorta = (fecha: string) =>
   fecha.slice(0, 10).split("-").reverse().join("/");
 
+/** "14/12/2026" de un instante, con la hora de Argentina. */
+export const fechaDelInstante = (instante: string) =>
+  fechaCorta(hoyArgentina(new Date(instante)));
+
 /** "14/12/2026 10:12" de un instante. */
 export const fechaYHora = (instante: string) =>
   new Date(instante).toLocaleString("es-AR", {

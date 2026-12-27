@@ -10,6 +10,7 @@ export const seccionesDelPanel = [
   "pagos",
   "planes",
   "soporte",
+  "facturacion",
   "arca",
   "auditoria",
 ] as const;

@@ -1,5 +1,6 @@
 import { apiFetch as fetch, SinConexionError } from "./api-fetch";
-import { apiBaseUrl, type AlicuotaIva, type PropuestaDeCodigo } from "./api";
+import type { AlicuotaIva } from "@gestion/fiscal";
+import { apiBaseUrl, type PropuestaDeCodigo } from "./api";
 import { guardarFotos, type Foto } from "./fotos-del-producto";
 import {
   fotosDe,

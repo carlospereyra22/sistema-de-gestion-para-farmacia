@@ -87,6 +87,10 @@ ve todos los clientes y el stock, puede pedir sin stock, aplica ofertas.
   - Lo cobrado (efectivo, transferencia o tarjeta) queda en **Cobros pendientes** de
     Caja aunque la sucursal exija caja abierta: es la rendición del repartidor; la
     cajera lo incorpora a su caja.
+  - **Factura o comprobante interno** (SISTEMA-207): si la empresa factura, se elige al
+    entregar; viene marcado el que eligió para empezar cada cobro. Lo puede elegir quien reparte, aunque no tenga permiso de Ventas. Con algo
+    cobrado, la factura sale cuando ese cobro entra a una caja; si va todo a cuenta
+    corriente, la envía la cola. Con `NONE` y `STOCK` no hay venta, así que no hay factura.
   - Lo que no pagó va a la **cuenta corriente** del cliente (medio `ACCOUNT`). Si el
     cliente no tiene cuenta corriente, tiene que pagar el total (400). El saldo se
     cobra después en Cuentas corrientes.

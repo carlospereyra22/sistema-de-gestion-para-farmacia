@@ -234,4 +234,37 @@ Varias fotos por producto (23/12/2026, SISTEMA-184): la migración `202612230100
 
 `20261226210000_diseno_de_etiquetas` (SISTEMA-208): `Organization.labelTemplate` (JSONB, nullable), el diseño de la etiqueta de códigos internos (datos con su orden y estilo, texto propio, logo junto al nombre, franja de oferta, forma, color, borde, letra, tamaño y medida). Null, o algo que no pasa la validación, es la etiqueta de siempre. Ver `PRODUCTS.md`. Aditiva.
 
+Motor fiscal único (26/12/2026, SISTEMA-207): la migración `20261227090000_motor_fiscal_unico` hace que `FiscalDocument` guarde los comprobantes de ventas de los dos ambientes.
+
+- `environment` admite HOMOLOGATION y PRODUCTION y ya no tiene valor por defecto: quien crea un comprobante lo tiene que decir. `status` suma `REVIEW` (en revisión). `totalMinor` pasa a `BIGINT`.
+- Columnas nuevas: `contentHash` (huella de lo que se mandó a ARCA, sin el número), `attemptCount` (cuántas veces se envió), `retryCount` y `nextAttemptAt` (cuándo vuelve a intentar la cola).
+- El índice único de número reservado vale sólo en PRODUCTION: una prueba puede tener el mismo número que una factura real.
+- Dos CHECK impiden que la versión anterior de la API, que no distingue ambientes, mande una prueba a ARCA real.
+- `FiscalAttempt` (nueva): cada envío, con número, contenido, huella, resultado, códigos de ARCA, quién, cuándo y cuántas veces se consultó. No guarda claves ni permisos de acceso.
+- `Sale.requestHash`: huella de la venta pedida, para distinguir un reintento de otra venta con la misma clave.
+- Copia a `FiscalDocument` las facturas y notas **de prueba** hechas desde ventas, con el mismo id. `FiscalTrial` no se toca: queda para la prueba suelta y como historial.
+
+Aditiva. Ver `FISCAL_BILLING.md`.
+
+Autorización en ARCA (26/12/2026, SISTEMA-207): la migración `20261227110000_autorizacion_arca` permite que una empresa facture autorizando al proveedor del sistema, sin certificado propio. Una empresa sin fila en `FiscalLink` sigue con el suyo.
+
+- `FiscalProvider`: quién firma, uno en uso por ambiente (índice único parcial). `suspendedAt` frena a todas las empresas que lo autorizaron.
+- `FiscalProviderCertificate`: sus certificados, con la clave privada cifrada. Estados REQUESTED, READY, ACTIVE y RETIRED. Dos índices únicos parciales dejan uno en uso y otro preparado, para renovarlo sin cortar la facturación.
+- `FiscalAccessTicket`: permiso de acceso cifrado por certificado y servicio, con su vencimiento, el turno para renovarlo (`leaseId`, `leaseUntil`) y el último problema. Es una caché: se puede vaciar.
+- `FiscalLink`: una fila por empresa y ambiente. `mode` es OWN o DELEGATED. Guarda por separado lo que avisó la empresa (`declaredCuit`), lo que aprobó la plataforma (`approvedCuit`) y lo que contestó ARCA (`connection`, `checkCode`). Los CHECK exigen que cada CUIT vaya con su fecha y que una conexión tenga la suya.
+- `FiscalLinkReceipt`: constancias que sube la empresa, hasta 10 MB (PDF, JPG, PNG o WebP).
+- `FiscalAttempt.signer`: con qué certificado se mandó cada comprobante.
+
+Las claves y los permisos nunca salen del servidor ni van a la auditoría. Al copiar los datos a la base de Docker los pasa `scripts/docker-local-recifrar.cjs`. Aditiva. Ver `FISCAL_BILLING.md`.
+
+Facturas A y B (27/12/2026, SISTEMA-207): migración `20261227170000_facturas_a_y_b`.
+
+- `SaleItem.vatRate`: IVA con el que se vendió cada renglón; vacío en las ventas anteriores. `SaleItem.isService`: servicio, sólo en conceptos a mano (CHECK).
+- `Organization.vatConfirmedAt`: cuándo la responsable inscripta confirmó el IVA de sus productos.
+- `Branch.invoiceByDefault` (`20261227190000_factura_por_defecto_por_sucursal`): cada cobro de la sucursal arranca en Factura; falso por defecto, comprobante interno. `20261227180000_factura_por_defecto` la había creado en `Organization`: la segunda pasa lo elegido a sus sucursales y saca esa columna, que nunca se publicó.
+- `FiscalDocument`: `netMinor`, `vatMinor`, `exemptMinor` y `vatDetail` (el detalle por alícuota). Vacíos en la C; en la A y la B son obligatorios y suman el total (CHECK). `concept` (1 productos, 2 servicios, 3 las dos cosas) y `serviceDate`, que va sólo con servicios.
+- `voucherType` admite facturas 1, 6, 11 y 51 y notas 3, 8, 13 y 53.
+
+Aditiva. Ver `FISCAL_BILLING.md`.
+
 `20261227150000_precios_para_revisar_vistos` (SISTEMA-209): `PreciosRevisarVistos` (clave organización + usuario, FK a `Organization` y `User`): `seenUntil`, hasta cuándo vio el usuario Para revisar, y `sinActualizarVistos`, cuántos sin actualización automática había. Lo que falta ver es el numerito de Listas de precios. Una fila por usuario, no crece. Aditiva.

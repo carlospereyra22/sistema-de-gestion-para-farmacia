@@ -12,6 +12,7 @@ import {
 
 import { AuditService } from "../audit/audit.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { esVentaConOtrosDatos } from "../sales/operacion-repetida";
 import { SalesService, type SaleInput } from "../sales/sales.service";
 import { anotarDevolucion, pagoMercadoPago } from "./cobro-en-venta";
 import {
@@ -230,22 +231,29 @@ export class MercadoPagoCobrosService {
       throw new ConflictException(
         "Como soporte no se emiten comprobantes en ARCA producción. Pedíselo a la empresa.",
       );
-    const registrada = await this.sales.complete(actor, org, branch, {
-      ...venta,
-      payments: venta.payments.map(({ method, amountMinor }) => ({
-        method,
-        amountMinor,
-        ...(method !== "ACCOUNT" && opciones.cashSessionId
-          ? { cashSessionId: opciones.cashSessionId }
-          : {}),
-        ...(method === "MERCADO_PAGO" ? { mercadoPagoCobroId: cobro.id } : {}),
-      })),
-    });
     // La misma operación ya era una venta cobrada de otra forma: este pago sobra.
-    if ((await this.leer(cobro.id)).saleId !== registrada.id)
-      throw new ConflictException(
+    const sobra = () =>
+      new ConflictException(
         "Esa venta ya se registró con otro medio de pago. Devolvé este cobro.",
       );
+    const registrada = await this.sales
+      .complete(actor, org, branch, {
+        ...venta,
+        payments: venta.payments.map(({ method, amountMinor }) => ({
+          method,
+          amountMinor,
+          ...(method !== "ACCOUNT" && opciones.cashSessionId
+            ? { cashSessionId: opciones.cashSessionId }
+            : {}),
+          ...(method === "MERCADO_PAGO"
+            ? { mercadoPagoCobroId: cobro.id }
+            : {}),
+        })),
+      })
+      .catch((causa: unknown) => {
+        throw esVentaConOtrosDatos(causa) ? sobra() : causa;
+      });
+    if ((await this.leer(cobro.id)).saleId !== registrada.id) throw sobra();
     return registrada;
   }
 

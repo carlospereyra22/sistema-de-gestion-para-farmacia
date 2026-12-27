@@ -257,6 +257,32 @@ describe("caja sin conexión (base local con rollback)", () => {
       ).rejects.toThrow("otros datos");
     }));
 
+  it("quien ya tiene otra caja abierta abre una más sin conexión, sin avisos", () =>
+    enRollback(async (tx, f) => {
+      const otra = await tx.cashRegister.create({
+        data: { branchId: f.branch.id, name: "Perfumería" },
+      });
+      await tx.cashSession.create({
+        data: {
+          cashRegisterId: otra.id,
+          openedById: f.ana.id,
+          openingAmountMinor: 0n,
+        },
+      });
+      const abierta = await f.caja(f.ana.id, {
+        tipo: "APERTURA",
+        occurredAt: f.hace(60),
+        cashRegisterId: f.register.id,
+        openingAmountMinor: 0,
+      });
+      expect(abierta.offlineIssues).toEqual([]);
+      expect(
+        await tx.cashSession.count({
+          where: { openedById: f.ana.id, closedAt: null },
+        }),
+      ).toBe(2);
+    }));
+
   it("si otra PC abrió la caja mientras tanto, todo se suma a esa sesión con aviso", () =>
     enRollback(async (tx, f) => {
       const otra = await tx.cashSession.create({

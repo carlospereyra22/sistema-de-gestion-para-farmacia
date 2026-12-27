@@ -15,6 +15,18 @@ export function codigosArca(result: Record<string, unknown>): number[] {
     .filter((code) => Number.isInteger(code));
 }
 
+/** Los códigos de errores y observaciones de ARCA, para poder buscarlos. */
+export function listaDeCodigos(...partes: Record<string, unknown>[]): string {
+  const codigos = partes
+    .flatMap((parte) => [
+      ...list(obj(parte.Errors).Err),
+      ...list(obj(parte.Observaciones).Obs),
+    ])
+    .map((aviso) => str(obj(aviso).Code))
+    .filter((codigo) => /^\d{1,6}$/.test(codigo));
+  return [...new Set(codigos)].slice(0, 25).join(",");
+}
+
 /** ARCA confirma que no tiene registrado ese número (y no devolvió datos). */
 export function comprobanteInexistente(
   response: Record<string, unknown>,

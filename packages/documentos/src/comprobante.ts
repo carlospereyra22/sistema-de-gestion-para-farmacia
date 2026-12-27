@@ -1,3 +1,9 @@
+import {
+  TITULO_TRANSPARENCIA,
+  filasDeIva,
+  filasDeTransparencia,
+  type DesgloseIva,
+} from "@gestion/fiscal";
 import { cantidad, escapar, fecha, pesos } from "./formato";
 import {
   documentoHtml,
@@ -55,6 +61,13 @@ export type ComprobanteParaImprimir = {
     fuerte?: boolean;
     resta?: boolean;
   }[];
+  /**
+   * IVA de una A o una B (SISTEMA-207). La A lo discrimina en los totales; la B
+   * informa el que va adentro del precio.
+   */
+  iva?: DesgloseIva | null;
+  /** Textos obligatorios del comprobante. */
+  leyendas?: readonly string[];
   pagos?: readonly { medio: string; importeMinor: string }[];
   saldoDespuesMinor?: string | null;
   nota?: string | null;
@@ -109,7 +122,19 @@ export function hojaComprobante(
       pesos(r.importeMinor),
     ],
   }));
-  const notas: string[] = [];
+  const discrimina = c.letra === "A" && c.iva ? c.iva : null;
+  const totales = discrimina
+    ? [...filasDeIva(discrimina), ...c.totales.filter((t) => t.fuerte)]
+    : c.totales;
+  const notas = (c.leyendas ?? []).map((texto) => `<p>${escapar(texto)}</p>`);
+  if (c.letra === "B" && c.iva)
+    notas.push(
+      `<p><strong>${escapar(TITULO_TRANSPARENCIA)}</strong></p>${filasDeTransparencia(
+        c.iva,
+      )
+        .map((f) => `<p>${escapar(f.etiqueta)}: ${escapar(pesos(f.minor))}</p>`)
+        .join("")}`,
+    );
   if (c.pagos?.length)
     notas.push(
       `<p><strong>Forma de pago</strong></p>${c.pagos
@@ -154,12 +179,14 @@ export function hojaComprobante(
         ["Fecha", fecha(c.fecha)],
         ["CUIT", c.emisor.cuit],
         ["Ingresos brutos", c.emisor.ingresosBrutos],
-        ["Inicio de actividades", c.emisor.inicioActividades],
+        [
+          "Inicio de actividades",
+          c.emisor.inicioActividades && fecha(c.emisor.inicioActividades),
+        ],
       ],
       aviso: fiscal?.prueba
         ? {
-            texto:
-              "Comprobante de prueba (homologación de ARCA): no tiene validez fiscal.",
+            texto: "Comprobante de prueba: no tiene validez fiscal.",
             tono: "aviso",
           }
         : null,
@@ -180,7 +207,7 @@ export function hojaComprobante(
       columnas,
       filas,
       notas,
-      totales: c.totales.map((t) => ({
+      totales: totales.map((t: ComprobanteParaImprimir["totales"][number]) => ({
         etiqueta: t.etiqueta,
         valor: `${t.resta ? "− " : ""}${pesos(t.minor)}`,
         fuerte: t.fuerte,
@@ -189,7 +216,7 @@ export function hojaComprobante(
         ? {
             qrSvg: qr,
             titulo: fiscal.prueba
-              ? "Homologación de ARCA"
+              ? "Prueba con ARCA"
               : "Comprobante autorizado por ARCA",
             filas: [
               ["CAE", fiscal.cae],

@@ -1,4 +1,5 @@
 import type { ThermalTicket } from "@gestion/contracts";
+import { letraDelTipo } from "@gestion/fiscal";
 import type { FiscalTrial, NotaCredito, NotasCreditoVenta } from "./api";
 
 // Vista previa de la nota de crédito (SISTEMA-110). El servidor calcula los
@@ -88,17 +89,18 @@ export function estadoFiscal(fiscal: FiscalTrial): {
       return { texto: "Rechazada por ARCA", tono: "error" };
     case "QUEUED":
       return { texto: "En cola para ARCA", tono: "atencion" };
+    case "REVIEW":
+      return { texto: "En revisión del encargado", tono: "error" };
     default:
       return { texto: "Esperando respuesta de ARCA", tono: "atencion" };
   }
 }
 
-export function tituloTipo(tipo: NotasCreditoVenta["tipo"]) {
-  return tipo === "INTERNA"
-    ? "Nota de crédito interna"
-    : tipo === "FACTURA_PRUEBA"
-      ? "Nota de crédito C · prueba"
-      : "Nota de crédito C";
+/** La nota lleva la letra de su factura. */
+export function tituloTipo(tipo: NotasCreditoVenta["tipo"], letra: string) {
+  if (tipo === "INTERNA") return "Nota de crédito interna";
+  const nota = `Nota de crédito ${letra}`.trim();
+  return tipo === "FACTURA_PRUEBA" ? `${nota} · prueba` : nota;
 }
 
 /** Ticket de una nota interna, con el encabezado del comprobante de la venta. */
@@ -141,15 +143,18 @@ export function ticketNotaInterna(
   };
 }
 
-/** Número que se muestra: el de ARCA si la C ya lo tiene, si no el interno. */
+/** Número que se muestra: el de ARCA si ya lo tiene, si no el interno. */
 export function comprobanteNota(nota: NotaCredito) {
   const codigo = nota.id.slice(0, 8).toUpperCase();
   if (!nota.fiscal) return { texto: "Nota interna", codigo, prueba: false };
   const prueba = nota.fiscal.environment === "HOMOLOGATION";
+  const tipo = `NC ${letraDelTipo(nota.fiscal.voucherType)}`;
   return {
-    texto: nota.fiscal.number
-      ? `NC C ${String(nota.fiscal.point).padStart(5, "0")}-${String(nota.fiscal.number).padStart(8, "0")}`
-      : "NC C · sin número",
+    // Hasta que ARCA autoriza, el número reservado puede cambiar.
+    texto:
+      nota.fiscal.number && nota.fiscal.status === "AUTHORIZED"
+        ? `${tipo} ${String(nota.fiscal.point).padStart(5, "0")}-${String(nota.fiscal.number).padStart(8, "0")}`
+        : `${tipo} · sin número`,
     codigo,
     prueba,
   };
@@ -170,6 +175,8 @@ export function estadoNota(nota: NotaCredito): {
       return { texto: "Rechazada", tono: "error" };
     case "QUEUED":
       return { texto: "En cola", tono: "atencion" };
+    case "REVIEW":
+      return { texto: "En revisión", tono: "error" };
     default:
       return { texto: "Esperando ARCA", tono: "atencion" };
   }

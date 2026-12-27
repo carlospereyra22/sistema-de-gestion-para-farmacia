@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  cajaInicial,
   cashSessionLabel,
-  ownOpenRegisterNotice,
   ownRegisterId,
   preferredCashSessionId,
   readCashRegisterChoice,
@@ -145,11 +145,32 @@ describe("caja propia", () => {
       }),
     ).toBe("b");
   });
-  it("explica por qué no se puede abrir otra", () => {
-    expect(ownOpenRegisterNotice(open, registers)).toBe(
-      "Ya tenés abierta Perfumería. Cerrala para abrir otra.",
-    );
-    expect(ownOpenRegisterNotice([sessionOf("a")], registers)).toBeNull();
+  describe("con varias abiertas por la misma persona", () => {
+    const varias = [own("a"), own("b"), sessionOf("c")];
+    it("no elige una por ella: en Ventas hay que indicar cuál", () => {
+      expect(ownRegisterId(varias)).toBeUndefined();
+      expect(
+        resolveSaleSession(varias, ["", ownRegisterId(varias), null]),
+      ).toBeUndefined();
+      expect(preferredCashSessionId(varias, "org", "b", saved(null))).toBe("");
+    });
+    it("cada equipo cobra en la que eligió", () => {
+      for (const id of ["a", "b"])
+        expect(preferredCashSessionId(varias, "org", "b", saved(id))).toBe(
+          `sesion-${id}`,
+        );
+    });
+    it("al cerrar la elegida y quedar una sola propia, sigue con esa", () => {
+      const quedan = [own("a"), sessionOf("c")];
+      expect(preferredCashSessionId(quedan, "org", "b", saved("b"))).toBe(
+        "sesion-a",
+      );
+    });
+    it("un cobro del asistente pregunta la caja en vez de tomar la primera", () => {
+      expect(cajaInicial(varias, "org", "b", saved(null))).toBeUndefined();
+      expect(cajaInicial(varias, "org", "b", saved("b"))).toBe("sesion-b");
+      expect(cajaInicial([], "org", "b", saved("b"))).toBe("");
+    });
   });
 });
 

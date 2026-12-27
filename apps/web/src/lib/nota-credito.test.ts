@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { NotaCredito, NotasCreditoVenta } from "./api";
 import {
   comprobanteNota,
+  estadoFiscal,
   estadoNota,
   importeRenglon,
+  tituloTipo,
   mercaderiaNota,
   opcionesClientes,
   resumenDevolucion,
@@ -151,12 +153,20 @@ describe("textos del listado de notas", () => {
       texto: "2 volvieron al stock",
     });
   });
+  it("el título lleva la letra de la factura", () => {
+    expect(tituloTipo("FACTURA", "A")).toBe("Nota de crédito A");
+    expect(tituloTipo("FACTURA_PRUEBA", "B")).toBe(
+      "Nota de crédito B · prueba",
+    );
+    expect(tituloTipo("INTERNA", "")).toBe("Nota de crédito interna");
+  });
   it("C de prueba con número de ARCA", () => {
     const nota = {
       ...base,
       fiscal: {
         environment: "HOMOLOGATION",
         status: "AUTHORIZED",
+        voucherType: 13,
         point: 1,
         number: 12,
       },
@@ -166,6 +176,21 @@ describe("textos del listado de notas", () => {
       prueba: true,
     });
     expect(estadoNota(nota).texto).toBe("Autorizada");
+  });
+  it("en revisión no muestra un número que puede ser de otra nota", () => {
+    const nota = {
+      ...base,
+      fiscal: {
+        environment: "PRODUCTION",
+        status: "REVIEW",
+        voucherType: 3,
+        point: 1,
+        number: 12,
+      },
+    } as unknown as NotaCredito;
+    expect(comprobanteNota(nota).texto).toBe("NC A · sin número");
+    expect(estadoNota(nota)).toEqual({ texto: "En revisión", tono: "error" });
+    expect(estadoFiscal(nota.fiscal!).texto).toBe("En revisión del encargado");
   });
 });
 

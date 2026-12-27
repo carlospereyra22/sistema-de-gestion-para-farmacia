@@ -19,7 +19,7 @@ type Lector = Pick<
 >;
 
 /** Sigue siendo dueño: en la empresa y con su usuario activo. */
-const DUENO_ACTIVO = {
+export const DUENO_ACTIVO = {
   active: true,
   user: { active: true },
   roles: { some: { role: { code: "OWNER" } } },

@@ -1,3 +1,4 @@
+import type { AmbienteFiscal, ModalidadFiscal } from "@gestion/contracts";
 import { ErrorDeArca } from "./api";
 import { SinConexionError } from "./api-fetch";
 
@@ -13,6 +14,7 @@ export type TipoDeResultado =
   | "cuit"
   | "no-aceptado"
   | "otra-instalacion"
+  | "hora"
   | "sin-conexion"
   | "otro";
 
@@ -27,18 +29,25 @@ export type ResultadoDeConexion = {
 export const CONECTADO: ResultadoDeConexion = {
   tipo: "conectado",
   titulo: "Conectado",
-  queHacer:
-    "ARCA reconoce tu certificado. Ya podés seguir con el punto de venta.",
+  queHacer: "ARCA reconoce tu certificado para facturar por la empresa.",
 };
 
 // El orden importa: el primero que coincide gana. Los mensajes del servidor
-// mencionan "CUIT representado" como ayuda, así que el CUIT va después.
+// mencionan "CUIT representado" como ayuda, así que el CUIT va después. La
+// página de ARCA donde se arregla no es la misma en prueba que en real.
 const reglas: {
   tipo: TipoDeResultado;
   patron: RegExp;
   titulo: string;
-  queHacer: string;
+  queHacer: string | Record<AmbienteFiscal, string>;
 }[] = [
+  {
+    tipo: "hora",
+    patron: /generationtime|expirationtime/i,
+    titulo: "La hora no coincide con la de ARCA",
+    queHacer:
+      "Es la hora de nuestro servidor: no tenés que cambiar nada. Avisanos con el detalle técnico y la corregimos.",
+  },
   {
     tipo: "otra-instalacion",
     patron: /alreadyauthenticated|ya emitió un acceso/i,
@@ -50,8 +59,12 @@ const reglas: {
     tipo: "no-autorizado",
     patron: /notauthorized|not\.authorized|no autorizad|autoriz[áa] el alias/i,
     titulo: "Falta autorizar la factura electrónica",
-    queHacer:
-      "En ARCA, entrá a «Crear autorización a servicio», elegí tu certificado, el CUIT de la empresa y el servicio de factura electrónica (wsfe). Después volvé a probar.",
+    queHacer: {
+      HOMOLOGATION:
+        "En ARCA, entrá a «Crear autorización a servicio», elegí tu certificado, el CUIT de la empresa y el servicio de factura electrónica (wsfe). Después volvé a probar.",
+      PRODUCTION:
+        "En ARCA, entrá a «Administrador de Relaciones» y después a «Nueva Relación»: elegí la empresa, el servicio «Facturación Electrónica» y, como representante, tu Computador Fiscal. Después volvé a probar.",
+    },
   },
   {
     tipo: "cuit",
@@ -64,8 +77,12 @@ const reglas: {
     tipo: "no-aceptado",
     patron: /untrusted|no fue aceptado/i,
     titulo: "ARCA no acepta este certificado",
-    queHacer:
-      "Revisá que sea el certificado de prueba (el de «Certificados de prueba» de ARCA) y no el de facturación real.",
+    queHacer: {
+      HOMOLOGATION:
+        "Revisá que sea el certificado de prueba (el de «Certificados de prueba» de ARCA) y no el de facturación real.",
+      PRODUCTION:
+        "Revisá que sea el certificado de facturación real (el de «Administración de Certificados Digitales» de ARCA) y no el de prueba.",
+    },
   },
   {
     tipo: "sin-certificado",
@@ -76,7 +93,7 @@ const reglas: {
   },
   {
     tipo: "vencido",
-    patron: /vencid|expir/i,
+    patron: /vencid|venció|expir/i,
     titulo: "El certificado venció",
     queHacer:
       "Pedí un certificado nuevo en ARCA con la guía de «Es la primera vez» y subilo de nuevo.",
@@ -90,12 +107,28 @@ const SIN_CONEXION: Omit<ResultadoDeConexion, "detalle"> = {
     "No pudimos comunicarnos con ARCA. Revisá internet y probá de nuevo en unos minutos: a veces ARCA está caído.",
 };
 
-/** Traduce el error de probar la conexión. */
-export function traducirErrorDeArca(error: unknown): ResultadoDeConexion {
+/**
+ * Traduce el error de probar la conexión. Con la autorización la empresa no
+ * tiene certificado que revisar: lo que hay que hacer lo dice el servidor.
+ */
+export function traducirErrorDeArca(
+  error: unknown,
+  {
+    modalidad = "OWN",
+    ambiente = "HOMOLOGATION",
+  }: { modalidad?: ModalidadFiscal; ambiente?: AmbienteFiscal } = {},
+): ResultadoDeConexion {
   if (error instanceof SinConexionError)
     return { ...SIN_CONEXION, detalle: error.message };
   const mensaje = error instanceof Error ? error.message : String(error);
   const falla = error instanceof ErrorDeArca ? error.falla : undefined;
+  if (modalidad === "DELEGATED")
+    return {
+      tipo: "otro",
+      titulo: "No se pudo consultar a ARCA",
+      queHacer: mensaje,
+      ...(falla ? { detalle: `Código de ARCA: ${falla}` } : {}),
+    };
   const detalle = [mensaje, falla && `Código de ARCA: ${falla}`]
     .filter(Boolean)
     .join(" · ");
@@ -107,7 +140,10 @@ export function traducirErrorDeArca(error: unknown): ResultadoDeConexion {
     return {
       tipo: regla.tipo,
       titulo: regla.titulo,
-      queHacer: regla.queHacer,
+      queHacer:
+        typeof regla.queHacer === "string"
+          ? regla.queHacer
+          : regla.queHacer[ambiente],
       detalle,
     };
   return {

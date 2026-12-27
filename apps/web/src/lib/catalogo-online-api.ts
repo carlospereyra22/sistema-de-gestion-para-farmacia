@@ -14,6 +14,7 @@ import type {
   DisenoGuardado,
   TipoDeContacto,
 } from "@gestion/contracts";
+import type { FacturaDelPedido } from "@gestion/contracts";
 
 /**
  * Catálogo online (SISTEMA-107): llamadas de la gestión (con la sesión de la
@@ -829,19 +830,34 @@ export async function marcarPedidosVistos(
   };
 }
 
+/**
+ * Lo que acompaña a la decisión: el motivo del rechazo o, al entregar, la factura
+ * y la caja en la que está trabajando este equipo.
+ */
+export type DatosDeLaDecision = {
+  nota?: string;
+  factura?: FacturaDelPedido;
+  cashRegisterId?: string;
+};
+
 export async function decidirPedido(
   token: string,
   organizationId: string,
   pedido: Pick<Pedido, "id" | "status">,
   accion: DecisionPedido,
-  note?: string,
+  { nota: note, factura, cashRegisterId }: DatosDeLaDecision = {},
 ): Promise<PedidoDeLaFarmacia> {
   const response = await apiFetch(
     gestion(organizationId, `pedidos/${pedido.id}/${accion}`),
     {
       method: "POST",
       headers: conToken(token),
-      body: JSON.stringify({ expectedStatus: pedido.status, note }),
+      body: JSON.stringify({
+        expectedStatus: pedido.status,
+        note,
+        factura,
+        cashRegisterId,
+      }),
     },
   );
   if (!response.ok)

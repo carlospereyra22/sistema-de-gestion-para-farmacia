@@ -24,7 +24,7 @@ La caja abierta y la cerrada usan la misma estructura: una fila de cuatro datos 
 
 Con la caja cerrada, los cuatro datos muestran el último cierre y Últimos movimientos muestra los últimos 7 días de la caja elegida, sin cierres eliminados del listado y con hasta 100 movimientos y 100 ventas. Si el último cierre tiene efectivo contado, debajo del fondo inicial aparece una fila con ese importe y el botón Usar; nunca se completa solo.
 
-Si el usuario ya tiene otra caja abierta en la sucursal, Abrir caja queda deshabilitado con un aviso que la nombra. Una caja abierta en otra sucursal no figura en esta pantalla: la rechaza la API y el mensaje indica cuál es.
+Se pueden abrir varias cajas con el mismo usuario: se elige otra en la barra de estado y se abre. El equipo queda trabajando con la última que abrió o eligió, y Ventas cobra en esa. La confirmación del cierre dice qué caja se cierra.
 
 Con la caja abierta, los cuatro datos son los totales de la sesión:
 
@@ -59,7 +59,7 @@ Primera caja (26/12/2026): la ventana «Crear nueva caja» de SISTEMA-204, que s
 
 Editar y Eliminar caja abren su confirmación (`MaintenanceDialog`). Hasta SISTEMA-160, en modo desarrollo, el `close` del desmontaje doble de React llegaba cuando el popup ya se había vuelto a abrir y lo quitaba al instante: los botones parecían no hacer nada. Ahora el aviso de cierre sólo cuenta si el popup quedó cerrado.
 
-Ventas muestra la caja donde se cobra y, con varias abiertas, permite cambiarla. Cuenta corriente y notas de crédito identifican las sesiones por el nombre de la caja y sugieren la elegida en el equipo o, si no hay, la que abrió el usuario.
+Ventas muestra la caja donde se cobra y, con varias abiertas, permite cambiarla. Cuenta corriente y notas de crédito identifican las sesiones por el nombre de la caja y sugieren la elegida en el equipo o, si no hay, la que abrió el usuario; si abrió varias, hay que elegirla.
 
 ## Actualización de datos
 

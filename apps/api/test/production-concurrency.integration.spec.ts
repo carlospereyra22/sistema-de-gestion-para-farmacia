@@ -4,8 +4,8 @@ import { Test, type TestingModule } from "@nestjs/testing";
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma/prisma.service";
 import type { EnvironmentService } from "../src/config/environment.service";
-import { ProductionSalesService } from "../src/fiscal/production-sales.service";
-import type { ProductionConfigurationService } from "../src/fiscal/production-configuration.service";
+import { EmisionFiscalService } from "../src/fiscal/emision-fiscal.service";
+import type { ConfiguracionFiscalService } from "../src/fiscal/configuracion-fiscal.service";
 import type { OrganizationsService } from "../src/organizations/organizations.service";
 import type { ArcaConnectionService } from "../src/fiscal/arca-connection.service";
 import { ArcaSoap } from "../src/fiscal/arca-soap";
@@ -90,7 +90,7 @@ describe("production point concurrency using independent PostgreSQL connections"
           point: 99997,
           voucherType: 11,
           date: "20261003",
-          totalMinor: 10000,
+          totalMinor: 10000n,
           docType: 99,
           docNumber: "0",
           recipientVatId: 5,
@@ -151,7 +151,7 @@ describe("production point concurrency using independent PostgreSQL connections"
       });
     const config = {
       validate: jest.fn().mockResolvedValue({}),
-    } as unknown as ProductionConfigurationService;
+    } as unknown as ConfiguracionFiscalService;
     const auth = {
       authorizeFiscalSale: jest.fn().mockResolvedValue(undefined),
     } as unknown as OrganizationsService;
@@ -164,14 +164,8 @@ describe("production point concurrency using independent PostgreSQL connections"
       }),
       points: jest.fn().mockResolvedValue([{ number: 99997 }]),
     } as unknown as ArcaConnectionService;
-    const one = new ProductionSalesService(
-      first,
-      config,
-      connection,
-      soap,
-      auth,
-    );
-    const two = new ProductionSalesService(
+    const one = new EmisionFiscalService(first, config, connection, soap, auth);
+    const two = new EmisionFiscalService(
       second,
       config,
       connection,

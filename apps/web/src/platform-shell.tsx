@@ -9,6 +9,7 @@ import {
 import {
   AlertCircle,
   Building2,
+  FileCheck2,
   Landmark,
   Layers,
   LifeBuoy,
@@ -42,6 +43,8 @@ import { NavigationRail } from "./navigation-rail";
 import { PlatformAccess } from "./platform-access";
 import { PlatformAuditPanel } from "./platform-audit-panel";
 import { PlatformAvisoDisco } from "./platform-aviso-disco";
+import { PlatformAvisoFiscal } from "./platform-aviso-fiscal";
+import { PlatformFacturacion } from "./platform-facturacion";
 import { PlatformOrganizations } from "./platform-organizations";
 import { PlatformPadron } from "./platform-padron";
 import { PlatformPayments } from "./platform-payments";
@@ -68,6 +71,7 @@ const grupos: {
     titulo: "HERRAMIENTAS",
     secciones: [
       { valor: "soporte", nombre: "Soporte", icono: LifeBuoy },
+      { valor: "facturacion", nombre: "Facturación", icono: FileCheck2 },
       { valor: "arca", nombre: "ARCA", icono: Landmark },
       { valor: "auditoria", nombre: "Auditoría", icono: ScrollText },
     ],
@@ -379,6 +383,12 @@ function PanelVerificado({
             <section className="workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-5">
               <div className="mx-auto w-full max-w-[1400px]">
                 <PlatformAvisoDisco token={token} />
+                {section !== "facturacion" && (
+                  <PlatformAvisoFiscal
+                    token={token}
+                    onAbrir={() => onSection("facturacion")}
+                  />
+                )}
               </div>
               <Seccion key={section} nombre={section} vistas={vistas}>
                 {section === "farmacias" && (
@@ -395,6 +405,12 @@ function PanelVerificado({
                 )}
                 {section === "planes" && (
                   <PlatformPlans
+                    token={token}
+                    onVerificationExpired={onVerificationExpired}
+                  />
+                )}
+                {section === "facturacion" && (
+                  <PlatformFacturacion
                     token={token}
                     onVerificationExpired={onVerificationExpired}
                   />

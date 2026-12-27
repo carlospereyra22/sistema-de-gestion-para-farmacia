@@ -317,10 +317,10 @@ export function CondicionFiscalCard({
       {condicion === "RESPONSABLE_INSCRIPTO" &&
         datos.condicionFiscal === "MONOTRIBUTO" && (
           <div className="mt-3">
-            <Aviso tono="atencion" titulo="La facturación no cambia">
-              Un responsable inscripto factura A o B. Esta gestión emite factura
-              C: el IVA se calcula sobre lo vendido para la contabilidad, pero
-              la facturación electrónica sigue igual.
+            <Aviso tono="atencion" titulo="Tus facturas se cambian aparte">
+              Esto sólo cambia las cuentas de la contabilidad. Para que salgan
+              facturas A y B, cambiá la condición frente al IVA en Organización
+              → Facturación.
             </Aviso>
           </div>
         )}

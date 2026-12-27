@@ -1,3 +1,5 @@
+import { formatearCuit } from "./cuit";
+
 const actionLabels: Record<string, string> = {
   PLATFORM_ADMIN_GRANTED: "Cuenta de plataforma creada",
   SOPORTE_ENTRO: "Entró como usuario (soporte)",
@@ -26,6 +28,18 @@ const actionLabels: Record<string, string> = {
   PLATFORM_ORGANIZATION_REACTIVATED: "Empresa reactivada",
   PADRON_CERTIFICADO_SOLICITUD: "Solicitud de certificado del padrón de ARCA",
   PADRON_CERTIFICADO_CARGADO: "Certificado del padrón de ARCA cargado",
+  FISCAL_PROVEEDOR_GUARDADO:
+    "A nombre de quién autorizan las empresas, guardado",
+  FISCAL_CERTIFICADO_SOLICITUD: "Solicitud de certificado para facturar",
+  FISCAL_CERTIFICADO_CARGADO: "Certificado para facturar cargado",
+  FISCAL_CERTIFICADO_ACTIVADO: "Certificado para facturar en uso",
+  FISCAL_FACTURACION_FRENADA: "Facturación de las empresas frenada",
+  FISCAL_FACTURACION_REANUDADA: "Facturación de las empresas reanudada",
+  FISCAL_EMPRESA_PASOS: "Pasos en ARCA de una empresa marcados",
+  FISCAL_EMPRESA_APROBADA: "Empresa aprobada para facturar",
+  FISCAL_EMPRESA_CORRECCION_PEDIDA: "Corrección pedida a una empresa",
+  FISCAL_EMPRESA_PAUSADA: "Facturación de una empresa pausada",
+  FISCAL_EMPRESA_REANUDADA: "Facturación de una empresa reanudada",
   PLATFORM_TOKEN_ISSUED: "Sesión del panel abierta",
   PLATFORM_TOKEN_RENEWED: "Sesión del panel renovada",
   PLATFORM_TOKEN_REVOKED: "Sesión del panel cerrada",
@@ -87,7 +101,7 @@ export const platformAuditGroups: { value: string; label: string }[] = [
 
 export function platformAuditGroup(action: string): PlatformAuditGroup {
   if (action.startsWith("SOPORTE_")) return "soporte";
-  if (action.startsWith("PADRON_")) return "arca";
+  if (/^(PADRON|FISCAL)_/.test(action)) return "arca";
   if (
     /PAYMENT|CHARGE|EXTENSION|PLAN_UPDATED|PROMOCION|SUBSCRIPTION/.test(action)
   )
@@ -102,6 +116,7 @@ export function platformAuditDetail(entry: {
   after?: unknown;
 }): string | undefined {
   const after = entry.after;
+  if (entry.action.startsWith("FISCAL_")) return detalleFiscal(after);
   if (
     entry.action.startsWith("PLATFORM_ORGANIZATION_") &&
     after &&
@@ -117,4 +132,16 @@ export function platformAuditDetail(entry: {
     if (typeof email === "string") return `Como ${email}`;
   }
   return undefined;
+}
+
+/** Lo que se escribió al decidir, o de qué certificado o CUIT se trata. */
+function detalleFiscal(after: unknown): string | undefined {
+  const { motivo, nota, cuit, alias } = (after ?? {}) as Record<
+    string,
+    unknown
+  >;
+  if (typeof motivo === "string") return `Motivo: ${motivo}`;
+  if (typeof nota === "string") return `Se le pidió: ${nota}`;
+  if (typeof alias === "string") return `Computador Fiscal ${alias}`;
+  return typeof cuit === "string" ? `CUIT ${formatearCuit(cuit)}` : undefined;
 }

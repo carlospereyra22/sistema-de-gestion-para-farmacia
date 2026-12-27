@@ -41,6 +41,7 @@ import {
   totalSeleccion,
   type Seleccion,
 } from "./lib/nota-credito";
+import { letraDeLaFactura } from "./lib/numero-venta";
 
 const pesos = (minor: string | bigint) =>
   (Number(minor) / 100).toLocaleString("es-AR", {
@@ -53,7 +54,7 @@ type Metodo = "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "SALDO_A_FAVOR";
 /**
  * Botón "Nota de crédito" del detalle de una venta (SISTEMA-110): por la venta
  * entera o por productos. Sirve para comprobante interno (nota interna) y para
- * facturas (nota C, real o de prueba). Las notas hechas se ven en Historial →
+ * facturas (con su letra, real o de prueba). Las notas hechas se ven en Historial →
  * Notas de crédito.
  */
 export function NotaCreditoBoton({
@@ -264,7 +265,9 @@ function NotaCreditoDialogo({
           </span>
           <div>
             <h2 id={`${id}-titulo`} className="text-base font-semibold">
-              {datos ? tituloTipo(datos.tipo) : "Nota de crédito"}
+              {datos
+                ? tituloTipo(datos.tipo, letraDeLaFactura(sale))
+                : "Nota de crédito"}
             </h2>
             <p className="text-xs text-slate-500">
               Venta{" "}
@@ -492,7 +495,9 @@ function NotaCreditoDialogo({
                   icon={<Store size={16} aria-hidden />}
                   options={
                     Array.isArray(cajas) && cajas.length
-                      ? cajas
+                      ? caja
+                        ? cajas
+                        : [{ value: "", label: "Elegí la caja" }, ...cajas]
                       : [
                           {
                             value: "",
@@ -528,7 +533,7 @@ function NotaCreditoDialogo({
             ) : null}
             {datos.tipo === "FACTURA_PRUEBA" && (
               <p className="text-xs font-medium text-amber-700">
-                Homologación · Sin validez fiscal. La plata y el stock se
+                Es de prueba: no tiene validez fiscal. La plata y el stock se
                 registran igual.
               </p>
             )}
@@ -541,7 +546,7 @@ function NotaCreditoDialogo({
                   onChange={(event) => setConfirmado(event.target.checked)}
                   className="mt-0.5 size-4 accent-teal-700"
                 />
-                Se emite una nota de crédito C real en ARCA que anula esa parte
+                Se emite en ARCA una nota de crédito real, que anula esa parte
                 de la factura.
               </label>
             )}

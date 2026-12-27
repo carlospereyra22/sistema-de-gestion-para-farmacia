@@ -4,11 +4,16 @@
 // Queda andando hasta cortarlo (Ctrl+C) y al salir borra todo lo que levantó.
 //
 //   pnpm --filter @gestion/api build
-//   node scripts/fluidez/entorno.mjs [--productos 600] [--sin-compilar] [--todo]
+//   node scripts/fluidez/entorno.mjs [--productos 600] [--sin-compilar] [--todo] [--factura-real]
 //
 // --todo prende en las dos empresas los módulos que habilita la plataforma
 // (puntos, juegos, IA, Mercado Pago, catálogo y preventa) y, en la pañalera, la
 // pantalla única de Pedidos.
+//
+// ARCA está simulada: nada sale hacia la de verdad. Se maneja en
+// http://127.0.0.1:3012 (autorizar, crear puntos, caída…): ver arca-simulada.cjs.
+// Factura en modo prueba, como la PC y preproducción; con --factura-real, como
+// producción.
 //
 // Gestión http://127.0.0.1:4180 · Catálogo http://127.0.0.1:4181/prueba-central
 // Usuarios (clave: la constante CLAVE de este archivo):
@@ -39,6 +44,7 @@ export const PUERTO_WEB = 4180;
 export const PUERTO_CATALOGO = 4181;
 const PUERTO_BASE = 5441;
 const PUERTO_API = 3011;
+const PUERTO_ARCA = 3012;
 const CONTENEDOR = "titileos-db";
 const raiz = resolve(import.meta.dirname, "../..");
 const apiDir = join(raiz, "apps/api");
@@ -197,7 +203,8 @@ function servir(carpeta, puerto) {
             port: PUERTO_API,
             path: req.url,
             method: req.method,
-            headers: req.headers,
+            // Como nginx: sin esto la API no deja cargar un certificado.
+            headers: { ...req.headers, "x-forwarded-proto": "https" },
           },
           (r) => {
             const responder = () => (
@@ -260,7 +267,13 @@ function terminar(codigo = 0) {
   process.exit(codigo);
 }
 
-for (const puerto of [PUERTO_BASE, PUERTO_API, PUERTO_WEB, PUERTO_CATALOGO])
+for (const puerto of [
+  PUERTO_BASE,
+  PUERTO_API,
+  PUERTO_ARCA,
+  PUERTO_WEB,
+  PUERTO_CATALOGO,
+])
   if (await puertoAbierto(puerto)) {
     console.error("Puerto de prueba ocupado", puerto);
     process.exit(1);
@@ -292,8 +305,10 @@ try {
   const main = join(apiDir, "dist/src/main.js");
   if (!existsSync(main))
     throw new Error("Falta compilar la API: pnpm --filter @gestion/api build");
+  const arca = join(import.meta.dirname, "arca-simulada.cjs");
+  const real = process.argv.includes("--factura-real");
   procesos.push(
-    spawn(process.execPath, [main], {
+    spawn(process.execPath, ["--require", arca, main], {
       cwd: apiDir,
       stdio: "ignore",
       windowsHide: true,
@@ -308,6 +323,10 @@ try {
         // Sólo de esta base de prueba: sin ella no se puede dar de alta el
         // código de la plataforma ni cargar un certificado.
         FISCAL_VAULT_KEY: "0123456789abcdef".repeat(4),
+        ARCA_SIMULADA_PUERTO: String(PUERTO_ARCA),
+        FISCAL_LOCAL_TESTING: String(!real),
+        FISCAL_PRODUCTION_ISSUANCE: real ? "enabled" : "",
+        FISCAL_RECOVERY_VERIFIED: real ? "yes" : "",
         CORS_ORIGIN: `http://127.0.0.1:${PUERTO_WEB}`,
         CATALOGO_ORIGIN: `http://127.0.0.1:${PUERTO_CATALOGO}`,
       },

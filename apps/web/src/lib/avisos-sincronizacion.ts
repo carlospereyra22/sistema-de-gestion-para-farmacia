@@ -96,7 +96,7 @@ export function textoAviso(issue: Pick<OfflineIssue, "kind" | "detail">): {
     case "OTRA_CAJA_ABIERTA":
       return {
         titulo: "Dos cajas abiertas por la misma persona",
-        detalle: `Al abrir sin conexión ya tenía abierta ${texto(d.caja)} en ${texto(d.sucursal)}. Revisá cuál corresponde cerrar.`,
+        detalle: `Al abrir sin conexión ya tenía abierta ${texto(d.caja)} en ${texto(d.sucursal)}. Se puede tener más de una: cerrá la que no se use.`,
       };
     case "EGRESO_SUPERA_EFECTIVO":
       return {

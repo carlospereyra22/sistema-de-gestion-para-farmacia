@@ -2,7 +2,7 @@ import { useState, type ReactElement } from "react";
 import { Percent } from "lucide-react";
 
 import { Campo, Numero } from "./campos-de-precio";
-import type { AlicuotaIva } from "./lib/api";
+import type { AlicuotaIva } from "@gestion/fiscal";
 import {
   ALICUOTAS_CON_IVA,
   ayudaDelIva,

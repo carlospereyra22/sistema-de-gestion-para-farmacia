@@ -25,7 +25,7 @@ quedan para después, sobre esta misma base.
   dentro de la transacción de la venta). El medio no se puede cargar a mano.
 - **Pago mixto**: un solo cobro con QR por venta. El QR sale al confirmar, con los demás
   medios ya cargados.
-- **Comprobante**: al elegir Mercado Pago se marca **Factura** sola; quien cobra la puede
+- **Comprobante**: al elegir Mercado Pago se marca **Factura** sola, aunque la sucursal haya elegido empezar con comprobante interno; quien cobra la puede
   cambiar y vale para esa venta. Con los demás medios no cambia, y sin facturación
   configurada sigue el comprobante interno. Primero se cobra y después va a ARCA.
 - El QR dura 5 minutos. Cancelarlo lo anula en Mercado Pago; si el cliente pagó en ese

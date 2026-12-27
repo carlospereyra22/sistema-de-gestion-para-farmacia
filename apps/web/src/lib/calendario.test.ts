@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aniosAlrededor,
   aTexto,
   desdeTexto,
   formatoCorto,
@@ -44,6 +45,14 @@ describe("calendario del selector de fecha", () => {
     expect(semanas[0]![0]).toEqual({ anio: 2026, mes: 10, dia: 26 });
     expect(semanas[0]![6]).toEqual({ anio: 2026, mes: 11, dia: 1 });
     expect(semanas.flat()).toHaveLength(42);
+  });
+
+  it("junta los años de a doce, siempre los mismos", () => {
+    const pagina = aniosAlrededor(2026);
+    expect([pagina[0], pagina.at(-1)]).toEqual([2016, 2027]);
+    expect(aniosAlrededor(2016)).toEqual(pagina);
+    expect(aniosAlrededor(2015).at(-1)).toBe(2015);
+    expect(pagina).toHaveLength(12);
   });
 
   it("muestra las fechas como se leen acá", () => {

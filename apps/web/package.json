@@ -15,6 +15,7 @@
     "@fontsource-variable/inter": "5.2.6",
     "@gestion/contracts": "workspace:*",
     "@gestion/documentos": "workspace:*",
+    "@gestion/fiscal": "workspace:*",
     "@gestion/tema": "workspace:*",
     "@vitejs/plugin-react": "^4.6.0",
     "class-variance-authority": "^0.7.1",

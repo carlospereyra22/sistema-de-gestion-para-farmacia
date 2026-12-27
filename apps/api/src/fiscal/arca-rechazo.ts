@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   UnprocessableEntityException,
 } from "@nestjs/common";
+import { arcaCaida } from "./arca-soap";
 
 /** ARCA rechazó la conexión (certificado, autorización, CUIT...). */
 export const ARCA_RECHAZO = "ARCA_RECHAZO";
@@ -17,11 +18,12 @@ export const ARCA_SIN_RESPUESTA = "ARCA_SIN_RESPUESTA";
  */
 export function rechazoDeArca(cause: unknown): unknown {
   if (!(cause instanceof BadGatewayException)) return cause;
-  const codigo = (cause as { arcaFault?: unknown }).arcaFault;
+  const falla = (cause as { arcaFault?: unknown }).arcaFault;
+  const codigo = typeof falla === "string" ? falla : "";
   return new UnprocessableEntityException({
     message: cause.message,
-    error: codigo ? ARCA_RECHAZO : ARCA_SIN_RESPUESTA,
-    details: typeof codigo === "string" && codigo ? { codigo } : {},
+    error: codigo && !arcaCaida(codigo) ? ARCA_RECHAZO : ARCA_SIN_RESPUESTA,
+    details: codigo ? { codigo } : {},
   });
 }
 

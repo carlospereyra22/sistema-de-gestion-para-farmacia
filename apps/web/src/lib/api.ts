@@ -3,6 +3,8 @@ import { tokenVigente } from "./token-vigente";
 import { idDeEstaPc } from "./venta-sin-conexion";
 import type { PurchasePack } from "./purchase-pack";
 import type { EntreEmpresas, HealthResponse, Rubro } from "@gestion/contracts";
+import type { FacturacionDelPedido } from "@gestion/contracts";
+import type { AlicuotaIva } from "@gestion/fiscal";
 import { categoryPath } from "./category-tree";
 import type {
   SaleFiscalOptions,
@@ -749,9 +751,6 @@ export async function createBranch(
     throw await responseError(response, "No se pudo crear la sucursal.");
 }
 
-/** Alícuota de IVA de un producto (SISTEMA-132). */
-export type AlicuotaIva = "IVA_21" | "IVA_10_5" | "EXENTO";
-
 export type CatalogProduct = {
   /** Hecho sin conexión y todavía no enviado (SISTEMA-79). */
   porEnviar?: boolean;
@@ -780,7 +779,7 @@ export type CatalogProduct = {
   aumentoPvpMinor?: string | null;
   /** Costo cargado a mano, para productos sin compras (SISTEMA-132). */
   manualCostMinor?: string | null;
-  /** IVA del producto (SISTEMA-132). Farmacia factura C: no cambia la factura. */
+  /** IVA del producto (SISTEMA-132): con él factura una empresa inscripta. */
   vatRate?: AlicuotaIva | null;
   image?: { updatedAt: string } | null;
   id: string;
@@ -800,7 +799,7 @@ export type CatalogProduct = {
   externalReferenceCheckedAt: string | null;
   saleUnit: SaleUnit;
   description: string | null;
-  /** La que ve el cliente en el catálogo online (SISTEMA-204). */
+  /** La que se lee al tocar la foto, acá y en el catálogo online. */
   descripcionCatalogo?: string | null;
   prescriptionRequired: boolean;
   category: { id: string; name: string; path?: string } | null;
@@ -3214,31 +3213,13 @@ export type FiscalProfile = {
   postalCode: string;
   grossIncomeId: string;
   activityStart: string;
+  /** Inscripta con la A «Operación sujeta a retención» en vez de la común. */
+  aConRetencion?: boolean;
 };
 export type FiscalSettings = {
   profile: FiscalProfile;
   issuanceEnabled: boolean;
   status: string;
-};
-export type FiscalSetup = {
-  environment: "HOMOLOGATION";
-  issuanceEnabled: false;
-  branches: { id: string; name: string }[];
-  points: { id: string; branchId: string; number: number; active: boolean }[];
-  checks: { code: string; ready: boolean; label: string; detail: string }[];
-  /** Última factura de prueba (SISTEMA-95). */
-  trial: {
-    status: string;
-    point: number;
-    number: number | null;
-    cae: string | null;
-    createdAt: string;
-  } | null;
-  /** Facturación real: si el servidor la permite y qué sucursales la usan. */
-  production: {
-    available: boolean;
-    branches: { branchId: string; point: number; activatedAt: string | null }[];
-  };
 };
 export type FiscalCredentialStatus = {
   environment: "HOMOLOGATION" | "PRODUCTION";
@@ -3254,14 +3235,6 @@ export type FiscalCredentialStatus = {
   expiresAt: string | null;
   status: "EMPTY" | "REQUEST_PREPARED" | "FILES_VALIDATED_PENDING_ARCA";
 };
-export type FiscalConnection = {
-  environment: "HOMOLOGATION";
-  connected: boolean;
-  points: { number: number }[];
-  trialType: number;
-  totalMinor: number;
-  message: string;
-};
 export type FiscalTrial = {
   environment?: "HOMOLOGATION" | "PRODUCTION";
   kind?: "INVOICE" | "CREDIT_NOTE";
@@ -3276,9 +3249,18 @@ export type FiscalTrial = {
   number: number | null;
   date: string;
   totalMinor: number;
-  /** HELD: espera a que el cobro entre a una caja (SISTEMA-65). */
+  /**
+   * HELD: espera a que el cobro entre a una caja (SISTEMA-65). REVIEW: ARCA
+   * tiene ese número con otros datos y lo resuelve el encargado (SISTEMA-207).
+   */
   status:
-    "HELD" | "QUEUED" | "PENDING" | "AUTHORIZED" | "REJECTED" | "UNCERTAIN";
+    | "HELD"
+    | "QUEUED"
+    | "PENDING"
+    | "AUTHORIZED"
+    | "REJECTED"
+    | "UNCERTAIN"
+    | "REVIEW";
   /** Facturada después de la venta: CAJA_CERRADA o COMPROBANTE_INTERNO. */
   deferredReason?: string | null;
   releasedAt?: string | null;
@@ -3293,15 +3275,27 @@ export type FiscalTrial = {
     branchName?: string;
     cashier?: string;
     originalNumber?: string;
-    recipient: { name: string; docNumber: string; vatId?: number };
+    recipient: {
+      name: string;
+      docNumber: string;
+      vatId?: number;
+      address?: string;
+    };
     items: {
       name: string;
       quantity: number;
       unitPriceMinor: string;
       discountMinor: string;
       amountMinor: string;
+      /** A y B: alícuota y neto del renglón. */
+      vatRate?: AlicuotaIva;
+      netMinor?: string;
     }[];
   } | null;
+  /** IVA de una A o una B; se lee con `leerDesglose`. */
+  vatDetail?: unknown;
+  /** Con servicios, el día en que se prestaron (AAAAMMDD). */
+  serviceDate?: string | null;
   cae: string | null;
   caeExpires: string | null;
   detail: string | null;
@@ -3323,8 +3317,19 @@ export class ErrorDeArca extends Error {
   }
 }
 
+/** Rechazo del servidor con su código, para lo que se puede confirmar. */
+export class ErrorFiscal extends Error {
+  constructor(
+    message: string,
+    readonly codigo?: string,
+  ) {
+    super(message);
+    this.name = "ErrorFiscal";
+  }
+}
+
 /** Error de una respuesta fiscal, con el de ARCA si lo es. */
-async function errorFiscal(response: Response, fallback: string) {
+export async function errorFiscal(response: Response, fallback: string) {
   const result = (await response.json().catch(() => ({}))) as {
     message?: string | string[];
     code?: string;
@@ -3341,7 +3346,7 @@ async function errorFiscal(response: Response, fallback: string) {
         ? result.details.codigo
         : undefined,
     );
-  return new Error(mensaje);
+  return new ErrorFiscal(mensaje, result.code);
 }
 
 export async function fiscalTesting<T>(
@@ -3407,21 +3412,6 @@ export async function getFiscalRequest(
     throw await responseError(response, "No se pudo descargar la solicitud.");
   return response.json();
 }
-export async function getFiscalSetup(
-  token: string,
-  organizationId: string,
-): Promise<FiscalSetup> {
-  const response = await fetch(
-    `${apiBaseUrl}/organizations/${organizationId}/fiscal-setup`,
-    { headers: authJson(token) },
-  );
-  if (!response.ok)
-    throw await responseError(
-      response,
-      "No se pudo cargar la preparación fiscal.",
-    );
-  return response.json();
-}
 export async function checkProductionConnection(
   token: string,
   organizationId: string,
@@ -3441,26 +3431,6 @@ export async function checkProductionConnection(
       "No se pudo verificar la facturación real. Revisá el certificado y su autorización.",
     );
   return response.json();
-}
-export async function saveFiscalPoint(
-  token: string,
-  organizationId: string,
-  input: { branchId: string; number: number } | { id: string; active: boolean },
-): Promise<void> {
-  const editing = "id" in input;
-  const response = await fetch(
-    `${apiBaseUrl}/organizations/${organizationId}/fiscal-points${editing ? `/${input.id}` : ""}`,
-    {
-      method: editing ? "PATCH" : "POST",
-      headers: authJson(token),
-      body: JSON.stringify(editing ? { active: input.active } : input),
-    },
-  );
-  if (!response.ok)
-    throw await responseError(
-      response,
-      "No se pudo guardar el punto de venta.",
-    );
 }
 export async function fiscalSettings(
   token: string,
@@ -3574,6 +3544,8 @@ export type Sale = {
     offerDiscountMinor?: string;
     /** Precio de lista, si la cajera lo cambió en la venta (SISTEMA-184). */
     listUnitPriceMinor?: string | null;
+    /** IVA con el que se vendió; null en las ventas de antes de guardarlo. */
+    vatRate?: AlicuotaIva | null;
   }[];
   payments: {
     method: "CASH" | "CARD" | "TRANSFER" | "ACCOUNT" | "OTHER" | "MERCADO_PAGO";
@@ -3966,6 +3938,9 @@ export async function createSale(
       productId?: string;
       description?: string;
       unitPriceMinor?: number;
+      /** Concepto a mano (SISTEMA-207): su IVA y si es un servicio. */
+      vatRate?: AlicuotaIva;
+      isService?: boolean;
       quantity: number;
       packQuantity?: number;
       discountMinor?: number;
@@ -4028,6 +4003,11 @@ export async function createSale(
         result.message ??
           "Las ofertas de la venta cambiaron. Revisá el carrito y volvé a confirmar.",
       );
+    if (result.code === "VENTA_CON_OTROS_DATOS")
+      throw new VentaYaRegistradaError(
+        result.message ??
+          "Esta venta ya quedó registrada. Buscala en el historial antes de volver a cobrar.",
+      );
   }
   if (!response.ok)
     throw await responseError(response, "No se pudo completar la venta.");
@@ -4039,6 +4019,25 @@ export async function createSale(
  * carrito (una empezó, venció o cambió): hay que actualizarlas y reconfirmar.
  */
 export class OfertasCambiaronError extends Error {}
+
+/**
+ * Ese cobro ya se registró con otros productos o pagos (SISTEMA-207): para
+ * vender lo que hay en el carrito hace falta empezar una venta nueva.
+ */
+export class VentaYaRegistradaError extends Error {}
+
+/**
+ * Corresponde otra factura que la que se mostró: cambió la condición frente al
+ * IVA del cliente o de la empresa. No se emitió nada; se vuelve a confirmar.
+ */
+export class CambioLaLetraError extends Error {
+  constructor(
+    mensaje: string,
+    readonly voucherType: number,
+  ) {
+    super(mensaje);
+  }
+}
 
 export async function getSaleFiscalCapabilities(
   token: string,
@@ -4055,6 +4054,28 @@ export async function getSaleFiscalCapabilities(
       "No se pudo consultar la configuración fiscal.",
     );
   return (await response.json()) as SaleFiscalCapabilities;
+}
+
+/**
+ * Con qué se puede facturar un pedido al entregarlo y a quién (SISTEMA-207):
+ * del catálogo online o de preventa.
+ */
+export async function getFacturacionDelPedido(
+  token: string,
+  organizationId: string,
+  modulo: "catalogo-online" | "preventa",
+  pedidoId: string,
+): Promise<FacturacionDelPedido> {
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/${modulo}/pedidos/${pedidoId}/facturacion`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!response.ok)
+    throw await responseError(
+      response,
+      "No se pudo consultar la configuración fiscal.",
+    );
+  return (await response.json()) as FacturacionDelPedido;
 }
 
 /** Nota de crédito de una venta (SISTEMA-110). Importes en centavos como texto. */
@@ -4077,7 +4098,7 @@ export type NotaCredito = {
     amountMinor: string;
     restocked: boolean;
   }[];
-  /** Nota C (real o de prueba). Null en la interna. */
+  /** La de ARCA (real o de prueba). Null en la interna. */
   fiscal: FiscalTrial | null;
 };
 export type NotasCreditoVenta = {
@@ -4305,12 +4326,15 @@ async function responseError(
   // propio en vez de "Failed to execute 'json'…" (SISTEMA-109).
   const result = (await response.json().catch(() => ({}))) as {
     message?: string | string[];
+    code?: string;
+    details?: { voucherType?: number };
   };
-  return new Error(
-    Array.isArray(result.message)
-      ? result.message.join(", ")
-      : (result.message ?? fallback),
-  );
+  const mensaje = Array.isArray(result.message)
+    ? result.message.join(", ")
+    : (result.message ?? fallback);
+  return result.code === "CAMBIO_LA_LETRA" && result.details?.voucherType
+    ? new CambioLaLetraError(mensaje, result.details.voucherType)
+    : new Error(mensaje);
 }
 
 export type Purchase = {

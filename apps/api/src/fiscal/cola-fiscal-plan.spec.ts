@@ -1,9 +1,9 @@
 import {
   ENVIO_EN_CURSO_MS,
-  ESPERA_ENTRE_INTENTOS_MS,
   GRACIA_VENTA_NUEVA_MS,
+  esperaTrasIntento,
   planificarCola,
-  seguirConElGrupo,
+  seguirConLaSerie,
   type Pendiente,
 } from "./cola-fiscal-plan";
 
@@ -15,131 +15,113 @@ function pendiente(
   id: string,
   datos: Partial<Pendiente> & { creadoHace?: number } = {},
 ): Pendiente {
+  const { creadoHace = 10 * minuto, ...resto } = datos;
   return {
     id,
-    grupo: "prod:20247237837:3",
+    serie: "PRODUCTION:20111111112:3:11",
     estado: "QUEUED",
-    creado: hace(datos.creadoHace ?? 10 * minuto),
-    actualizado: hace(datos.creadoHace ?? 10 * minuto),
-    ventaAnulada: false,
-    ...datos,
+    creado: hace(creadoHace),
+    actualizado: hace(creadoHace),
+    proximoIntento: null,
+    ...resto,
   };
 }
-const nunca = () => undefined;
-const ids = (plan: Pendiente[][]) =>
-  plan.map((grupo) => grupo.map((p) => p.id));
+const planDe = (...pendientes: Pendiente[]) =>
+  planificarCola(pendientes, ahora).map((serie) => serie.map((p) => p.id));
 
 describe("plan de la cola fiscal", () => {
-  it("envía del más viejo al más nuevo, por punto de venta", () => {
-    const plan = planificarCola(
-      [
+  it("envía del más viejo al más nuevo, por serie", () => {
+    expect(
+      planDe(
         pendiente("c", { creadoHace: 5 * minuto }),
         pendiente("a", { creadoHace: 30 * minuto }),
         pendiente("b", { creadoHace: 20 * minuto }),
-        pendiente("x", { grupo: "prod:20247237837:4" }),
-      ],
-      ahora,
-      nunca,
-    );
-    expect(ids(plan)).toEqual([["a", "b", "c"], ["x"]]);
+        pendiente("x", { serie: "PRODUCTION:20111111112:4:11" }),
+      ),
+    ).toEqual([["a", "b", "c"], ["x"]]);
   });
 
-  it("primero concilia lo que traba el punto", () => {
-    const plan = planificarCola(
-      [
+  it("primero concilia lo que traba la serie", () => {
+    expect(
+      planDe(
         pendiente("cola", { creadoHace: 30 * minuto }),
-        pendiente("incierto", {
-          estado: "UNCERTAIN",
-          creadoHace: 5 * minuto,
-        }),
-      ],
-      ahora,
-      nunca,
-    );
-    expect(ids(plan)).toEqual([["incierto", "cola"]]);
+        pendiente("incierto", { estado: "UNCERTAIN", creadoHace: 5 * minuto }),
+      ),
+    ).toEqual([["incierto", "cola"]]);
   });
 
-  it("no toca un punto con un envío en curso", () => {
-    const plan = planificarCola(
-      [
+  it("no toca una serie con un envío en curso; las demás siguen", () => {
+    expect(
+      planDe(
         pendiente("cola"),
         pendiente("enviando", {
           estado: "PENDING",
           actualizado: hace(ENVIO_EN_CURSO_MS - 1000),
         }),
-      ],
-      ahora,
-      nunca,
-    );
-    expect(plan).toEqual([]);
+        pendiente("nota", { serie: "PRODUCTION:20111111112:3:13" }),
+      ),
+    ).toEqual([["nota"]]);
   });
 
   it("un envío colgado hace rato se concilia", () => {
-    const plan = planificarCola(
-      [
+    expect(
+      planDe(
         pendiente("colgado", {
           estado: "PENDING",
           actualizado: hace(ENVIO_EN_CURSO_MS + 1000),
         }),
-      ],
-      ahora,
-      nunca,
-    );
-    expect(ids(plan)).toEqual([["colgado"]]);
+      ),
+    ).toEqual([["colgado"]]);
   });
 
-  it("no envía facturas de ventas anuladas", () => {
-    const plan = planificarCola(
-      [pendiente("anulada", { ventaAnulada: true }), pendiente("ok")],
-      ahora,
-      nunca,
-    );
-    expect(ids(plan)).toEqual([["ok"]]);
+  it("lo que está en revisión espera a una persona y frena su serie", () => {
+    expect(
+      planDe(pendiente("revisar", { estado: "REVIEW" }), pendiente("cola")),
+    ).toEqual([]);
   });
 
   it("deja que la venta recién hecha envíe su propia factura", () => {
-    const plan = planificarCola(
-      [
+    expect(
+      planDe(
         pendiente("nueva", { creadoHace: GRACIA_VENTA_NUEVA_MS - 1000 }),
         pendiente("vieja"),
-      ],
-      ahora,
-      nunca,
-    );
-    expect(ids(plan)).toEqual([["vieja"]]);
+      ),
+    ).toEqual([["vieja"]]);
   });
 
   it("espera antes de reintentar un comprobante que falló", () => {
-    const intentos = new Map([["fallo", ahora - ESPERA_ENTRE_INTENTOS_MS + 1]]);
-    const plan = planificarCola(
-      [pendiente("fallo", { creadoHace: 30 * minuto }), pendiente("siguiente")],
-      ahora,
-      (id) => intentos.get(id),
-    );
-    expect(ids(plan)).toEqual([["siguiente"]]);
-    intentos.set("fallo", ahora - ESPERA_ENTRE_INTENTOS_MS);
+    const fallo = (proximoIntento: Date) =>
+      pendiente("fallo", { creadoHace: 30 * minuto, proximoIntento });
+    expect(planDe(fallo(hace(-1)), pendiente("siguiente"))).toEqual([
+      ["siguiente"],
+    ]);
+    expect(planDe(fallo(hace(0)))).toEqual([["fallo"]]);
+  });
+
+  it("si lo que traba la serie se consultó hace poco, espera toda la serie", () => {
     expect(
-      ids(
-        planificarCola([pendiente("fallo")], ahora, (id) => intentos.get(id)),
+      planDe(
+        pendiente("incierto", {
+          estado: "UNCERTAIN",
+          proximoIntento: hace(-minuto),
+        }),
+        pendiente("cola"),
       ),
-    ).toEqual([["fallo"]]);
+    ).toEqual([]);
   });
 
-  it("si lo que traba el punto se consultó hace poco, espera todo el punto", () => {
-    const plan = planificarCola(
-      [pendiente("incierto", { estado: "UNCERTAIN" }), pendiente("cola")],
-      ahora,
-      (id) => (id === "incierto" ? ahora - minuto : undefined),
-    );
-    expect(plan).toEqual([]);
+  it("espera cada vez más, hasta 15 minutos", () => {
+    expect([0, 1, 2, 3, 4, 5, 50].map((n) => esperaTrasIntento(n) / minuto))
+      // Los tres primeros llegan a los 10 minutos que pide ARCA.
+      .toEqual([5, 5, 5, 10, 15, 15, 15]);
   });
 
-  it("frena el punto si queda sin confirmar o falla varias veces seguidas", () => {
-    expect(seguirConElGrupo("AUTHORIZED", 0)).toBe(true);
-    expect(seguirConElGrupo("REJECTED", 0)).toBe(true);
-    expect(seguirConElGrupo("QUEUED", 2)).toBe(true);
-    expect(seguirConElGrupo("QUEUED", 3)).toBe(false);
-    expect(seguirConElGrupo("UNCERTAIN", 0)).toBe(false);
-    expect(seguirConElGrupo("PENDING", 0)).toBe(false);
+  it("frena la serie si queda sin confirmar o falla varias veces seguidas", () => {
+    expect(seguirConLaSerie("AUTHORIZED", 0)).toBe(true);
+    expect(seguirConLaSerie("REJECTED", 0)).toBe(true);
+    expect(seguirConLaSerie("QUEUED", 2)).toBe(true);
+    expect(seguirConLaSerie("QUEUED", 3)).toBe(false);
+    for (const estado of ["UNCERTAIN", "PENDING", "REVIEW"])
+      expect(seguirConLaSerie(estado, 0)).toBe(false);
   });
 });

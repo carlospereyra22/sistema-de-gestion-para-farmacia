@@ -83,7 +83,9 @@
 - El acceso a cobros pendientes pasó del menú de tres puntos a la barra de estado, con cantidad y total. Reemplaza lo descripto en la segunda etapa.
 - El detalle de la pantalla está en `CASH_WORKSPACE.md`.
 
-## Una caja abierta por usuario (06/11/2026)
+## Una caja abierta por usuario (06/11/2026, reemplazado el 27/12/2026)
+
+Desde el 27/12/2026 un usuario puede tener varias cajas abiertas: `open()` ya no mira si tiene otra ni bloquea su membresía, y la apertura sin conexión no deja el aviso `OTRA_CAJA_ABIERTA` (los que ya existían se siguen leyendo). El bloqueo de la caja impide dos sesiones en la misma. `ownRegisterId` sólo devuelve la propia si es una; con varias, Ventas, Cuentas corrientes, notas de crédito y el asistente usan la elegida en el equipo o la piden. Al entregar un pedido del catálogo, la web manda esa caja (`cashRegisterId`); si está cerrada o no se eligió, entra a la última que abrió quien entrega. Lo que sigue es cómo era antes:
 
 - `open()` rechaza la apertura si el usuario ya tiene una sesión abierta en la organización. Bloquea su fila de `UserOrganization` después de la caja, porque dos aperturas en cajas distintas no comparten otro bloqueo. El orden es siempre caja y después usuario.
 - No hay migración ni índice único: las sesiones que ya estaban abiertas de más se siguen operando y cerrando.
@@ -104,7 +106,7 @@
 
 - Una venta con Factura cobrada sin caja deja su factura en espera (`HELD`). `GET cash/pending-collections` marca esas filas con `facturaEnEspera` y la pantalla muestra "Factura en espera".
 - Incorporar el cobro (`POST .../assign`) libera la factura en la misma transacción: Caja llama a `liberarFacturaEnEspera` del módulo Fiscal con su `TransactionClient`, que la pasa a la cola y audita. La respuesta y la auditoría `ASSIGNED` llevan `facturaLiberada`.
-- La confirmación avisa que se emite la factura C con la fecha de hoy. Después, la web pide el envío de esa factura. Si no puede, por permisos o porque ARCA no responde, la cola fiscal la envía en su próxima vuelta.
+- La confirmación avisa que la factura se emite con la fecha de hoy. Después, la web pide el envío de esa factura. Si no puede, por permisos o porque ARCA no responde, la cola fiscal la envía en su próxima vuelta.
 - Asignar o quitar la caja de destino no toca la factura.
 
 ## Caja sin conexión (08/11/2026, SISTEMA-67)

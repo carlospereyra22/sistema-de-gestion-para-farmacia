@@ -1,4 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
+import { condicionDelReceptor, domicilioDelCliente } from "@gestion/fiscal";
 import {
   readFiscalProfile,
   validateFiscalDraft,
@@ -11,17 +12,13 @@ export function fiscalRecipient(
     billingVatCondition: string | null;
     billingTaxId: string | null;
     document: string | null;
+    billingAddress: string | null;
+    billingCity: string | null;
+    billingProvince: string | null;
   } | null,
 ) {
   const condition = customer?.billingVatCondition || "Consumidor final";
-  const vatId = (
-    {
-      "Consumidor final": 5,
-      "Responsable inscripto": 1,
-      Monotributista: 6,
-      Exento: 4,
-    } as Record<string, number>
-  )[condition];
+  const vatId = condicionDelReceptor(condition);
   if (!vatId)
     throw new BadRequestException(
       "Revisá la condición frente al IVA del cliente.",
@@ -57,5 +54,7 @@ export function fiscalRecipient(
     vatId,
     docType,
     docNumber,
+    // No va a ARCA: se imprime.
+    address: customer ? domicilioDelCliente(customer) : "",
   };
 }

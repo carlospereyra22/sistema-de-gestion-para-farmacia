@@ -1,4 +1,5 @@
 import { apiFetch } from "./api-fetch";
+import type { FacturaDelPedido } from "@gestion/contracts";
 
 /**
  * Preventa (SISTEMA-108): llamadas a `organizations/:id/preventa/...`. Las
@@ -103,6 +104,8 @@ export type ProductoPreventa = {
   name: string;
   brand: string | null;
   presentation: string | null;
+  /** Falta en los pedidos guardados en el teléfono antes de SISTEMA-207. */
+  descripcion?: string | null;
   hasImage: boolean;
   imageVersion: string | null;
   priceMinor: string | null;
@@ -589,7 +592,12 @@ export const preventaApi = {
     t: string,
     o: string,
     p: Pick<PedidoPreventa, "id" | "status">,
-    datos: { requestId: string; collectedMinor: string; method: MedioCobro },
+    datos: {
+      requestId: string;
+      collectedMinor: string;
+      method: MedioCobro;
+      factura?: FacturaDelPedido;
+    },
   ) =>
     pedir<PedidoPreventa>(
       t,

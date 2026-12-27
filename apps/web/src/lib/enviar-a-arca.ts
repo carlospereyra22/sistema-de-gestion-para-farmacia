@@ -1,4 +1,5 @@
 import type { SaleFiscalCapabilities } from "@gestion/contracts";
+import { FACTURA_C } from "@gestion/fiscal";
 import type { Sale } from "./api";
 
 // Mandar a ARCA una venta hecha con comprobante interno (SISTEMA-65). La web
@@ -6,6 +7,15 @@ import type { Sale } from "./api";
 
 export const DIAS_PARA_FACTURAR = 30;
 const DIA_MS = 24 * 60 * 60 * 1000;
+
+/** ¿La factura lleva IVA y la venta no guardó el de algún renglón? */
+export const usaElIvaDeHoy = (
+  sale: Pick<Sale, "items">,
+  tipo: number | undefined,
+) =>
+  tipo !== undefined &&
+  tipo !== FACTURA_C &&
+  sale.items.some((item) => item.vatRate === null);
 
 /** Por qué no se puede enviar la venta a ARCA, o null si se puede. */
 export function motivoParaNoEnviarAArca(

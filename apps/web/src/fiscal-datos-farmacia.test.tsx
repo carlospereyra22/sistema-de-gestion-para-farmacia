@@ -16,6 +16,18 @@ const vacio: FiscalProfile = {
   activityStart: "",
 };
 
+const completo: FiscalProfile = {
+  legalName: "Comercio de Ejemplo SRL",
+  cuit: "20247237837",
+  vatCondition: "MONOTAX",
+  address: "San Martín 123",
+  city: "Posadas",
+  province: "Misiones",
+  postalCode: "3300",
+  grossIncomeId: "901-123456-7",
+  activityStart: "2020-03-01",
+};
+
 const render = (
   profile: FiscalProfile,
   extra: Partial<Parameters<typeof DatosDeLaFarmacia>[0]> = {},
@@ -27,6 +39,7 @@ const render = (
       profile={profile}
       busy={false}
       buscarEnArca
+      conSiguiente
       onChange={() => undefined}
       onGuardar={() => undefined}
       hoy={HOY}
@@ -34,10 +47,14 @@ const render = (
     />,
   );
 
-describe("paso Datos de la farmacia (SISTEMA-96)", () => {
+/** El botón que manda el formulario, con todos sus atributos. */
+const botonPrincipal = (html: string) =>
+  html.match(/<button type="submit"[^>]*>/)?.[0] ?? "";
+
+describe("datos fiscales de la empresa (SISTEMA-96)", () => {
   it("vacío: CUIT primero, tres bloques con ayuda y sin select nativo", () => {
     const html = render(vacio);
-    expect(html.indexOf("CUIT de la farmacia")).toBeLessThan(
+    expect(html.indexOf("CUIT de la empresa")).toBeLessThan(
       html.indexOf("Razón social"),
     );
     for (const bloque of [
@@ -47,11 +64,25 @@ describe("paso Datos de la farmacia (SISTEMA-96)", () => {
     ])
       expect(html).toContain(bloque);
     expect(html).toContain("constancia de inscripción");
-    expect(html).toContain("Lo tiene tu contador");
+    expect(html).toContain("No contribuyente");
     expect(html).toContain("Buscar en ARCA");
     expect(html).not.toContain("<select");
     expect(html).toContain("Guardar y continuar");
     expect(html).toContain("Guardar borrador");
+  });
+
+  it("con el alta terminada no hay paso siguiente: sólo se guardan los cambios", () => {
+    const html = render(completo, { conSiguiente: false });
+    expect(html).toContain("Guardar cambios");
+    expect(html).not.toContain("Guardar y continuar");
+    expect(html).not.toContain("Guardar borrador");
+    expect(botonPrincipal(html)).not.toContain("disabled=");
+  });
+
+  it("completo: deja guardar y seguir", () => {
+    const html = render(completo);
+    expect(botonPrincipal(html)).not.toBe("");
+    expect(botonPrincipal(html)).not.toContain("disabled=");
   });
 
   it("sin el interruptor no ofrece buscar en ARCA", () => {
@@ -99,22 +130,35 @@ describe("paso Datos de la farmacia (SISTEMA-96)", () => {
       },
     );
     expect(html).toContain("Cargá los datos a mano");
-    expect(html).not.toContain('disabled="" aria-label="Razón social"');
+    // Los campos siguen abiertos para escribir.
+    expect(html).not.toMatch(/<input[^>]*disabled=""/);
   });
 
-  it("responsable inscripto: avisa y no deja continuar", () => {
-    const html = render({
-      ...vacio,
-      cuit: "20247237837",
-      vatCondition: "REGISTERED",
-    });
-    expect(html).toContain("sólo emite factura C");
-    expect(html).toMatch(/<button type="submit" value="continue" disabled=""/);
+  it("la inscripta elige qué factura A tiene; las demás ni la ven", () => {
+    const inscripta = { ...completo, vatCondition: "REGISTERED" };
+    const html = render(inscripta);
+    expect(html).toContain("Factura A común");
+    expect(html).not.toContain("data-revisar");
+    expect(render({ ...inscripta, aConRetencion: true })).toContain(
+      "Operación sujeta a retención",
+    );
+    expect(render(completo)).not.toContain("Factura A");
   });
 
-  it("CUIT con dígito incorrecto: avisa en el campo y no deja continuar", () => {
+  it("CUIT con dígito incorrecto: avisa en el campo y es el que se revisa", () => {
     const html = render({ ...vacio, cuit: "20247237836" });
     expect(html).toContain("dígito verificador");
-    expect(html).toMatch(/value="continue" disabled=""/);
+    expect(html.match(/data-revisar/g)).toHaveLength(1);
+  });
+
+  it("al querer seguir marca los datos que faltan, hasta completarlos", () => {
+    const faltan = ["Razón social", "CUIT", "Inicio de actividades"];
+    const marcados = (perfil: FiscalProfile) =>
+      render(perfil, { faltan }).match(/Falta completar este dato/g)?.length ??
+      0;
+    expect(render(vacio)).not.toContain("Falta completar");
+    expect(marcados(vacio)).toBe(3);
+    expect(marcados({ ...vacio, legalName: "Comercio" })).toBe(2);
+    expect(marcados(completo)).toBe(0);
   });
 });

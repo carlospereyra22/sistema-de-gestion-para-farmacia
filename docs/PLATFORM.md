@@ -427,7 +427,7 @@ Producción solo tiene Farmacia Juncos y no se le puede afectar nada:
 
 - Averiguar cuánto pagan hoy por los sistemas de la competencia: no publican precios.
 - Definir con un contador quién factura y bajo qué categoría. El sistema no puede facturar el
-  abono: solo emite bienes atados a una venta (`production-document.ts`, `sourceSaleId`).
+  abono: solo emite bienes atados a una venta (`comprobante-arca.ts`, `sourceSaleId`).
 - Tener términos de servicio que incluyan el corte.
 
 ## Fuera de alcance
@@ -435,6 +435,33 @@ Producción solo tiene Farmacia Juncos y no se le puede afectar nada:
 Facturar el abono desde el sistema, mail, recuperación autónoma de clave, pago en autoservicio,
 segundo factor para usuarios de farmacia, selector de varias
 farmacias, demos gratis y asistente de primer uso.
+
+## Facturación: el certificado y las empresas que lo autorizaron (SISTEMA-207)
+
+Sección **Facturación** del panel. Las empresas autorizan en ARCA a quien figura acá y el sistema firma por ellas con un solo certificado. Cómo funciona del lado de la empresa está en `FISCAL_BILLING.md`.
+
+**Mi certificado.** Se hace una vez y después se renueva:
+
+1. A nombre de quién: CUIT y nombre legal, tal como los van a ver las empresas en ARCA. Se cargan acá, nunca en el código. Cambiar el CUIT cuando ya hay empresas pide confirmación: ellas siguen facturando con el anterior, y las altas nuevas autorizan al nuevo.
+2. Generar la solicitud. La clave privada queda cifrada en el servidor y no se puede descargar.
+3. Pedir el certificado en la página de ARCA y cargar el archivo que da.
+4. Probarlo («Probar con ARCA» pregunta primero si ARCA está andando) y empezar a usarlo. Si falta que alguna empresa conectada lo autorice, lo dice antes de cambiar.
+
+Mientras uno está en uso se puede tener otro preparado, así renovarlo no corta la facturación. Con el mismo nombre («alias») en ARCA no hay que autorizar nada de nuevo. Uno retirado que sigue vigente se puede volver a usar.
+
+**Empresas.** Las que pidieron facturar con la autorización, agrupadas por dueño y CUIT, con lo que falta en cada una.
+
+- **Aprobar** exige que coincida el CUIT y la constancia de ARCA o un motivo escrito (en la ARCA de prueba no se piden). Avisa si otro dueño ya factura con ese CUIT. Si el mismo dueño ya lo tiene aprobado en otra empresa, se aprueba en un paso.
+- **Tu parte en ARCA** es una por CUIT. Si otra empresa del mismo dueño ya está conectada con ese CUIT, figura hecha (`yaHechaEnArca`).
+- **Pedir una corrección** le muestra la nota a la empresa y vuelve a abrir el paso.
+- **Pausar** frena a una empresa, con motivo; ella lo ve en su pantalla.
+- **Verificar** le pregunta a ARCA por ese CUIT, sin emitir nada.
+
+**Freno general.** «Frenar la facturación» detiene los envíos de todas las que usan la autorización, con motivo. Pueden seguir vendiendo: las facturas esperan en la cola y salen al reanudar. Las que tienen certificado propio no se enteran.
+
+**Avisos.** Arriba del panel aparece una franja si hay empresas esperando, si falta el certificado, si está por vencer (30 días antes), si ARCA lo rechaza o si ARCA dejó de reconocer a una empresa.
+
+Rutas: `platform/arca/*`, sólo para administradores de plataforma. Cada cambio queda en la auditoría de plataforma. En la PC y en preproducción todo es con la ARCA de prueba; hace falta un certificado por instalación, porque ARCA no le da dos permisos a la vez al mismo.
 
 ## Módulos aparte del abono (SISTEMA-107)
 

@@ -11,7 +11,6 @@ import { AuditService } from "../audit/audit.service";
 import { CashMovementType, Prisma } from "@prisma/client";
 import { efectivoEsperado } from "./efectivo-esperado";
 import { lockCashSession } from "./lock-cash-session";
-import { findOwnOpenSession } from "./own-open-session";
 import { randomUUID } from "node:crypto";
 import { readReceiptPayments } from "../accounts/receipt-payments";
 import { liberarFacturaEnEspera } from "../fiscal/factura-diferida";
@@ -156,29 +155,19 @@ export class CashService {
     const ventas = rows
       .filter((row) => row.sourceType === "SALE")
       .map((row) => row.sourceId);
-    const enEspera = new Set(
-      ventas.length
-        ? [
-            ...(await this.prisma.fiscalDocument.findMany({
-              where: {
-                organizationId,
-                sourceSaleId: { in: ventas },
-                kind: "INVOICE",
-                status: "HELD",
-              },
-              select: { sourceSaleId: true },
-            })),
-            ...(await this.prisma.fiscalTrial.findMany({
-              where: {
-                organizationId,
-                sourceSaleId: { in: ventas },
-                status: "HELD",
-              },
-              select: { sourceSaleId: true },
-            })),
-          ].map((documento) => documento.sourceSaleId)
-        : [],
-    );
+    const facturas = ventas.length
+      ? // Los dos ambientes: la de prueba también espera a la caja.
+        await this.prisma.fiscalDocument.findMany({
+          where: {
+            organizationId,
+            sourceSaleId: { in: ventas },
+            kind: "INVOICE",
+            status: "HELD",
+          },
+          select: { sourceSaleId: true },
+        })
+      : [];
+    const enEspera = new Set(facturas.map((factura) => factura.sourceSaleId));
     return rows.map((row) => ({
       ...row,
       facturaEnEspera: row.sourceType === "SALE" && enEspera.has(row.sourceId),
@@ -1158,11 +1147,6 @@ export class CashService {
         })
       )
         throw new ConflictException("Esta caja ya tiene una sesión abierta.");
-      const own = await findOwnOpenSession(tx, actorId, organizationId);
-      if (own)
-        throw new ConflictException(
-          `Ya tenés abierta ${own.registerName} en ${own.branchName}. Cerrala antes de abrir otra.`,
-        );
       const session = await tx.cashSession.create({
         data: {
           cashRegisterId: register.id,
@@ -1474,12 +1458,6 @@ export class CashService {
             },
           });
         } else {
-          const own = await findOwnOpenSession(tx, actorId, organizationId);
-          if (own)
-            avisos.push({
-              kind: "OTRA_CAJA_ABIERTA",
-              detail: { caja: own.registerName, sucursal: own.branchName },
-            });
           const rules = await readCashSettings(tx, branchId);
           const session = await tx.cashSession.create({
             data: {
