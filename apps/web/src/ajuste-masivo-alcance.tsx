@@ -1,4 +1,5 @@
-import { X } from "lucide-react";
+import { Pill, X } from "lucide-react";
+import { FilaConLlave } from "./fila-con-llave";
 import {
   conAlcance,
   filtrosQueSiguen,
@@ -31,12 +32,12 @@ export function AjusteMasivoAlcance({
   const conMedicamentos = useModulo("MEDICAMENTOS");
   const deLaLista = filtrosQueSiguen(alcance);
   return (
-    <fieldset disabled={disabled} className="mb-4 rounded-xl bg-slate-50 p-4">
+    <fieldset disabled={disabled} className="rounded-xl bg-slate-50 p-4">
       <legend className="sr-only">¿A qué productos?</legend>
       <p aria-hidden className="mb-2 text-sm font-medium">
         ¿A qué productos?
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
         <div className="min-w-0 text-sm">
           <p>Categoría</p>
           <SearchableSaleSelect
@@ -77,22 +78,16 @@ export function AjusteMasivoAlcance({
         </div>
       </div>
       {conMedicamentos && (
-        <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-700 has-[:disabled]:cursor-default has-[:disabled]:opacity-60">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={alcance.generico ?? false}
-            className="peer sr-only"
-            onChange={(event) =>
-              onCambiar(conAlcance(alcance, { generico: event.target.checked }))
+        <div className="mt-3 rounded-lg border border-slate-200 bg-white px-3 shadow-sm">
+          <FilaConLlave
+            icono={<Pill size={17} />}
+            texto="Sólo genéricos"
+            valor={alcance.generico ?? false}
+            onCambio={(generico) =>
+              onCambiar(conAlcance(alcance, { generico }))
             }
           />
-          <span
-            aria-hidden
-            className="relative h-5 w-9 shrink-0 rounded-full bg-slate-300 transition before:absolute before:left-0.5 before:top-0.5 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-535 peer-checked:before:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 peer-focus-visible:ring-offset-2"
-          />
-          Sólo genéricos
-        </label>
+        </div>
       )}
       {deLaLista.length > 0 && (
         <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-600">

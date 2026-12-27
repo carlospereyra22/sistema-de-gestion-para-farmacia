@@ -53,7 +53,7 @@ describe("A qué productos va el ajuste masivo (SISTEMA-209)", () => {
     });
     expect(html).toContain('value="Medicamentos › Venta libre"');
     expect(html).toContain('value="Cepage"');
-    expect(html).toContain('checked=""');
+    expect(html).toContain('aria-checked="true"');
     expect(html).toContain('aria-label="Quitar el filtro «ibu»"');
     expect(html).toContain('aria-label="Quitar el filtro Con PVP"');
   });

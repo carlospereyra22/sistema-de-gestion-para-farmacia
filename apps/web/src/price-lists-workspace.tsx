@@ -1,20 +1,31 @@
 import { productoPorId } from "./lib/indice-productos";
 import { useDeferredValue, useMemo, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   Box,
+  Boxes,
+  CircleDollarSign,
+  ClipboardCheck,
   Download,
-  CalendarDays,
-  MoreHorizontal,
+  FilterX,
+  ListChecks,
+  PackagePlus,
   Pencil,
   Plus,
+  Save,
   Search,
-  TrendingUp,
   Tags,
+  TrendingDown,
+  TrendingUp,
+  Undo2,
   X,
 } from "lucide-react";
 import { AjusteMasivoAlcance } from "./ajuste-masivo-alcance";
+import { Ayuda } from "./ayuda";
+import { Boton } from "./boton";
+import { Aviso, BarraDeSeccion, Dialogo, Pestanas } from "./finanzas/piezas";
 import { IconoLaboratorio } from "./icono-laboratorio";
+import { ListaDePreciosTabla } from "./lista-de-precios-tabla";
+import { botonTexto } from "./lib/botones";
 import {
   createPriceList,
   getPriceLists,
@@ -39,7 +50,6 @@ import { Pagination } from "./pagination";
 import { PriceAdjustmentControls } from "./price-adjustment-controls";
 import { ProductFilterSelect } from "./product-filter-select";
 import { StatusToast } from "./status-toast";
-import { ListPriceInput } from "./list-price-input";
 import { preservePriceListSelection } from "./lib/price-list-selection";
 import { SinConexionError } from "./lib/api-fetch";
 import {
@@ -78,45 +88,6 @@ const money = (value: string | null | undefined) =>
       }).format(Number(value) / 100);
 const field =
   "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm";
-const secondary =
-  "inline-flex items-center justify-center gap-2 rounded-lg border border-teal-200 bg-white px-4 py-2 text-sm text-teal-800 disabled:opacity-40";
-const primary =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40";
-function Modal({
-  title,
-  children,
-  onClose,
-}: {
-  title: string;
-  children: React.ReactNode;
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      data-product-editor-body
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      className="m-auto max-h-[90dvh] w-[min(760px,calc(100%-2rem))] overflow-y-auto rounded-2xl border bg-white p-6 shadow-xl backdrop:bg-velo/40"
-    >
-      <header className="mb-5 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        <button aria-label="Cerrar" onClick={onClose}>
-          <X size={20} />
-        </button>
-      </header>
-      {children}
-    </dialog>
-  );
-}
 /** Texto de búsqueda de cada producto, armado una sola vez (SISTEMA-175). */
 const textos = new WeakMap<CatalogProduct, string>();
 function textoDeBusqueda(product: CatalogProduct): string {
@@ -170,6 +141,7 @@ export function PriceListsWorkspace({
 }) {
   const t = useTextosDelRubro();
   const conBase = useModulo("BASE_PVP");
+  const conMedicamentos = useModulo("MEDICAMENTOS");
   const [lists, setLists] = useState<PriceList[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [query, setQuery] = useEnPantalla("listas.buscar", "");
@@ -302,34 +274,8 @@ export function PriceListsWorkspace({
       });
   };
   const [subtitle, setSubtitle] = useState("");
-  const [menu, setMenu] = useState<string>();
-  const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0 });
-  const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!menu) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setMenu(undefined);
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(undefined);
-    };
-    const scroll = () => setMenu(undefined);
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("keydown", key);
-    window.addEventListener("scroll", scroll, true);
-    window.addEventListener("resize", scroll);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("keydown", key);
-      window.removeEventListener("scroll", scroll, true);
-      window.removeEventListener("resize", scroll);
-    };
-  }, [menu]);
-  useEffect(() => {
-    if (!active) {
-      setMenu(undefined);
-      setModal(null);
-    }
+    if (!active) setModal(null);
   }, [active]);
   const selected = lists.find((list) => list.id === selectedId);
   const origen = useOrigenDeDatos(token);
@@ -744,9 +690,8 @@ export function PriceListsWorkspace({
     setSelection([]);
     setPage(1);
     setMessage("");
-    setMenu(undefined);
   };
-  /** Ajuste de los filtrados o elegidos; desde el menú de una fila, sólo ese producto. */
+  /** Ajuste de los filtrados o elegidos; desde el botón de una fila, sólo ese producto. */
   const openIncrease = (soloEste?: string) => {
     if (changes.length) {
       setMessage(
@@ -792,7 +737,13 @@ export function PriceListsWorkspace({
     setPreview(null);
     setPreviewError("");
     setModal("increase");
-    setMenu(undefined);
+  };
+  const abrirAgregar = () => {
+    setAddIds([]);
+    setAddQuery("");
+    setParaAgregar(undefined);
+    setMessage("");
+    setModal("add");
   };
   const guardarAjuste = async () => {
     if (!preview || !alcance || valorDelAjuste === null || pending.current)
@@ -857,37 +808,26 @@ export function PriceListsWorkspace({
       setGuardado("Cambios guardados.");
     });
   if (!active) return null;
-  const pestanas = puedeRevisarPrecios && (
-    <div
-      role="tablist"
-      aria-label="Listas de precios"
-      className="inline-flex gap-1 rounded-xl bg-slate-100 p-1 text-sm"
-    >
-      {(
-        [
-          { id: "listas", label: "Listas" },
-          {
-            id: "revisar",
-            label: `Para revisar${paraRevisar ? ` (${paraRevisar})` : ""}`,
-          },
-        ] as const
-      ).map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          role="tab"
-          aria-selected={pestana === item.id}
-          onClick={() => setPestana(item.id)}
-          className={`rounded-lg px-4 py-2 ${pestana === item.id ? "bg-white font-semibold text-teal-800 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
-        >
-          <span>{item.label}</span>
-        </button>
-      ))}
-    </div>
-  );
+  const pestanas = puedeRevisarPrecios ? (
+    <Pestanas
+      etiqueta="Listas de precios"
+      valor={pestana}
+      onChange={setPestana}
+      opciones={[
+        { id: "listas", label: "Listas", icono: <Tags size={16} /> },
+        {
+          id: "revisar",
+          label: `Para revisar${paraRevisar ? ` (${paraRevisar})` : ""}`,
+          icono: <ClipboardCheck size={16} />,
+          ayuda:
+            "Productos que subieron de costo y no cambiaron de precio solos: elegís mantener el margen, dejar el precio o cargar otro.",
+        },
+      ]}
+    />
+  ) : null;
   if (pestanas && pestana === "revisar")
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         {pestanas}
         <PreciosRevisarPanel
           token={token}
@@ -900,412 +840,400 @@ export function PriceListsWorkspace({
         />
       </div>
     );
+  const respaldo = lists.find(
+    (list) => list.id === selected?.fallbackPriceListId,
+  )?.name;
+  const cantidadFiltros = [
+    query.trim(),
+    category,
+    laboratory,
+    tipoPrecio,
+  ].filter(Boolean).length;
+  const cerrarVentana = () => {
+    if (!busy) setModal(null);
+  };
+  const avisoDeLaVentana = message ? (
+    <div className="mt-4">
+      <Aviso>{message}</Aviso>
+    </div>
+  ) : null;
+  const cancelar = (
+    <Boton
+      icono={<X size={15} />}
+      tecla="Esc"
+      disabled={busy}
+      onClick={cerrarVentana}
+    >
+      Cancelar
+    </Boton>
+  );
   return (
-    <div className="space-y-5">
-      {pestanas}
+    <div className="space-y-4">
+      <BarraDeSeccion pestanas={pestanas ?? <span />}>
+        <Boton
+          icono={<Download size={15} />}
+          disabled={!cantidadDeLaLista || busy || !!changes.length}
+          ayuda="Descarga la lista completa, ordenada por categoría."
+          soloIcono={{
+            boton:
+              "@max-[27rem]:w-10 @max-[27rem]:justify-center @max-[27rem]:px-0",
+            texto: "@max-[27rem]:sr-only",
+          }}
+          onClick={() => {
+            setName(defaultPriceListTitle());
+            setSubtitle("");
+            setMessage("");
+            setModal("export");
+          }}
+        >
+          Exportar PDF
+        </Boton>
+        <Boton
+          variante="suave"
+          icono={<TrendingUp size={15} />}
+          disabled={readOnly || busy || !totalVisible}
+          ayuda={t(
+            "Sube o baja muchos precios juntos: todos, una categoría o un laboratorio.",
+          )}
+          onClick={() => openIncrease()}
+        >
+          Ajuste masivo
+        </Boton>
+        <Boton
+          variante="primario"
+          icono={<Plus size={15} />}
+          disabled={busy || changes.length > 0}
+          title={
+            changes.length
+              ? "Guardá o descartá los cambios antes de crear otra lista"
+              : undefined
+          }
+          onClick={() => {
+            setName("");
+            setIncludeAll(false);
+            setMessage("");
+            setModal("create");
+          }}
+        >
+          Nueva lista
+        </Boton>
+      </BarraDeSeccion>
       <section
         aria-label="Lista de precios seleccionada"
-        className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-slate-200 bg-white px-5 py-3"
+        className="rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white to-teal-50/30 p-4 shadow-sm"
       >
-        <div className="contents">
-          <div className="sr-only">
-            <h2 className="font-semibold text-slate-800">
-              Tus listas de precios
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Elegí una lista para consultar o administrar sus precios.
-            </p>
-          </div>
-          <div className="flex max-w-full flex-wrap items-center gap-3">
-            <div className="w-full sm:w-64">
-              <ProductFilterSelect
-                label="Lista de precios"
-                icon={<Tags size={18} />}
-                value={selectedId}
-                disabled={busy || !lists.length}
-                options={[
-                  ...(selectedId
-                    ? []
-                    : [{ value: "", label: "Seleccionar lista" }]),
-                  ...lists.map((list) => ({
-                    value: list.id,
-                    label: list.name,
-                  })),
-                ]}
-                onChange={switchList}
-              />
-            </div>
-            <button
-              className={`${primary} h-12`}
-              disabled={busy || changes.length > 0}
-              title={
-                changes.length
-                  ? "Guardá o descartá los cambios antes de crear otra lista"
-                  : undefined
-              }
-              onClick={() => {
-                setName("");
-                setIncludeAll(false);
-                setMessage("");
-                setModal("create");
-              }}
-            >
-              <Plus size={16} />
-              Crear nueva lista
-            </button>
-          </div>
-        </div>
-        <div className="order-first min-w-0 flex-[1_1_480px]">
-          {lists
-            .filter((list) => list.id === selectedId)
-            .map((list) => (
-              <article
-                key={list.id}
-                className="flex flex-wrap items-center gap-3 text-left"
-              >
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-teal-100 text-teal-700">
-                  <Tags size={20} />
-                </span>
-                <div className="min-w-0 flex-1 basis-40">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-lg font-semibold break-words">
-                      {list.name}
-                    </h3>
-                    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-sm font-medium text-teal-700">
-                      Activa
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-slate-500">
-                    <span>
-                      <strong className="font-semibold tabular-nums text-slate-800">
-                        {cantidadPublicada.toLocaleString("es-AR")}
-                      </strong>{" "}
-                      productos
-                    </span>
-                    <span className="flex items-center gap-1.5 border-l border-slate-200 pl-3">
-                      <CalendarDays size={15} className="shrink-0" />
-                      Última actualización{" "}
-                      {list.updatedAt
-                        ? new Date(list.updatedAt).toLocaleString("es-AR", {
-                            hourCycle: "h23",
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })
-                        : "Sin cambios"}
-                    </span>
-                  </div>
-                </div>
-                {list.name === "Precio general" ? null : (
-                  <button
-                    className={secondary}
-                    disabled={busy || changes.length > 0}
-                    title={
-                      changes.length
-                        ? "Guardá o descartá los precios pendientes antes de editar la lista"
-                        : undefined
-                    }
-                    onClick={() => {
-                      setName(list.name);
-                      setFallbackListId(list.fallbackPriceListId ?? "");
-                      setMessage("");
-                      setModal("edit");
-                    }}
-                  >
-                    <Pencil size={16} />
-                    Editar lista
-                  </button>
-                )}
-              </article>
-            ))}
-        </div>
-      </section>
-      <div className="flex flex-wrap gap-2 rounded-xl border bg-white p-4">
-        <label className="relative min-w-64 flex-1">
-          <Search size={16} className="absolute left-3 top-4 text-slate-400" />
-          <input
-            aria-label="Buscar producto"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Nombre, principio activo o código"
-            className="h-12 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-base shadow-sm"
-          />
-        </label>
-        <div className="w-full sm:w-44">
-          <ProductFilterSelect
-            label="Categoría"
-            icon={<Box size={18} />}
-            value={category}
-            options={[
-              { value: "", label: "Todas" },
-              ...categories.map(([value, label]) => ({ value, label })),
-            ]}
-            onChange={(value) => {
-              setCategory(value);
-              setPage(1);
-            }}
-          />
-        </div>
-        <div className="w-full sm:w-44">
-          <ProductFilterSelect
-            label={t("Laboratorio")}
-            icon={<IconoLaboratorio size={18} />}
-            value={laboratory}
-            options={[
-              { value: "", label: "Todos" },
-              ...laboratories.map(([value, label]) => ({ value, label })),
-            ]}
-            onChange={(value) => {
-              setLaboratory(value);
-              setPage(1);
-            }}
-          />
-        </div>
-        {conBase && (
-          <div className="w-full sm:w-44">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <div className="w-full sm:w-72">
             <ProductFilterSelect
-              label="Precio"
+              label="Lista de precios"
               icon={<Tags size={18} />}
-              value={tipoPrecio}
+              value={selectedId}
+              disabled={busy || !lists.length}
               options={[
-                { value: "", label: "Todos" },
-                { value: "SIN_PVP", label: "Sin PVP (con margen)" },
-                { value: "CON_PVP", label: "Con PVP" },
+                ...(selectedId
+                  ? []
+                  : [{ value: "", label: "Seleccionar lista" }]),
+                ...lists.map((list) => ({ value: list.id, label: list.name })),
+              ]}
+              onChange={switchList}
+            />
+          </div>
+          {selected && (
+            <dl className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+              <div>
+                <dt className="text-xs text-slate-500">Productos</dt>
+                <dd className="font-semibold tabular-nums text-slate-800">
+                  {cantidadPublicada.toLocaleString("es-AR")}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">Última actualización</dt>
+                <dd className="font-semibold tabular-nums text-slate-800">
+                  {selected.updatedAt
+                    ? new Date(selected.updatedAt).toLocaleString("es-AR", {
+                        hourCycle: "h23",
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })
+                    : "Sin cambios"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-slate-500">
+                  <span className="mr-1">Al vender</span>
+                  <Ayuda titulo="Qué precio se usa al vender">
+                    {esGeneral
+                      ? "El Precio general vale para todos los productos y clientes. Otra lista manda sólo cuando la elegís en la venta o el cliente la tiene asignada."
+                      : `Lo que cambies vale sólo en ${selected.name}. Un producto que no está en ella usa ${respaldo ? `primero ${respaldo} y después el Precio general` : "el Precio general"}.`}
+                  </Ayuda>
+                </dt>
+                <dd className="font-semibold text-slate-800">
+                  {esGeneral
+                    ? "Precio de todos los productos"
+                    : `Si falta, ${respaldo ?? "Precio general"}`}
+                </dd>
+              </div>
+            </dl>
+          )}
+          {selected && !esGeneral && (
+            <div className="flex flex-wrap gap-2">
+              <Boton
+                icono={<Pencil size={15} />}
+                disabled={busy || changes.length > 0}
+                title={
+                  changes.length
+                    ? "Guardá o descartá los precios pendientes antes de editar la lista"
+                    : undefined
+                }
+                onClick={() => {
+                  setName(selected.name);
+                  setFallbackListId(selected.fallbackPriceListId ?? "");
+                  setMessage("");
+                  setModal("edit");
+                }}
+              >
+                Editar lista
+              </Boton>
+              <Boton
+                variante="suave"
+                icono={<PackagePlus size={15} />}
+                disabled={busy}
+                onClick={abrirAgregar}
+              >
+                Agregar productos
+              </Boton>
+            </div>
+          )}
+        </div>
+        <div className="mt-4 flex flex-wrap gap-3 border-t border-slate-100 pt-4">
+          <label className="flex h-12 min-w-0 flex-[1_1_100%] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:ring-2 focus-within:ring-teal-500 md:flex-[3_1_260px]">
+            <Search size={17} className="shrink-0 text-teal-600" />
+            <input
+              aria-label="Buscar producto"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder={
+                conMedicamentos
+                  ? "Buscar por nombre, droga o código de barras…"
+                  : "Buscar por nombre o código de barras…"
+              }
+              className="h-full min-h-0! w-full min-w-0 border-0! bg-transparent! p-0! text-sm! shadow-none! outline-none!"
+            />
+          </label>
+          <div className="min-w-0 flex-[1_1_calc(50%-0.75rem)] md:flex-[1_1_170px]">
+            <ProductFilterSelect
+              label="Categoría"
+              icon={<Box size={18} />}
+              value={category}
+              options={[
+                { value: "", label: "Todas" },
+                ...categories.map(([value, label]) => ({ value, label })),
               ]}
               onChange={(value) => {
-                setTipoPrecio(value as "" | "CON_PVP" | "SIN_PVP");
+                setCategory(value);
                 setPage(1);
               }}
             />
           </div>
-        )}
-        <button
-          disabled={readOnly || esGeneral || busy}
-          className={`${secondary} h-12`}
-          onClick={() => {
-            setAddIds([]);
-            setAddQuery("");
-            setParaAgregar(undefined);
-            setModal("add");
-          }}
-        >
-          <Plus size={16} />
-          Productos
-        </button>
-        <button
-          disabled={readOnly || busy || !totalVisible}
-          className={`${secondary} h-12`}
-          onClick={() => openIncrease()}
-        >
-          <TrendingUp size={16} />
-          Ajuste masivo
-        </button>
-        <button
-          disabled={!cantidadDeLaLista || busy || !!changes.length}
-          className={`${secondary} h-12`}
-          onClick={() => {
-            setName(defaultPriceListTitle());
-            setSubtitle("");
-            setModal("export");
-          }}
-        >
-          <Download size={16} />
-          Exportar PDF
-        </button>
-      </div>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_220px] 2xl:grid-cols-[minmax(0,1fr)_260px]">
-        <section className="overflow-x-auto rounded-xl border bg-white">
-          <table className="w-full min-w-[820px] text-left text-base">
-            <thead className="bg-slate-50 text-sm text-slate-500">
-              <tr>
-                <th className="p-3">
-                  <input
-                    type="checkbox"
-                    aria-label={
-                      enServidor
-                        ? "Seleccionar los productos de la página"
-                        : "Seleccionar productos filtrados"
-                    }
-                    disabled={readOnly}
-                    checked={
-                      enServidor
-                        ? !!rows.length &&
-                          rows.every((p) => seleccionados.has(p.id))
-                        : !!visible.length &&
-                          visible.length <= seleccionados.size &&
-                          visible.every((p) => seleccionados.has(p.id))
-                    }
-                    onChange={(e) =>
-                      enServidor
-                        ? setSelection((ids) => {
-                            const pagina = rows.map((p) => p.id);
-                            const resto = ids.filter(
-                              (id) => !pagina.includes(id),
-                            );
-                            return e.target.checked
-                              ? [...resto, ...pagina]
-                              : resto;
-                          })
-                        : setSelection(
-                            e.target.checked ? visible.map((p) => p.id) : [],
-                          )
-                    }
-                  />
-                </th>
-                <th>Producto</th>
-                <th className="whitespace-nowrap p-3">Categoría / lab.</th>
-                <th className="whitespace-nowrap p-3 text-right">
-                  Precio actual
-                </th>
-                <th className="whitespace-nowrap p-3 text-center">
-                  Nuevo precio
-                </th>
-                <th className="p-3">Estado</th>
-                <th className="p-3">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((product) => (
-                <tr key={product.id} className="border-t border-slate-100">
-                  <td className="p-3">
-                    <input
-                      type="checkbox"
-                      aria-label={`Seleccionar ${product.name}`}
-                      disabled={readOnly}
-                      checked={seleccionados.has(product.id)}
-                      onChange={(e) =>
-                        setSelection((ids) =>
-                          e.target.checked
-                            ? [...ids, product.id]
-                            : ids.filter((id) => id !== product.id),
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="min-w-44 py-3">
-                    <strong className="font-semibold">{product.name}</strong>
-                    <p className="mt-0.5 text-sm text-slate-500">
-                      {product.presentation}
-                    </p>
-                  </td>
-                  <td className="p-3 text-sm text-slate-500">
-                    {product.category?.path ??
-                      product.category?.name ??
-                      "Sin categoría"}
-                    <br />
-                    {product.laboratory?.name ?? t("Sin laboratorio")}
-                  </td>
-                  <td className="whitespace-nowrap p-3 text-right font-medium tabular-nums">
-                    {money(preciosDeLaLista.get(product.id))}
-                  </td>
-                  <td className="whitespace-nowrap p-3 text-center font-medium text-teal-800">
-                    {readOnly ? (
-                      "—"
-                    ) : (
-                      <ListPriceInput
-                        key={`${selectedId}:${product.id}`}
-                        name={product.name}
-                        amount={draft[product.id]?.amountMinor}
-                        disabled={busy}
-                        onChange={(value) =>
-                          changePrice(
-                            product.id,
-                            value ??
-                              preciosDeLaLista.get(product.id) ??
-                              product.prices[0]?.amountMinor ??
-                              null,
-                          )
-                        }
-                      />
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap p-3 text-sm">
-                    {draft[product.id] ? (
-                      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-800">
-                        Pendiente
-                      </span>
-                    ) : (
-                      "Sin cambios"
-                    )}
-                  </td>
-                  <td className="p-3">
-                    <div className="flex gap-2">
-                      <button
-                        aria-label={`Editar producto ${product.name}`}
-                        title="Editar datos del producto"
-                        disabled={busy}
-                        className="disabled:opacity-30"
-                        onClick={() => {
-                          setMenu(undefined);
-                          onEditProduct(product);
-                        }}
-                      >
-                        <Pencil size={18} />
-                      </button>
-                      <button
-                        aria-label={`Acciones de ${product.name}`}
-                        aria-expanded={menu === product.id}
-                        disabled={readOnly || esGeneral || busy}
-                        className="disabled:opacity-30"
-                        onClick={(event) => {
-                          const rect =
-                            event.currentTarget.getBoundingClientRect();
-                          setMenuPosition({
-                            left: Math.max(
-                              8,
-                              Math.min(
-                                rect.right - 220,
-                                window.innerWidth - 228,
-                              ),
-                            ),
-                            top: Math.max(
-                              8,
-                              Math.min(
-                                rect.bottom + 6,
-                                window.innerHeight - 112,
-                              ),
-                            ),
-                          });
-                          setMenu(menu === product.id ? undefined : product.id);
-                        }}
-                      >
-                        <MoreHorizontal size={20} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!rows.length && sinLista ? (
-            <p className="p-8 text-center text-base text-slate-500">
-              {origen.sinDatos ? (
-                SIN_COPIA_EN_LA_PC
-              ) : listasFallaron || servidor.error ? (
-                <SinRespuesta
-                  onReintentar={() =>
-                    void load().catch((causa: unknown) =>
-                      onError(
-                        causa instanceof Error
-                          ? causa.message
-                          : "No se pudieron cargar las listas.",
-                      ),
-                    )
-                  }
-                />
-              ) : (
-                "\u00a0"
-              )}
-            </p>
-          ) : null}
-          {!rows.length && !sinLista && (
-            <p className="p-8 text-center text-base text-slate-500">
-              No hay productos en esta selección.
-              {!readOnly && " Agregá productos a la lista."}
-            </p>
+          <div className="min-w-0 flex-[1_1_calc(50%-0.75rem)] md:flex-[1_1_170px]">
+            <ProductFilterSelect
+              label={t("Laboratorio")}
+              icon={<IconoLaboratorio size={18} />}
+              value={laboratory}
+              options={[
+                // "Marca: Todas" donde el laboratorio es la marca.
+                { value: "", label: conMedicamentos ? "Todos" : "Todas" },
+                ...laboratories.map(([value, label]) => ({ value, label })),
+              ]}
+              onChange={(value) => {
+                setLaboratory(value);
+                setPage(1);
+              }}
+            />
+          </div>
+          {conBase && (
+            <div className="min-w-0 flex-[1_1_calc(50%-0.75rem)] md:flex-[1_1_170px]">
+              <ProductFilterSelect
+                label="Precio"
+                icon={<CircleDollarSign size={18} />}
+                value={tipoPrecio}
+                options={[
+                  { value: "", label: "Todos" },
+                  { value: "SIN_PVP", label: "Sin PVP (con margen)" },
+                  { value: "CON_PVP", label: "Con PVP" },
+                ]}
+                onChange={(value) => {
+                  setTipoPrecio(value as "" | "CON_PVP" | "SIN_PVP");
+                  setPage(1);
+                }}
+              />
+            </div>
           )}
+          <Boton
+            alto="h-12"
+            className="max-md:flex-1"
+            icono={<FilterX size={15} />}
+            disabled={!cantidadFiltros}
+            onClick={() => {
+              setQuery("");
+              setCategory("");
+              setLaboratory("");
+              setTipoPrecio("");
+              setPage(1);
+            }}
+          >
+            Limpiar
+          </Boton>
+        </div>
+      </section>
+      {message && !modal && (
+        <Aviso tono="atencion" onCerrar={() => setMessage("")}>
+          {message}
+        </Aviso>
+      )}
+      {/* Siempre está y, con algo para guardar, sigue a la vista al bajar: guardar no queda lejos del
+          precio que se escribió ni mueve la tabla al aparecer (SISTEMA-209). */}
+      <section
+        aria-label="Cambios de la lista"
+        className={`${changes.length || seleccionados.size ? "sticky top-[calc(var(--workspace-header-height)+8px)] z-20" : ""} flex min-h-[58px] flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-white px-4 py-2 text-sm shadow-sm ${changes.length ? "border-amber-200" : "border-slate-200"}`}
+      >
+        {!changes.length && !seleccionados.size && (
+          <p className="text-slate-500">
+            Escribí el nuevo precio en la tabla y guardá todos los cambios
+            juntos.
+          </p>
+        )}
+        {seleccionados.size > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold tabular-nums text-slate-800">
+              {seleccionados.size.toLocaleString("es-AR")}{" "}
+              {seleccionados.size === 1 ? "elegido" : "elegidos"}
+            </span>
+            <button
+              type="button"
+              className={botonTexto}
+              onClick={() => setSelection([])}
+            >
+              Quitar selección
+            </button>
+            {!changes.length && (
+              <Boton
+                variante="suave"
+                icono={<TrendingUp size={15} />}
+                disabled={busy}
+                onClick={() => openIncrease()}
+              >
+                Ajustar los elegidos
+              </Boton>
+            )}
+          </div>
+        )}
+        {changes.length > 0 && (
+          <>
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="font-semibold tabular-nums text-amber-800">
+                {changes.length === 1
+                  ? "1 cambio sin guardar"
+                  : `${changes.length.toLocaleString("es-AR")} cambios sin guardar`}
+              </p>
+              {esGeneral && aManoAlGuardar > 0 && (
+                <p className="text-xs text-amber-700">
+                  {textoQuedanAMano(aManoAlGuardar)}
+                </p>
+              )}
+              {esGeneral && siguenAlGuardar > 0 && (
+                <p className="text-xs text-slate-500">
+                  {textoSiguenAlPvp(siguenAlGuardar)}
+                </p>
+              )}
+            </div>
+            <div className="ml-auto flex flex-wrap gap-2">
+              <Boton
+                icono={<Undo2 size={15} />}
+                disabled={busy}
+                onClick={() => {
+                  setDraft({});
+                  requestId.current = crypto.randomUUID();
+                }}
+              >
+                Descartar
+              </Boton>
+              <Boton
+                variante="primario"
+                icono={<Save size={15} />}
+                disabled={readOnly || busy}
+                onClick={() => void save()}
+              >
+                {avance
+                  ? `Guardando ${avance.hechos.toLocaleString("es-AR")} de ${avance.total.toLocaleString("es-AR")}…`
+                  : busy
+                    ? "Guardando…"
+                    : "Guardar cambios"}
+              </Boton>
+            </div>
+          </>
+        )}
+      </section>
+      <ListaDePreciosTabla
+        token={token}
+        organizationId={organizationId}
+        filas={rows}
+        precios={preciosDeLaLista}
+        borrador={draft}
+        elegidos={seleccionados}
+        ocupado={busy || readOnly}
+        cargando={enServidor && servidor.cargando}
+        vacio={
+          !sinLista ? (
+            <>
+              No hay productos para mostrar.
+              {!esGeneral &&
+                " Agregá productos a la lista o cambiá la búsqueda."}
+            </>
+          ) : origen.sinDatos ? (
+            SIN_COPIA_EN_LA_PC
+          ) : listasFallaron || servidor.error ? (
+            <SinRespuesta
+              onReintentar={() =>
+                void load().catch((causa: unknown) =>
+                  onError(
+                    causa instanceof Error
+                      ? causa.message
+                      : "No se pudieron cargar las listas.",
+                  ),
+                )
+              }
+            />
+          ) : undefined
+        }
+        onElegir={(id, elegido) =>
+          setSelection((ids) =>
+            elegido ? [...ids, id] : ids.filter((otro) => otro !== id),
+          )
+        }
+        onElegirPagina={(elegir) =>
+          setSelection((ids) => {
+            const pagina = new Set(rows.map((p) => p.id));
+            const resto = ids.filter((id) => !pagina.has(id));
+            return elegir ? [...resto, ...pagina] : resto;
+          })
+        }
+        onPrecio={(producto, monto) =>
+          changePrice(
+            producto.id,
+            monto ??
+              preciosDeLaLista.get(producto.id) ??
+              producto.prices[0]?.amountMinor ??
+              null,
+          )
+        }
+        onEditar={onEditProduct}
+        onAjustar={openIncrease}
+        onQuitar={esGeneral ? undefined : (id) => changePrice(id, null)}
+        pie={
           <Pagination
             integrated
             sinDatos={!rows.length && sinLista}
@@ -1316,78 +1244,8 @@ export function PriceListsWorkspace({
             label="Páginas de precios"
             onChange={setPage}
           />
-        </section>
-        <aside className="space-y-4 rounded-xl border bg-white p-5">
-          <h2 className="text-lg font-semibold">Resumen de la selección</h2>
-          <p className="text-sm text-slate-500">
-            Productos visibles{" "}
-            <strong className="block text-2xl text-slate-800">
-              {!rows.length && sinLista
-                ? "—"
-                : totalVisible.toLocaleString("es-AR")}
-            </strong>
-          </p>
-          <p className="text-sm text-slate-500">
-            Seleccionados{" "}
-            <strong className="block text-2xl text-slate-800">
-              {enServidor
-                ? seleccionados.size
-                : visible.filter((p) => seleccionados.has(p.id)).length}
-            </strong>
-          </p>
-          <p className="text-sm text-slate-500">
-            Cambios pendientes{" "}
-            <strong className="block text-2xl text-amber-700">
-              {changes.length}
-            </strong>
-          </p>
-          <button
-            disabled={readOnly || !changes.length || busy}
-            className={`${primary} w-full`}
-            onClick={() => void save()}
-          >
-            {avance
-              ? `Guardando ${avance.hechos.toLocaleString("es-AR")} de ${avance.total.toLocaleString("es-AR")}…`
-              : busy
-                ? "Guardando…"
-                : "Guardar cambios"}
-          </button>
-          <button
-            disabled={!changes.length || busy}
-            className={`${secondary} w-full`}
-            onClick={() => {
-              setDraft({});
-              requestId.current = crypto.randomUUID();
-            }}
-          >
-            Descartar cambios
-          </button>
-          <p className="text-sm text-slate-500">
-            {esGeneral && aManoAlGuardar > 0 && (
-              <span className="mb-2 block font-medium text-amber-700">
-                {textoQuedanAMano(aManoAlGuardar)}
-              </span>
-            )}
-            {esGeneral && siguenAlGuardar > 0 && (
-              <span className="mb-2 block">
-                {textoSiguenAlPvp(siguenAlGuardar)}
-              </span>
-            )}
-            Los cambios se aplican solo a {selected?.name}. Los productos no
-            incluidos usan{" "}
-            {lists.find((list) => list.id === selected?.fallbackPriceListId)
-              ?.name
-              ? `primero ${lists.find((list) => list.id === selected?.fallbackPriceListId)?.name} y luego Precio general`
-              : "Precio general"}{" "}
-            al vender.
-          </p>
-        </aside>
-      </div>
-      {message && (
-        <p role="status" className="rounded-lg border bg-white p-3 text-sm">
-          {message}
-        </p>
-      )}
+        }
+      />
       {/* Lo guardado se avisa como en el resto del sistema (SISTEMA-125). */}
       {guardado && (
         <StatusToast
@@ -1396,254 +1254,221 @@ export function PriceListsWorkspace({
           onClose={() => setGuardado("")}
         />
       )}
-      {modal && (
-        <Modal
-          title={
-            {
-              create: "Crear lista de precios",
-              edit: "Editar lista",
-              add: "Agregar productos",
-              increase: "Ajuste de precios",
-              export: "Exportar lista en PDF",
-            }[modal]
+      {modal === "edit" && (
+        <Dialogo
+          titulo="Editar lista"
+          icono={<Pencil size={18} />}
+          onClose={cerrarVentana}
+          pie={
+            <>
+              {cancelar}
+              <Boton
+                variante="primario"
+                type="submit"
+                form="editar-lista"
+                icono={<Save size={15} />}
+                tecla="Enter"
+                disabled={busy || name.trim().length < 2}
+              >
+                Guardar lista
+              </Boton>
+            </>
           }
-          onClose={() => {
-            if (!busy) setModal(null);
-          }}
         >
-          {modal === "edit" && (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void execute(async () => {
-                  await renamePriceList(
-                    token,
-                    organizationId,
-                    selectedId,
-                    name.trim(),
-                    fallbackListId || null,
-                    branchId,
-                  );
-                  await load();
-                  setModal(null);
-                  setGuardado("Lista actualizada.");
-                });
-              }}
-            >
-              <label className="block text-sm">
-                Nombre de la lista
-                <input
-                  autoFocus
-                  required
-                  minLength={2}
-                  maxLength={120}
-                  className={`${field} mt-2`}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </label>
-              <div className="mt-4 text-sm">
-                <p className="mb-2">Si el producto no está en esta lista</p>
-                <ProductFilterSelect
-                  compact
-                  label="Si el producto no está en esta lista"
-                  icon={null}
-                  value={fallbackListId}
-                  options={[
-                    { value: "", label: "Usar Precio general" },
-                    ...lists
-                      .filter(
-                        (list) =>
-                          list.id !== selectedId &&
-                          list.name !== "Precio general",
-                      )
-                      .map((list) => ({
-                        value: list.id,
-                        label: `Usar ${list.name}`,
-                      })),
-                  ]}
-                  onChange={setFallbackListId}
-                />
-              </div>
-              <p className="mt-2 rounded-lg bg-teal-50 p-3 text-sm text-teal-800">
-                Orden al vender: {name.trim() || "Esta lista"} →{" "}
+          <form
+            id="editar-lista"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void execute(async () => {
+                await renamePriceList(
+                  token,
+                  organizationId,
+                  selectedId,
+                  name.trim(),
+                  fallbackListId || null,
+                  branchId,
+                );
+                await load();
+                setModal(null);
+                setGuardado("Lista actualizada.");
+              });
+            }}
+          >
+            <label className="block text-sm">
+              Nombre de la lista
+              <input
+                autoFocus
+                required
+                minLength={2}
+                maxLength={120}
+                className={`${field} mt-1`}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <div className="mt-4 text-sm">
+              <p className="mb-1">Si el producto no está en esta lista</p>
+              <ProductFilterSelect
+                compact
+                label="Si el producto no está en esta lista"
+                icon={null}
+                value={fallbackListId}
+                options={[
+                  { value: "", label: "Usar Precio general" },
+                  ...lists
+                    .filter(
+                      (list) =>
+                        list.id !== selectedId &&
+                        list.name !== "Precio general",
+                    )
+                    .map((list) => ({
+                      value: list.id,
+                      label: `Usar ${list.name}`,
+                    })),
+                ]}
+                onChange={setFallbackListId}
+              />
+            </div>
+            <div className="mt-4">
+              <Aviso
+                tono="info"
+                titulo={`Al vender: ${[
+                  name.trim() || "Esta lista",
+                  ...(fallbackListId
+                    ? [
+                        lists.find((list) => list.id === fallbackListId)
+                          ?.name ?? "Lista de respaldo",
+                      ]
+                    : []),
+                  "Precio general",
+                ].join(" → ")}`}
+              >
                 {fallbackListId
-                  ? `${lists.find((list) => list.id === fallbackListId)?.name ?? "Lista de respaldo"} → `
+                  ? "Se consulta sólo esa lista de respaldo, no sus propias asociaciones. "
                   : ""}
-                Precio general.
-                {fallbackListId &&
-                  " Se consulta sólo esa lista de respaldo, no sus propias asociaciones."}
-              </p>
-              <p className="mt-3 text-sm text-slate-500">
                 Cambiar el nombre no modifica los productos, sus precios ni los
                 clientes asignados.
-              </p>
-              <div className="mt-5 flex justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  className={secondary}
-                  onClick={() => setModal(null)}
-                >
-                  Cancelar
-                </button>
-                <button
-                  disabled={busy || name.trim().length < 2}
-                  className={primary}
-                >
-                  Guardar lista
-                </button>
-              </div>
-            </form>
-          )}
-          {modal === "create" && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void execute(async () => {
-                  const created = await createPriceList(
-                    token,
-                    organizationId,
-                    name,
-                    includeAll,
-                    branchId,
-                  );
-                  const next = await cargarListas();
-                  setLists(next);
-                  setSelectedId(created.id);
-                  setDraft({});
-                  setSelection([]);
-                  setPage(1);
-                  setModal(null);
-                  if (!includeAll) {
-                    setAddIds([]);
-                    setAddQuery("");
-                    setModal("add");
-                  }
-                });
-              }}
-            >
-              <label className="text-sm">
-                Nombre
-                <input
-                  required
-                  minLength={2}
-                  maxLength={120}
-                  className={`${field} mt-2`}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <fieldset
-                className="my-5 grid gap-3 sm:grid-cols-2"
-                disabled={busy}
+              </Aviso>
+            </div>
+          </form>
+          {avisoDeLaVentana}
+        </Dialogo>
+      )}
+      {modal === "create" && (
+        <Dialogo
+          titulo="Nueva lista de precios"
+          icono={<Tags size={18} />}
+          onClose={cerrarVentana}
+          pie={
+            <>
+              {cancelar}
+              <Boton
+                variante="primario"
+                type="submit"
+                form="crear-lista"
+                icono={<Plus size={15} />}
+                tecla="Enter"
+                disabled={
+                  busy ||
+                  name.trim().length < 2 ||
+                  name.trim().toLocaleLowerCase() === "precio general"
+                }
               >
-                <legend className="mb-3 text-sm font-medium">
-                  ¿Qué productos querés incluir?
-                </legend>
-                {[false, true].map((all) => (
-                  <label
-                    key={String(all)}
-                    className={`cursor-pointer rounded-xl border p-4 ${includeAll === all ? "border-teal-500 bg-teal-50" : "border-slate-200"}`}
+                Crear lista
+              </Boton>
+            </>
+          }
+        >
+          <form
+            id="crear-lista"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void execute(async () => {
+                const created = await createPriceList(
+                  token,
+                  organizationId,
+                  name,
+                  includeAll,
+                  branchId,
+                );
+                const next = await cargarListas();
+                setLists(next);
+                setSelectedId(created.id);
+                setDraft({});
+                setSelection([]);
+                setPage(1);
+                setModal(null);
+                if (!includeAll) abrirAgregar();
+              });
+            }}
+          >
+            <label className="block text-sm">
+              Nombre
+              <input
+                autoFocus
+                required
+                minLength={2}
+                maxLength={120}
+                className={`${field} mt-1`}
+                placeholder="Ej. Mayorista"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <fieldset
+              className="mt-5 grid gap-3 sm:grid-cols-2"
+              disabled={busy}
+            >
+              <legend className="mb-2 text-sm">
+                ¿Qué productos querés incluir?
+              </legend>
+              {[false, true].map((all) => (
+                <label
+                  key={String(all)}
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-teal-500 ${includeAll === all ? "border-teal-600 bg-marca-970" : "border-slate-200 hover:bg-slate-50"}`}
+                >
+                  <input
+                    type="radio"
+                    name="list-type"
+                    className="sr-only"
+                    checked={includeAll === all}
+                    onChange={() => setIncludeAll(all)}
+                  />
+                  <span
+                    aria-hidden
+                    className={`grid size-8 shrink-0 place-items-center rounded-lg ${includeAll === all ? "bg-teal-700 text-white" : "bg-slate-100 text-slate-500"}`}
                   >
-                    <span className="flex items-center gap-2 font-medium">
-                      <input
-                        type="radio"
-                        name="list-type"
-                        checked={includeAll === all}
-                        onChange={() => setIncludeAll(all)}
-                      />
+                    {all ? <Boxes size={16} /> : <ListChecks size={16} />}
+                  </span>
+                  <span className="min-w-0 text-sm">
+                    <span className="block font-semibold text-slate-800">
                       {all ? "Todos los productos" : "Personalizada"}
                     </span>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                    <span className="mt-1 block leading-relaxed text-slate-500">
                       {all
                         ? `Copia los precios generales de ${enServidor ? "todos los" : `los ${products.length}`} productos activos. Después podés ajustarlos.`
                         : "Elegís los productos que querés incluir. Los demás mantienen su precio general al vender."}
-                    </p>
-                  </label>
-                ))}
-              </fieldset>
-              <button
-                disabled={
-                  busy || name.trim().toLocaleLowerCase() === "precio general"
-                }
-                className={primary}
-              >
-                Crear lista
-              </button>
-            </form>
-          )}
-          {modal === "add" && (
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          </form>
+          {avisoDeLaVentana}
+        </Dialogo>
+      )}
+      {modal === "add" && (
+        <Dialogo
+          titulo="Agregar productos"
+          icono={<PackagePlus size={18} />}
+          onClose={cerrarVentana}
+          pie={
             <>
-              <input
-                className={field}
-                placeholder="Buscar productos para agregar"
-                value={addQuery}
-                onChange={(e) => setAddQuery(e.target.value)}
-              />
-              <button
-                className={`${secondary} my-3`}
-                onClick={() =>
-                  setAddIds(
-                    (candidatos ?? [])
-                      .filter((p) => p.prices[0])
-                      .map((p) => p.id),
-                  )
-                }
-              >
-                {enServidor
-                  ? "Seleccionar los que se ven"
-                  : "Seleccionar filtrados"}
-              </button>
-              {/* Alto fijo: la ventana no salta al llegar o al buscar. */}
-              <div className="h-80 max-h-[45dvh] overflow-auto">
-                {/* Hasta 200 a la vista (SISTEMA-175): dibujar miles de renglones
-                    trababa la ventana. Buscar acota el resto. */}
-                {errorAlBuscar ? (
-                  <p
-                    role="alert"
-                    className="py-6 text-center text-sm text-red-700"
-                  >
-                    {errorAlBuscar}
-                  </p>
-                ) : null}
-                {!candidatos && !errorAlBuscar ? (
-                  <p className="py-6 text-center text-sm text-slate-500">
-                    <Espera>Buscando productos…</Espera>
-                  </p>
-                ) : null}
-                {candidatos && !candidatos.length && !errorAlBuscar ? (
-                  <p className="py-6 text-center text-sm text-slate-500">
-                    {(enServidor ? buscado : addQuery).trim()
-                      ? "No hay productos para agregar con esa búsqueda."
-                      : "Todos los productos ya están en esta lista."}
-                  </p>
-                ) : null}
-                {candidatos?.slice(0, RENGLONES_A_LA_VISTA).map((product) => (
-                  <label
-                    key={product.id}
-                    className="flex items-center gap-3 border-t py-3 text-base"
-                  >
-                    <input
-                      type="checkbox"
-                      disabled={!product.prices[0]}
-                      checked={elegidosParaAgregar.has(product.id)}
-                      onChange={(e) =>
-                        setAddIds((ids) =>
-                          e.target.checked
-                            ? [...ids, product.id]
-                            : ids.filter((id) => id !== product.id),
-                        )
-                      }
-                    />
-                    <span className="flex-1">{product.name}</span>
-                    {money(product.prices[0]?.amountMinor)}
-                  </label>
-                ))}
-              </div>
-              <button
+              {cancelar}
+              <Boton
+                variante="primario"
+                icono={<Plus size={15} />}
                 disabled={!addIds.length}
-                className={`${primary} mt-4`}
                 onClick={() => {
                   for (const id of addIds) {
                     const price = productoConocido(id)?.prices[0]?.amountMinor;
@@ -1652,41 +1477,175 @@ export function PriceListsWorkspace({
                   setModal(null);
                 }}
               >
-                Agregar {addIds.length} a los cambios
-              </button>
+                {addIds.length
+                  ? `Agregar ${addIds.length.toLocaleString("es-AR")} a los cambios`
+                  : "Agregar a los cambios"}
+              </Boton>
             </>
-          )}
-          {modal === "increase" && (
-            <>
-              <p className="mb-4 text-sm text-slate-500">
-                {cantidadElegida === 0 ? (
-                  "Ningún producto con esa elección en "
-                ) : (
-                  <>
-                    Ajustá{" "}
-                    {cantidadElegida === undefined
-                      ? "los productos elegidos"
-                      : cantidadElegida === 1
-                        ? "1 producto"
-                        : `${cantidadElegida.toLocaleString("es-AR")} productos`}{" "}
-                    de{" "}
-                  </>
-                )}
-                <strong className="font-medium text-slate-700">
-                  {selected?.name}
-                </strong>
-                {cantidadElegida === 0
-                  ? "."
-                  : ". Revisá la vista previa: al guardar se cambian todos juntos."}
-                {alcance &&
-                sonSueltos(alcance) &&
-                // Desde el menú de una fila es ese producto, no los tildados.
-                !alcance.soloIds?.some((id) => !seleccionados.has(id))
-                  ? t(
-                      " Son los que tildaste: para elegir por categoría o laboratorio, destildalos primero.",
-                    )
-                  : null}
+          }
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex h-10 min-w-0 flex-[1_1_240px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm focus-within:ring-2 focus-within:ring-teal-500">
+              <Search size={16} className="shrink-0 text-teal-600" />
+              <input
+                aria-label="Buscar productos para agregar"
+                className="h-full min-h-0! w-full min-w-0 border-0! bg-transparent! p-0! text-sm! shadow-none! outline-none!"
+                placeholder="Buscar productos para agregar"
+                value={addQuery}
+                onChange={(e) => setAddQuery(e.target.value)}
+              />
+            </label>
+            <Boton
+              icono={<ListChecks size={15} />}
+              onClick={() =>
+                setAddIds(
+                  (candidatos ?? [])
+                    .filter((p) => p.prices[0])
+                    .map((p) => p.id),
+                )
+              }
+            >
+              {enServidor ? "Elegir los que se ven" : "Elegir los filtrados"}
+            </Boton>
+          </div>
+          {/* Alto fijo: la ventana no salta al llegar o al buscar. */}
+          <div className="mt-4 h-80 max-h-[45dvh] overflow-auto rounded-xl border border-slate-200">
+            {/* Hasta 200 a la vista (SISTEMA-175): dibujar miles de renglones
+                trababa la ventana. Buscar acota el resto. */}
+            {errorAlBuscar ? (
+              <p
+                role="alert"
+                className="py-6 text-center text-sm text-rose-700"
+              >
+                {errorAlBuscar}
               </p>
+            ) : null}
+            {!candidatos && !errorAlBuscar ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                <Espera>Buscando productos…</Espera>
+              </p>
+            ) : null}
+            {candidatos && !candidatos.length && !errorAlBuscar ? (
+              <p className="py-6 text-center text-sm text-slate-500">
+                {(enServidor ? buscado : addQuery).trim()
+                  ? "No hay productos para agregar con esa búsqueda."
+                  : "Todos los productos ya están en esta lista."}
+              </p>
+            ) : null}
+            <div className="divide-y divide-slate-100">
+              {candidatos?.slice(0, RENGLONES_A_LA_VISTA).map((product) => (
+                <label
+                  key={product.id}
+                  className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm hover:bg-slate-50"
+                >
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-teal-700"
+                    disabled={!product.prices[0]}
+                    checked={elegidosParaAgregar.has(product.id)}
+                    onChange={(e) =>
+                      setAddIds((ids) =>
+                        e.target.checked
+                          ? [...ids, product.id]
+                          : ids.filter((id) => id !== product.id),
+                      )
+                    }
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium text-slate-800">
+                      {product.name}
+                    </span>
+                    {product.presentation && (
+                      <span className="block text-xs text-slate-500">
+                        {product.presentation}
+                      </span>
+                    )}
+                  </span>
+                  <span className="whitespace-nowrap font-semibold tabular-nums text-slate-800">
+                    {money(product.prices[0]?.amountMinor)}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+          {avisoDeLaVentana}
+        </Dialogo>
+      )}
+      {modal === "increase" && (
+        <Dialogo
+          titulo="Ajuste de precios"
+          icono={<TrendingUp size={18} />}
+          ancho="lg"
+          onClose={cerrarVentana}
+          pie={
+            <>
+              <p className="mr-auto max-w-sm self-center text-xs leading-relaxed text-slate-500">
+                Se guarda enseguida, en todos los productos a la vez. Necesita
+                conexión.
+              </p>
+              {cancelar}
+              <Boton
+                variante="primario"
+                icono={
+                  direction === "DOWN" ? (
+                    <TrendingDown size={15} />
+                  ) : (
+                    <TrendingUp size={15} />
+                  )
+                }
+                disabled={
+                  !preview?.cambian || busy || previewLoading || !!previewError
+                }
+                onClick={() => void guardarAjuste()}
+              >
+                {busy
+                  ? "Guardando…"
+                  : `${direction === "DOWN" ? "Bajar" : "Aumentar"} ${
+                      preview?.cambian
+                        ? preview.cambian === 1
+                          ? "1 precio"
+                          : `${preview.cambian.toLocaleString("es-AR")} precios`
+                        : "precios"
+                    }`}
+              </Boton>
+            </>
+          }
+        >
+          <p className="mb-4 text-sm text-slate-500">
+            {cantidadElegida === 0 ? (
+              "Ningún producto con esa elección en "
+            ) : (
+              <>
+                Ajustá{" "}
+                <strong className="font-semibold tabular-nums text-slate-800">
+                  {cantidadElegida === undefined
+                    ? "los productos elegidos"
+                    : cantidadElegida === 1
+                      ? "1 producto"
+                      : `${cantidadElegida.toLocaleString("es-AR")} productos`}
+                </strong>{" "}
+                de{" "}
+              </>
+            )}
+            <strong className="font-semibold text-slate-800">
+              {selected?.name}
+            </strong>
+            {cantidadElegida === 0
+              ? "."
+              : ". Revisá la vista previa: al guardar se cambian todos juntos."}
+            {alcance &&
+            sonSueltos(alcance) &&
+            // Desde el botón de una fila es ese producto, no los tildados.
+            !alcance.soloIds?.some((id) => !seleccionados.has(id))
+              ? t(
+                  " Son los que tildaste: para elegir por categoría o laboratorio, destildalos primero.",
+                )
+              : null}
+          </p>
+          {/* En la PC, qué y cuánto a la izquierda y cómo queda a la derecha:
+              entra todo sin desplazar. */}
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+            <div className="space-y-4">
               {alcance && !sonSueltos(alcance) && (
                 <AjusteMasivoAlcance
                   alcance={alcance}
@@ -1704,7 +1663,9 @@ export function PriceListsWorkspace({
                 onModeChange={setMode}
                 onValueChange={setIncrease}
               />
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+            </div>
+            <div className="min-w-0">
+              <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
                 <p
                   role="status"
                   className="text-sm font-semibold text-slate-800"
@@ -1717,58 +1678,45 @@ export function PriceListsWorkspace({
                   ) : null}
                 </p>
                 <span
-                  className={`${preview ? "" : "invisible"} rounded-full px-3 py-1 text-sm font-medium ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
+                  className={`${preview ? "" : "invisible"} rounded-md px-2 py-1 text-xs font-semibold ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
                 >
                   {(preview?.cambian ?? 0).toLocaleString("es-AR")} precios a{" "}
                   {direction === "DOWN" ? "bajar" : "aumentar"}
                 </span>
               </div>
               {previewError && (
-                <p role="alert" className="mt-2 text-sm text-red-700">
+                <p role="alert" className="mt-2 text-sm text-rose-700">
                   {previewError}
-                </p>
-              )}
-              {esGeneral && preview && preview.pasanAMano > 0 && (
-                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                  {textoQuedanAMano(preview.pasanAMano)}
-                </p>
-              )}
-              {esGeneral && (preview?.siguenAlPvp ?? 0) > 0 && (
-                <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                  {textoSiguenAlPvp(preview!.siguenAlPvp!)}
                 </p>
               )}
               <div
                 aria-busy={previewLoading}
-                className={`my-4 max-h-72 overflow-auto rounded-xl border border-slate-200 transition-opacity ${previewLoading && preview ? "opacity-60 delay-500" : ""}`}
+                className={`mt-2 h-72 overflow-auto rounded-xl border border-slate-200 transition-opacity lg:h-[22rem] ${previewLoading && preview ? "opacity-60 delay-500" : ""}`}
               >
-                <table className="w-full text-base tabular-nums">
-                  <thead className="sticky top-0 z-10 bg-slate-100 text-sm text-slate-600">
+                <table className="w-full text-sm tabular-nums">
+                  <thead className="sticky top-0 z-10 bg-niebla-973 text-xs uppercase tracking-wide text-slate-500">
                     <tr className="text-left">
-                      <th className="px-4 py-3 font-medium">Producto</th>
-                      <th className="whitespace-nowrap px-4 py-3 text-right font-medium">
-                        Precio actual
+                      <th className="px-3 py-2.5 font-semibold">Producto</th>
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
+                        Actual
                       </th>
-                      <th className="whitespace-nowrap px-4 py-3 text-right font-medium">
-                        Nuevo precio
+                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
+                        Nuevo
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-slate-100">
                     {/* Unos ejemplos (SISTEMA-175): el ajuste vale para todos. */}
                     {(preview?.ejemplos ?? []).map((change) => (
-                      <tr
-                        key={change.productId}
-                        className="border-t border-slate-100 even:bg-slate-50/60"
-                      >
-                        <td className="min-w-48 px-4 py-3 text-slate-700">
+                      <tr key={change.productId}>
+                        <td className="px-3 py-2.5 text-slate-700">
                           {change.name}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right text-slate-500">
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right text-slate-500">
                           {money(change.expectedMinor)}
                         </td>
                         <td
-                          className={`whitespace-nowrap px-4 py-3 text-right font-semibold ${change.amountMinor === change.expectedMinor ? "text-slate-600" : direction === "DOWN" ? "text-orange-700" : "text-teal-700"}`}
+                          className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold ${change.amountMinor === change.expectedMinor ? "text-slate-600" : direction === "DOWN" ? "text-orange-700" : "text-teal-700"}`}
                         >
                           {money(change.amountMinor)}
                         </td>
@@ -1778,7 +1726,7 @@ export function PriceListsWorkspace({
                       <tr>
                         <td
                           colSpan={3}
-                          className="px-4 py-6 text-center text-sm text-slate-500"
+                          className="px-3 py-8 text-center text-slate-500"
                         >
                           No hay productos con esa elección.
                         </td>
@@ -1788,7 +1736,7 @@ export function PriceListsWorkspace({
                       <tr>
                         <td
                           colSpan={3}
-                          className="px-4 py-6 text-center text-sm text-slate-500"
+                          className="px-3 py-8 text-center text-slate-500"
                         >
                           {previewLoading ? (
                             <Espera>Calculando la vista previa…</Espera>
@@ -1801,7 +1749,7 @@ export function PriceListsWorkspace({
                   </tbody>
                 </table>
                 {preview && preview.cantidad > preview.ejemplos.length ? (
-                  <p className="border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
+                  <p className="border-t border-slate-100 px-3 py-2.5 text-xs text-slate-500">
                     Y{" "}
                     {(
                       preview.cantidad - preview.ejemplos.length
@@ -1810,64 +1758,32 @@ export function PriceListsWorkspace({
                   </p>
                 ) : null}
               </div>
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                <p className="max-w-sm text-sm leading-relaxed text-slate-500">
-                  Se guarda enseguida, en todos los productos a la vez. Necesita
-                  conexión.
+              {esGeneral && preview && preview.pasanAMano > 0 && (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  {textoQuedanAMano(preview.pasanAMano)}
                 </p>
-                <button
-                  disabled={
-                    !preview?.cambian ||
-                    busy ||
-                    previewLoading ||
-                    !!previewError
-                  }
-                  className={
-                    direction === "DOWN"
-                      ? "inline-flex items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-40"
-                      : primary
-                  }
-                  onClick={() => void guardarAjuste()}
-                >
-                  {busy
-                    ? "Guardando…"
-                    : preview
-                      ? `Guardar ajuste (${preview.cambian.toLocaleString("es-AR")} precios)`
-                      : "Guardar ajuste"}
-                </button>
-              </div>
-            </>
-          )}
-          {modal === "export" && (
+              )}
+              {esGeneral && (preview?.siguenAlPvp ?? 0) > 0 && (
+                <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                  {textoSiguenAlPvp(preview!.siguenAlPvp!)}
+                </p>
+              )}
+            </div>
+          </div>
+        </Dialogo>
+      )}
+      {modal === "export" && (
+        <Dialogo
+          titulo="Exportar lista en PDF"
+          icono={<Download size={18} />}
+          onClose={cerrarVentana}
+          pie={
             <>
-              <label className="block text-sm">
-                Título
-                <input
-                  className={`${field} mt-1`}
-                  value={name}
-                  maxLength={120}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <label className="mt-4 block text-sm">
-                Subtítulo / vigencia (opcional)
-                <input
-                  className={`${field} mt-1`}
-                  value={subtitle}
-                  maxLength={140}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="Ej. Vigencia septiembre 2026"
-                />
-              </label>
-              <p className="my-4 text-sm text-slate-500">
-                Incluye los {cantidadDeLaLista.toLocaleString("es-AR")}{" "}
-                productos guardados de esta lista, agrupados por categoría. Los
-                precios inferiores al general se destacan como oferta. La
-                vigencia es informativa; no programa cambios.
-              </p>
-              <button
+              {cancelar}
+              <Boton
+                variante="primario"
+                icono={<Download size={15} />}
                 disabled={busy || !name.trim()}
-                className={primary}
                 onClick={() =>
                   void execute(async () => {
                     const header = await getTicketHeader(token, organizationId);
@@ -1910,45 +1826,39 @@ export function PriceListsWorkspace({
                   })
                 }
               >
-                <Download size={16} />
                 Descargar PDF
-              </button>
+              </Boton>
             </>
-          )}
-          {message && (
-            <p role="status" className="mt-4 text-sm text-red-700">
-              {message}
-            </p>
-          )}
-        </Modal>
+          }
+        >
+          <label className="block text-sm">
+            Título
+            <input
+              className={`${field} mt-1`}
+              value={name}
+              maxLength={120}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <label className="mt-4 block text-sm">
+            Subtítulo o vigencia (opcional)
+            <input
+              className={`${field} mt-1`}
+              value={subtitle}
+              maxLength={140}
+              onChange={(e) => setSubtitle(e.target.value)}
+              placeholder="Ej. Vigencia septiembre 2026"
+            />
+          </label>
+          <p className="mt-4 text-sm text-slate-500">
+            Incluye los {cantidadDeLaLista.toLocaleString("es-AR")} productos
+            guardados de esta lista, agrupados por categoría. Los precios
+            inferiores al general se destacan como oferta. La vigencia es
+            informativa; no programa cambios.
+          </p>
+          {avisoDeLaVentana}
+        </Dialogo>
       )}
-      {menu &&
-        createPortal(
-          <div
-            ref={menuRef}
-            style={menuPosition}
-            className="fixed z-50 grid w-[220px] gap-1 rounded-xl border border-slate-200 bg-white p-1.5 text-sm shadow-xl"
-            aria-label="Acciones del producto"
-          >
-            <button
-              className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-teal-50"
-              onClick={() => openIncrease(menu)}
-            >
-              <TrendingUp size={16} />
-              Ajustar precio
-            </button>
-            <button
-              className="rounded-lg px-3 py-2.5 text-left text-red-700 hover:bg-red-50"
-              onClick={() => {
-                changePrice(menu, null);
-                setMenu(undefined);
-              }}
-            >
-              Quitar de esta lista
-            </button>
-          </div>,
-          document.body,
-        )}
     </div>
   );
 }

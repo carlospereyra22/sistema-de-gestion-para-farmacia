@@ -106,8 +106,7 @@ monitor. No se aplica `zoom` ni se bloquea la ampliación del navegador.
     buscador a todo el ancho y debajo el resto.
   - En Ventas el asistente con IA es un botón de la barra de arriba y su
     ventanita termina por encima del pie de cobro.
-- Los cuatro filtros de Productos y el resumen lateral de Listas de precios
-  se disponen en columnas desde 1024 px.
+- Los cuatro filtros de Productos se disponen en columnas desde 1024 px.
 - La adaptación es transversal: los hijos de cuadrículas pueden contraerse,
   los campos no exceden sus contenedores y las tablas con desplazamiento lo
   conservan dentro de su panel. Esto incluye Inicio, Categorías y laboratorios,
@@ -213,6 +212,14 @@ Prueba: `node scripts/probar-titileos.mjs --modo anchos` (1920 a 360 px) y
 ## Legibilidad de Listas de precios (06/11/2026)
 
 Listas de precios usa las proporciones de Clientes, Proveedores y Cuentas por pagar: tabla en texto base, encabezados y datos secundarios en texto chico. Los selectores de lista, Categoría y Laboratorio usan `ProductFilterSelect` completo, con buscador y botones de la misma altura; los de Editar lista y Ajuste de precios usan la versión `compact`, y Categoría y Laboratorio del Ajuste (listas largas) son `SearchableSaleSelect`, que busca al escribir. No cambian reglas ni precios.
+
+### Diseño (27/12/2026, SISTEMA-209)
+
+- **Encabezado**: pestañas Listas y Para revisar con Exportar PDF, Ajuste masivo y Nueva lista en la misma fila (`BarraDeSeccion`). No hay panel lateral: los datos de la lista van en la tarjeta de arriba, con los filtros.
+- **Tabla** (`lista-de-precios-tabla.tsx`): sobre `DataTable`, con foto y la columna **Cambio**, que muestra cuánto sube o baja cada precio antes de guardar. Con menos lugar, categoría y laboratorio (o marca) pasan debajo del nombre.
+- **Cambios de la lista**: la barra está siempre, para que la tabla no salte, y queda fija al bajar sólo si hay productos elegidos o cambios sin guardar.
+- **Para revisar**: un producto por renglón y «Mover también las otras listas» con interruptor.
+- Las ventanas usan `Dialogo`.
 
 La paginación común muestra su resumen en texto chico (14 px) en todas las pantallas y agranda las flechas. Dentro de una tarjeta de listado va con `integrated`.
 
