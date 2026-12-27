@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
+  BadgePercent,
   Barcode,
   ListChecks,
   Loader2,
@@ -14,6 +15,7 @@ import {
 import { A4PreviewDialog } from "./a4-preview-dialog";
 import { Boton } from "./boton";
 import { ConfigurarEtiquetaDialog } from "./configurar-etiqueta-dialog";
+import { FilaConLlave } from "./fila-con-llave";
 import { SaleStockSwitch } from "./sale-stock-switch";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import {
@@ -107,6 +109,13 @@ export function ImprimirEtiquetasDialog({
   const plantilla = guardado ?? PLANTILLA_INICIAL;
   const [tamanoElegido, setTamano] = useState<TamanoDeEtiqueta>();
   const tamano = tamanoElegido ?? plantilla.tamano;
+  // La franja de oferta: la que diga el diseño, la de esta impresión o la de uno.
+  const [conFranja, setConFranja] = useState<boolean>();
+  const [franjas, setFranjas] = useState<ReadonlyMap<string, boolean>>(
+    new Map(),
+  );
+  const franjaParaTodos = conFranja ?? plantilla.oferta?.visible ?? false;
+  const llevaFranja = (id: string) => franjas.get(id) ?? franjaParaTodos;
   const [vistaPrevia, setVistaPrevia] = useState<string>();
   useEffect(() => {
     dialog.current?.showModal();
@@ -350,6 +359,20 @@ export function ImprimirEtiquetasDialog({
                 Vale para todos; en la lista podés cambiar la de uno.
               </span>
             </label>
+            <div className="rounded-lg border border-slate-200 px-3">
+              <FilaConLlave
+                icono={<BadgePercent size={18} />}
+                texto="Franja de oferta en todas"
+                valor={franjaParaTodos}
+                onCambio={(si) => {
+                  setConFranja(si);
+                  setFranjas(new Map());
+                }}
+              />
+              <p className="pb-2 text-xs text-slate-500">
+                O sólo en algunos, con el botón de cada producto.
+              </p>
+            </div>
             <p className="rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">
               Imprimí al 100 %, sin «ajustar a la página». Probá una hoja con tu
               lector antes de imprimir muchas.
@@ -483,8 +506,26 @@ export function ImprimirEtiquetasDialog({
                           </span>
                         </span>
                       </label>
+                      <button
+                        type="button"
+                        aria-pressed={llevaFranja(p.id)}
+                        aria-label={`Franja de oferta: ${p.nombre}`}
+                        title={
+                          llevaFranja(p.id)
+                            ? "Sacar la franja de oferta"
+                            : "Poner la franja de oferta"
+                        }
+                        onClick={() => {
+                          const si = !llevaFranja(p.id);
+                          setFranjas((antes) => new Map(antes).set(p.id, si));
+                          if (si) marcar([p.id], true);
+                        }}
+                        className={`grid size-9 shrink-0 place-items-center rounded-lg border transition-colors ${llevaFranja(p.id) ? "border-marca-908 bg-marca-970 text-marca-535" : "border-slate-200 bg-white text-slate-400 hover:border-marca-908 hover:text-marca-535"}`}
+                      >
+                        <BadgePercent size={17} aria-hidden />
+                      </button>
                       <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-600">
-                        Etiquetas
+                        <span className="max-sm:sr-only">Etiquetas</span>
                         <input
                           inputMode="numeric"
                           aria-label={`Etiquetas de ${p.nombre}`}
@@ -535,6 +576,7 @@ export function ImprimirEtiquetasDialog({
                   aImprimir.map((p) => ({
                     ...p,
                     copias: cantidadDe(p.id),
+                    oferta: llevaFranja(p.id),
                   })),
                   tamano,
                   plantilla,

@@ -8,6 +8,7 @@ import {
   IsInt,
   IsNumber,
   IsObject,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -22,6 +23,8 @@ import {
   BORDES_DE_ETIQUETA,
   DESTAQUES_DE_ETIQUETA,
   FORMAS_DE_ETIQUETA,
+  LOGO_CON_NOMBRE,
+  LUGARES_DE_OFERTA,
   LIMITES_DE_ETIQUETA as LIMITES,
   TAMANOS_DE_ETIQUETA_INTERNA,
   TIPOGRAFIAS_DE_ETIQUETA,
@@ -30,6 +33,8 @@ import {
   type BordeDeEtiqueta,
   type DestaqueDeEtiqueta,
   type FormaDeEtiqueta,
+  type LogoConNombre,
+  type OfertaDeEtiqueta,
   type PlantillaDeEtiqueta,
   type TamanoDeEtiquetaInterna,
   type TipografiaDeEtiqueta,
@@ -67,6 +72,17 @@ export class MedidaDeEtiquetaDto {
   separacion!: number;
 }
 
+class OfertaDeEtiquetaDto implements OfertaDeEtiqueta {
+  @IsBoolean() visible!: boolean;
+  @IsOptional() @IsBoolean() correr?: boolean;
+  @IsIn(LUGARES_DE_OFERTA) lugar!: OfertaDeEtiqueta["lugar"];
+  @IsString()
+  @MaxLength(LIMITES.oferta)
+  @Matches(/^[^\p{Cc}]*$/u)
+  texto!: string;
+  @IsString() @Matches(/^#[0-9a-f]{6}$/) color!: string;
+}
+
 export class LabelTemplateDto implements PlantillaDeEtiqueta {
   @IsArray()
   @ArrayMaxSize(BLOQUES_DE_ETIQUETA.length)
@@ -86,6 +102,12 @@ export class LabelTemplateDto implements PlantillaDeEtiqueta {
   @Max(LIMITES.renglones.max)
   renglones!: number;
   @IsBoolean() centavos!: boolean;
+  @IsOptional() @IsIn(LOGO_CON_NOMBRE) logoConNombre?: LogoConNombre;
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => OfertaDeEtiquetaDto)
+  oferta?: OfertaDeEtiquetaDto;
   @IsIn(FORMAS_DE_ETIQUETA) forma!: FormaDeEtiqueta;
   @IsString() @Matches(/^#[0-9a-f]{6}$/) color!: string;
   @IsIn(BORDES_DE_ETIQUETA) borde!: BordeDeEtiqueta;

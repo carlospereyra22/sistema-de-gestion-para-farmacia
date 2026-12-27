@@ -165,3 +165,44 @@ export function letraSobre(color: string) {
   const luz = 0.2126 * canal(1) + 0.7152 * canal(3) + 0.0722 * canal(5);
   return luz > 0.36 ? "#000000" : "#ffffff";
 }
+
+/** Medio ancho de la forma a esa altura desde arriba, en las redondas. */
+export function medioAnchoEn(
+  forma: FormaDeEtiqueta,
+  ancho: number,
+  alto: number,
+  y: number,
+) {
+  if (forma !== "redonda" && forma !== "sello") return ancho / 2;
+  // Las ondas del sello entran un poco.
+  const parte = forma === "sello" ? 0.94 : 1;
+  const altura = (alto / 2 - y) / ((alto / 2) * parte);
+  return (ancho / 2) * parte * Math.sqrt(Math.max(0, 1 - altura ** 2));
+}
+
+/**
+ * La cinta cruzada de una esquina de arriba: a cuántos milímetros del vértice,
+ * sumando los dos lados, pasa su centro. En las formas sin punta va más adentro.
+ */
+export function cruceDeCinta(
+  forma: FormaDeEtiqueta,
+  ancho: number,
+  alto: number,
+  lado: "izquierda" | "derecha",
+) {
+  const menor = Math.min(ancho, alto);
+  const curva = (radio: number) => radio * 0.586;
+  const comienzo =
+    forma === "redonda" || forma === "sello"
+      ? (ancho + alto) * 0.146
+      : forma === "capsula"
+        ? curva(menor / 2)
+        : forma === "redondeada"
+          ? curva(menor * 0.12)
+          : forma === "hoja" && lado === "izquierda"
+            ? curva(menor * 0.34)
+            : forma === "colgante" && lado === "izquierda"
+              ? punta(ancho, alto)
+              : 0;
+  return Math.max(menor * 0.42, comienzo + menor * 0.13);
+}

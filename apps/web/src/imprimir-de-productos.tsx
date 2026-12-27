@@ -16,6 +16,7 @@ import {
   guardarPlantillaDeEtiqueta,
   traerPlantillaDeEtiqueta,
 } from "./lib/plantilla-etiqueta-api";
+import { logoSinFondo } from "./lib/logo-sin-fondo";
 import { useRecordado } from "./lib/recordado";
 import type {
   CargaDeEtiquetas,
@@ -49,15 +50,16 @@ export function ImprimirDeProductos({
   // Logo y color de los documentos; sin permiso para verlos, sale sin ellos.
   const [documentos, setDocumentos] = useRecordado<{
     logo: string | null;
+    logoMacizo: boolean;
     color: string;
   }>("documentos-para-etiqueta", organizationId);
   useEffect(() => {
     if (que !== "etiquetas") return;
     let vigente = true;
     void getDocumentTemplate(token, organizationId)
-      .then((plantilla) => {
-        if (vigente)
-          setDocumentos({ logo: plantilla.logo, color: plantilla.accentColor });
+      .then(async (plantilla) => {
+        const logo = await logoSinFondo(plantilla.logo);
+        if (vigente) setDocumentos({ ...logo, color: plantilla.accentColor });
       })
       .catch(() => undefined);
     return () => {

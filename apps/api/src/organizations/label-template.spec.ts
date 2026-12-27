@@ -15,11 +15,20 @@ const bloque = (tipo: string, extra: object = {}) => ({
   destacar: "no",
   ...extra,
 });
+const oferta = {
+  visible: true,
+  lugar: "derecha",
+  correr: true,
+  texto: "OFERTA",
+  color: "#facc15",
+};
 const plantilla = (extra: object = {}) => ({
   bloques: [bloque("nombre"), bloque("precio", { letra: 150 })],
   texto: "Gracias",
   renglones: 2,
   centavos: false,
+  logoConNombre: "lado",
+  oferta,
   forma: "sello",
   color: "#0f9b8e",
   borde: "corte",
@@ -50,6 +59,12 @@ describe("diseño de la etiqueta", () => {
     { renglones: 0 },
     { borde: "doble" },
     { forma: "estrella" },
+    { logoConNombre: "abajo" },
+    { oferta: "si" },
+    { oferta: { ...oferta, correr: "si" } },
+    { oferta: { ...oferta, lugar: "centro" } },
+    { oferta: { ...oferta, texto: "x".repeat(21) } },
+    { oferta: { ...oferta, color: "red;}" } },
     { color: "red;}" },
     { bloques: [bloque("nombre", { destacar: "neon" })] },
     { tamano: "gigante" },

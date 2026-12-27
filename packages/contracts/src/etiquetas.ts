@@ -5,6 +5,8 @@ import type {
   BORDES_DE_ETIQUETA,
   DESTAQUES_DE_ETIQUETA,
   FORMAS_DE_ETIQUETA,
+  LOGO_CON_NOMBRE,
+  LUGARES_DE_OFERTA,
   TAMANOS_DE_ETIQUETA_INTERNA,
   TIPOGRAFIAS_DE_ETIQUETA,
 } from "./index";
@@ -13,6 +15,19 @@ export type BloqueDeEtiqueta = (typeof BLOQUES_DE_ETIQUETA)[number];
 export type AlineacionDeEtiqueta = (typeof ALINEACIONES_DE_ETIQUETA)[number];
 export type BordeDeEtiqueta = (typeof BORDES_DE_ETIQUETA)[number];
 export type FormaDeEtiqueta = (typeof FORMAS_DE_ETIQUETA)[number];
+export type LugarDeOferta = (typeof LUGARES_DE_OFERTA)[number];
+export type OfertaDeEtiqueta = {
+  /** Si viene puesta; al imprimir se pone o se saca en cada producto. */
+  visible: boolean;
+  /** Una franja de lado a lado o una cinta cruzada en una esquina de arriba. */
+  lugar: LugarDeOferta;
+  /** Cruzada: corre los datos para no taparlos. Sin esto, va por encima. */
+  correr?: boolean;
+  texto: string;
+  /** "#rrggbb". */
+  color: string;
+};
+export type LogoConNombre = (typeof LOGO_CON_NOMBRE)[number];
 export type DestaqueDeEtiqueta = (typeof DESTAQUES_DE_ETIQUETA)[number];
 export type TipografiaDeEtiqueta = (typeof TIPOGRAFIAS_DE_ETIQUETA)[number];
 export type TamanoDeEtiquetaInterna =
@@ -42,6 +57,10 @@ export type PlantillaDeEtiqueta = {
   /** El orden de la lista es el de la etiqueta. */
   bloques: EstiloDeBloque[];
   texto: string;
+  /** Con los dos prendidos, el logo va junto al nombre de la empresa. */
+  logoConNombre?: LogoConNombre;
+  /** Sin esto, no lleva franja. */
+  oferta?: OfertaDeEtiqueta;
   /** Hasta cuántos renglones ocupa el nombre. */
   renglones: number;
   /** Con «,00» también en los precios redondos. */

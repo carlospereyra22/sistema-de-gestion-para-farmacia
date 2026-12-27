@@ -5,6 +5,7 @@ import {
   type BloqueDeEtiqueta,
   type EstiloDeBloque,
   type MedidaDeEtiqueta,
+  type OfertaDeEtiqueta,
   type PlantillaDeEtiqueta,
 } from "@gestion/contracts";
 
@@ -48,6 +49,14 @@ export const completarBloques = (
   ).map((tipo) => bloque(tipo, { visible: false, negrita: tipo === "precio" })),
 ];
 
+/** La franja de oferta la pone la persona, en los productos que quiera. */
+export const OFERTA_INICIAL: OfertaDeEtiqueta = {
+  visible: false,
+  lugar: "arriba",
+  texto: "OFERTA",
+  color: "#facc15",
+};
+
 /** La etiqueta de siempre: nombre, barras y número. */
 export const PLANTILLA_INICIAL: PlantillaDeEtiqueta = {
   bloques: completarBloques([
@@ -58,6 +67,8 @@ export const PLANTILLA_INICIAL: PlantillaDeEtiqueta = {
   texto: "",
   renglones: 2,
   centavos: false,
+  logoConNombre: "no",
+  oferta: OFERTA_INICIAL,
   forma: "rectangulo",
   color: "#000000",
   borde: "corte",
@@ -83,7 +94,7 @@ type DisenoListo = { nombre: string } & Pick<
   PlantillaDeEtiqueta,
   "bloques" | "renglones" | "forma" | "borde" | "tamano"
 > &
-  Partial<Pick<PlantillaDeEtiqueta, "medida" | "tipografia">>;
+  Partial<Pick<PlantillaDeEtiqueta, "medida" | "tipografia" | "logoConNombre">>;
 const listo = (
   nombre: string,
   forma: PlantillaDeEtiqueta["forma"],
@@ -100,6 +111,9 @@ const listo = (
   ...(tamano === "medida" && { medida: MEDIDA_DE_FORMA[forma] }),
   ...extra,
 });
+
+/** Con logo hace falta un poco más de alto. */
+const CON_LOGO = { ancho: 66, alto: 42, margen: 8, separacion: 2 };
 
 /** Para empezar de algo hecho. El color es el de la empresa; el texto queda. */
 export const DISENOS_LISTOS: readonly DisenoListo[] = [
@@ -133,7 +147,7 @@ export const DISENOS_LISTOS: readonly DisenoListo[] = [
   ),
   listo("Hoja", "hoja", "medida", [
     bloque("nombre", { negrita: true }),
-    bloque("barras", { letra: 65 }),
+    bloque("barras", { letra: 75 }),
     bloque("codigo", { letra: 80 }),
     bloque("precio", { negrita: true, letra: 130, destacar: "franja" }),
   ]),
@@ -212,13 +226,134 @@ export const DISENOS_LISTOS: readonly DisenoListo[] = [
       bloque("nombre", { negrita: true }),
       bloque("presentacion", { mitad: true }),
       bloque("marca", { mitad: true }),
-      bloque("barras", { letra: 60 }),
+      bloque("barras", { letra: 70 }),
       bloque("codigo", { mitad: true, letra: 85 }),
       bloque("precio", { mitad: true, negrita: true }),
     ],
     { renglones: 2 },
   ),
 ];
+
+/** Los que llevan el logo de la empresa (pedido del usuario). */
+export const DISENOS_CON_LOGO: readonly DisenoListo[] = [
+  listo(
+    "Marca",
+    "redondeada",
+    "medida",
+    [
+      bloque("logo"),
+      bloque("empresa", { negrita: true, letra: 120, destacar: "franja" }),
+      bloque("nombre", { negrita: true }),
+      bloque("precio", { negrita: true, letra: 140, destacar: "color" }),
+      bloque("barras", { letra: 50 }),
+      bloque("codigo", { letra: 75 }),
+    ],
+    { logoConNombre: "lado", medida: CON_LOGO },
+  ),
+  listo(
+    "Vidriera",
+    "redondeada",
+    "medida",
+    [
+      bloque("logo", { mitad: true, letra: 110 }),
+      bloque("precio", {
+        mitad: true,
+        negrita: true,
+        letra: 140,
+        destacar: "color",
+      }),
+      bloque("nombre", { negrita: true, destacar: "franja" }),
+      bloque("barras", { letra: 70 }),
+      bloque("codigo", { letra: 75 }),
+    ],
+    { medida: CON_LOGO },
+  ),
+  listo(
+    "Vale",
+    "cupon",
+    "medida",
+    [
+      bloque("logo", { letra: 90 }),
+      bloque("empresa", { negrita: true, letra: 110, destacar: "color" }),
+      bloque("nombre"),
+      bloque("barras", { letra: 50 }),
+      bloque("codigo", { letra: 75 }),
+      bloque("precio", { negrita: true, letra: 140, destacar: "franja" }),
+    ],
+    { logoConNombre: "lado", medida: CON_LOGO },
+  ),
+  listo(
+    "Boutique",
+    "colgante",
+    "medida",
+    [
+      bloque("logo", { mitad: true, letra: 130 }),
+      bloque("precio", { mitad: true, negrita: true, destacar: "pastilla" }),
+      bloque("nombre", { negrita: true }),
+      bloque("barras", { letra: 55 }),
+      bloque("codigo", { letra: 75 }),
+    ],
+    { renglones: 2, medida: CON_LOGO },
+  ),
+  listo(
+    "Medalla",
+    "redonda",
+    "medida",
+    [
+      bloque("logo", { letra: 120 }),
+      bloque("empresa", { negrita: true, letra: 90, destacar: "franja" }),
+      bloque("nombre", { negrita: true }),
+      bloque("barras", { letra: 65 }),
+      bloque("codigo", { letra: 80 }),
+      bloque("precio", { negrita: true, letra: 150, destacar: "franja" }),
+    ],
+    { logoConNombre: "arriba", renglones: 2 },
+  ),
+  listo(
+    "Insignia",
+    "sello",
+    "medida",
+    [
+      bloque("logo", { letra: 130 }),
+      bloque("nombre", { negrita: true }),
+      bloque("precio", { negrita: true, letra: 170, destacar: "franja" }),
+      bloque("barras", { letra: 60 }),
+      bloque("codigo", { letra: 80 }),
+    ],
+    { renglones: 2 },
+  ),
+];
+
+/** Logo y nombre de la empresa en un mismo lugar: el del nombre. */
+export const logoJunto = ({
+  logoConNombre = "no",
+  bloques,
+}: PlantillaDeEtiqueta) =>
+  logoConNombre !== "no" &&
+  (["logo", "empresa"] as const).every((tipo) =>
+    bloques.some((b) => b.tipo === tipo && b.visible),
+  )
+    ? logoConNombre
+    : undefined;
+
+/** Los que ocupan un lugar propio: junto al nombre, el logo no cuenta. */
+export const bloquesConLugar = (plantilla: PlantillaDeEtiqueta) =>
+  logoJunto(plantilla)
+    ? plantilla.bloques.map((b) =>
+        b.tipo === "logo" ? { ...b, visible: false } : b,
+      )
+    : plantilla.bloques;
+
+/** Cambia el orden o el lugar de los datos sin apagar el logo que va junto. */
+export function reordenar(
+  plantilla: PlantillaDeEtiqueta,
+  cambiar: (bloques: EstiloDeBloque[]) => EstiloDeBloque[] | undefined,
+) {
+  const logo = plantilla.bloques.find((b) => b.tipo === "logo");
+  return cambiar(bloquesConLugar(plantilla))?.map((b) =>
+    b.tipo === "logo" && logo ? { ...b, visible: logo.visible } : b,
+  );
+}
 
 /** El diseño que hay con uno de los listos puesto. */
 export function aplicarDiseno(
@@ -237,6 +372,7 @@ export function aplicarDiseno(
     color,
     medida: listo.medida ?? actual.medida,
     tipografia: listo.tipografia ?? "normal",
+    logoConNombre: listo.logoConNombre ?? "no",
   };
 }
 

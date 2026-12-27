@@ -668,6 +668,15 @@ export const FORMAS_DE_ETIQUETA = [
   "redonda",
   "sello",
 ] as const;
+/** Dónde va la franja de oferta. */
+export const LUGARES_DE_OFERTA = [
+  "arriba",
+  "abajo",
+  "izquierda",
+  "derecha",
+] as const;
+/** El logo solo en su renglón, o pegado al nombre de la empresa. */
+export const LOGO_CON_NOMBRE = ["no", "lado", "arriba"] as const;
 /** Cómo resalta un dato: letra de color, franja de lado a lado o pastilla. */
 export const DESTAQUES_DE_ETIQUETA = [
   "no",
@@ -689,6 +698,8 @@ export const TAMANOS_DE_ETIQUETA_INTERNA = [
 ] as const;
 /** Porcentajes para la letra; milímetros para la medida propia. */
 export const LIMITES_DE_ETIQUETA = {
+  /** Letras de la franja de oferta. */
+  oferta: 20,
   letra: { min: 50, max: 300 },
   renglones: { min: 1, max: 4 },
   ancho: { min: 20, max: 210 },
@@ -704,6 +715,9 @@ export type {
   BordeDeEtiqueta,
   DestaqueDeEtiqueta,
   FormaDeEtiqueta,
+  LogoConNombre,
+  LugarDeOferta,
+  OfertaDeEtiqueta,
   EstiloDeBloque,
   MedidaDeEtiqueta,
   PlantillaDeEtiqueta,

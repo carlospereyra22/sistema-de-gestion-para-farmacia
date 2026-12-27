@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PlantillaDeEtiqueta } from "@gestion/contracts";
+import type { OfertaDeEtiqueta, PlantillaDeEtiqueta } from "@gestion/contracts";
 import {
   barraMasFina,
   etiquetasDeProductosHtml,
@@ -8,17 +8,21 @@ import {
 } from "./barcode-labels";
 import {
   aplicarDiseno,
+  bloquesConLugar,
   completarBloques,
   completarPlantilla,
+  DISENOS_CON_LOGO,
   DISENOS_LISTOS,
   enLaHoja,
   LUGARES_DEL_PRECIO,
   lugarDelPrecio,
   moverBloque,
+  OFERTA_INICIAL,
   PLANTILLA_INICIAL,
   precioDeEtiqueta,
   problemaDelDiseno,
   renglonesDe,
+  reordenar,
   ubicarPrecio,
 } from "./plantilla-etiqueta";
 
@@ -34,10 +38,11 @@ const diseno = (cambio: Partial<PlantillaDeEtiqueta>) => ({
   ...PLANTILLA_INICIAL,
   ...cambio,
 });
+const TODOS = [...DISENOS_LISTOS, ...DISENOS_CON_LOGO];
 const con = (nombre: string) =>
   aplicarDiseno(
     PLANTILLA_INICIAL,
-    DISENOS_LISTOS.find((d) => d.nombre === nombre)!,
+    TODOS.find((d) => d.nombre === nombre)!,
   );
 const orden = (bloques: PlantillaDeEtiqueta["bloques"]) =>
   renglonesDe(bloques).map((r) => r.map((b) => b.tipo).join("+"));
@@ -187,7 +192,7 @@ describe("diseño de la etiqueta", () => {
     expect(barraMasFina("chica", diseno({ bloques: [] }))).toBeUndefined();
   });
   it("todos los diseños listos tienen forma, entran en la hoja y se leen", () => {
-    for (const listo of DISENOS_LISTOS) {
+    for (const listo of TODOS) {
       const puesto = con(listo.nombre);
       expect(problemaDelDiseno(puesto), listo.nombre).toBe("");
       expect(barraMasFina(puesto.tamano, puesto), listo.nombre).toBeGreaterThan(
@@ -229,5 +234,122 @@ describe("diseño de la etiqueta", () => {
     delete vieja.forma;
     delete vieja.color;
     expect(completarPlantilla(vieja)).toEqual(PLANTILLA_INICIAL);
+  });
+  describe("logo y nombre de la empresa juntos", () => {
+    const negocio = {
+      nombre: "Farmacia Sol",
+      logo: "data:image/png;base64,AA",
+    };
+    const html = (cambio: Partial<PlantillaDeEtiqueta>) =>
+      etiquetasDeProductosHtml(
+        [producto],
+        "medida",
+        { ...con("Marca"), ...cambio },
+        negocio,
+      );
+    it("van en la misma franja, y separados cada uno en su renglón", () => {
+      expect(cuerpo(html({}))).toMatch(
+        /class="franja primera"><div class="dato empresa con-logo"><i class="logo-junto"><\/i><span class="razon">Farmacia Sol</,
+      );
+      expect(cuerpo(html({}))).not.toContain('class="logo"');
+      const separados = cuerpo(html({ logoConNombre: "no" }));
+      expect(separados).toContain('<div class="logo"></div>');
+      expect(separados).not.toContain("logo-junto");
+    });
+    it("con uno solo prendido sale ese, y sin logo cargado queda el nombre", () => {
+      const soloLogo = con("Marca").bloques.map((b) =>
+        b.tipo === "empresa" ? { ...b, visible: false } : b,
+      );
+      expect(cuerpo(html({ bloques: soloLogo }))).toContain('class="logo"');
+      const sinLogo = etiquetasDeProductosHtml(
+        [producto],
+        "medida",
+        con("Marca"),
+        {
+          ...negocio,
+          logo: null,
+        },
+      );
+      expect(cuerpo(sinLogo)).toContain(">Farmacia Sol<");
+      expect(sinLogo).not.toContain('class="logo-junto"');
+    });
+    it("se mueven como un solo dato y el logo sigue prendido", () => {
+      const marca = con("Marca");
+      expect(orden(bloquesConLugar(marca))[0]).toBe("empresa");
+      const movidos = reordenar(marca, (b) => moverBloque(b, "empresa", 1))!;
+      expect(orden(bloquesConLugar({ ...marca, bloques: movidos }))).toEqual([
+        "nombre",
+        "empresa",
+        "precio",
+        "barras",
+        "codigo",
+      ]);
+      expect(movidos.find((b) => b.tipo === "logo")?.visible).toBe(true);
+      expect(
+        reordenar(marca, (b) => moverBloque(b, "empresa", -1)),
+      ).toBeUndefined();
+    });
+  });
+  describe("franja de oferta", () => {
+    const hoja = (
+      oferta: Partial<OfertaDeEtiqueta>,
+      productos: { oferta?: boolean; nombre?: string }[] = [{}],
+      nombre = "Marca",
+    ) =>
+      cuerpo(
+        etiquetasDeProductosHtml(
+          productos.map((p) => ({ ...producto, ...p })),
+          "medida",
+          { ...con(nombre), oferta: { ...OFERTA_INICIAL, ...oferta } },
+        ),
+      );
+    it("no sale sola: hay que ponerla, en el diseño o en el producto", () => {
+      expect(hoja({})).not.toContain("OFERTA");
+      expect(hoja({ visible: true })).toContain(
+        '<div class="franja de-oferta primera"><div class="dato oferta">OFERTA</div></div>',
+      );
+      const mezcla = hoja({}, [{ oferta: true }, { oferta: false }, {}]);
+      expect(mezcla.match(/OFERTA/g)).toHaveLength(1);
+      expect(hoja({ visible: true }, [{ oferta: false }])).not.toContain(
+        "OFERTA",
+      );
+    });
+    it("cruzada va por encima de los datos; si se pide, se corren", () => {
+      const cruzada = { visible: true, lugar: "derecha" } as const;
+      expect(hoja(cruzada)).not.toContain("padding-right");
+      const largo = [{ nombre: "Ibuprofeno 600 mg comprimidos recubiertos" }];
+      const corridos = hoja({ ...cruzada, correr: true }, largo);
+      expect(corridos).toMatch(/padding-right:[\d.]+mm/);
+      // El precio, el número y las barras siguen estando, enteros.
+      expect(corridos.replaceAll("\u00a0", " ")).toContain("$ 1.980");
+      expect(corridos).toContain("SG123456789012</div>");
+    });
+    it("va abajo o cruzada en una esquina, con el texto que se elija", () => {
+      expect(
+        hoja({ visible: true, lugar: "abajo", texto: "2x1 <hoy>" }),
+      ).toMatch(
+        /franja de-oferta ultima"><div class="dato oferta">2x1 &lt;hoy&gt;</,
+      );
+      expect(hoja({ visible: true, lugar: "derecha" })).toContain(
+        'class="cinta oferta derecha"',
+      );
+    });
+  });
+  it("en la redonda el logo sube hasta cerca del borde sin salirse", () => {
+    const html = etiquetasDeProductosHtml(
+      [producto],
+      "medida",
+      con("Insignia"),
+      {
+        logo: "data:image/png;base64,AA",
+      },
+    );
+    const [, arriba, logo] = cuerpo(html).match(
+      /--arriba:([\d.]+)mm;--logo:([\d.]+)mm/,
+    )!;
+    expect(Number(arriba)).toBeLessThan(7);
+    expect(Math.hypot(Number(logo) / 2, 31.5 - Number(arriba))).toBeLessThan(
+      31.5,
+    );
   });
 });

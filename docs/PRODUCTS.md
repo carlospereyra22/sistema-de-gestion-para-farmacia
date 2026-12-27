@@ -436,10 +436,19 @@ internos, abre el diseño con vista previa. Es uno por empresa, igual en todas l
 - **Diseños listos**: doce, dibujados en chico con el producto y el color de la empresa. Hay rectos (Clásica, la de
   siempre; Con precio; Completa), con puntas redondeadas (Encabezado, Góndola) y con otra forma (Hoja, Cápsula,
   Cupón, Colgante, Óvalo, Redonda, Sello). Después se cambia lo que se quiera.
+- **Con tu logo**: seis diseños más que lo llevan (Marca, Vidriera, Vale, Boutique, Medalla, Insignia).
+- **Logo y nombre de tu empresa**: separados, juntos en el mismo renglón o el logo arriba del nombre. Juntos se mueven y
+  se destacan como un solo dato; al logo se le saca el blanco de afuera (`lib/logo-sin-fondo.ts`);
+  si son letras sueltas, sobre un color va en un recuadro blanco para que se vea.
 - **Forma y color**: ocho formas. Si con la forma elegida las barras quedarían muy finas, toma la medida de esa forma.
   El color va en lo destacado y en la línea; la letra de encima sale blanca o negra, la que se lea.
 - **Destacar** un dato: letra de color, franja de lado a lado o pastilla. Las barras van siempre en negro sobre blanco.
+- **Franja de oferta**: arriba, abajo o cruzada en una esquina, con el texto y el color que se elijan. **Nunca sale
+  sola** ni mira las ofertas cargadas (pedido del usuario): se pone a mano, en productos con oferta o sin ella. Al
+  imprimir hay un interruptor para todas y un botón en cada producto. Cruzada va por encima de los datos (así lo prefirió el usuario);
+  «Correr los datos» les hace lugar. Avisa si tapa el precio, el número o las barras.
 - El **precio y el número nunca se cortan**: si no entran, se achica su letra (cortado, un precio se lee como otro).
+  Los demás textos se achican hasta un 35 % antes de cortarse con puntos.
 - La vista previa avisa si con un nombre largo no entra todo, si las barras quedan de menos de 0,25 mm o si no hay
   código de barras. Son avisos: no impiden guardar. No se guarda una etiqueta vacía ni una que no entra en la A4.
 - API: `GET organizations/:organizationId/label-template` (CATALOG_READ) devuelve `{ plantilla }`, null si nadie la

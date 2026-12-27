@@ -6,13 +6,16 @@ import {
   AlignRight,
   ArrowDown,
   ArrowUp,
+  BadgePercent,
   Barcode,
   Bold,
   Building2,
+  ChevronDown,
   Columns2,
   Hash,
   Image,
   Minus,
+  MoveHorizontal,
   Package,
   Plus,
   RotateCcw,
@@ -39,6 +42,7 @@ import { FilaConLlave } from "./fila-con-llave";
 import { IconoLaboratorio } from "./icono-laboratorio";
 import {
   barraMasFina,
+  laCintaTapa,
   medidasDeEtiqueta,
   muestraDeEtiquetaHtml,
   porHoja,
@@ -54,13 +58,18 @@ import {
 } from "./lib/formas-de-etiqueta";
 import {
   aplicarDiseno,
+  bloquesConLugar,
+  DISENOS_CON_LOGO,
   DISENOS_LISTOS,
   lugarDelPrecio,
+  logoJunto,
+  OFERTA_INICIAL,
   LUGARES_DEL_PRECIO,
   moverBloque,
   NOMBRE_DE_BLOQUE,
   PLANTILLA_INICIAL,
   problemaDelDiseno,
+  reordenar,
   ubicarPrecio,
   type LugarDelPrecio,
 } from "./lib/plantilla-etiqueta";
@@ -99,6 +108,8 @@ const EJEMPLO: ProductoDeEtiqueta = {
 };
 /** Lugar de la vista previa, en píxeles. */
 const VISTA = { ancho: 400, alto: 300 };
+/** Diseños que se ven antes de «Ver más». */
+const A_LA_VISTA = 3;
 /** Lugar de cada diseño de la galería, en píxeles. */
 const MINIATURA = { ancho: 150, alto: 92 };
 const PX_POR_MM = 96 / 25.4;
@@ -127,6 +138,7 @@ export function ConfigurarEtiquetaDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const [diseno, setDiseno] = useState(inicial);
   const [noEntra, setNoEntra] = useState(false);
+  const [tapa, setTapa] = useState(false);
   const [error, setError] = useState("");
   const { enviando, unaVez } = useUnaVez();
   useEffect(() => {
@@ -164,12 +176,17 @@ export function ConfigurarEtiquetaDialog({
     [producto, diseno, negocio, aumento],
   );
   const fina = barraMasFina(diseno.tamano, diseno);
+  const oferta = diseno.oferta ?? OFERTA_INICIAL;
+  const cambiarOferta = (cambio: Partial<typeof oferta>) =>
+    cambiar({ oferta: { ...oferta, ...cambio } });
   const visible = (tipo: BloqueDeEtiqueta) =>
     diseno.bloques.some((b) => b.tipo === tipo && b.visible);
   const avisos = [
     problema,
     noEntra &&
       "Con un nombre largo no entra todo: achicá la letra, apagá un dato o usá una etiqueta más grande.",
+    tapa &&
+      "La franja tapa el precio, el número o las barras: prendé «Correr los datos» o probá del otro lado.",
     fina !== undefined &&
       fina < BARRA_MINIMA &&
       "Las barras quedan muy finas y muchos lectores no las leen: usá una etiqueta más ancha o dejalas en un renglón entero.",
@@ -194,7 +211,7 @@ export function ConfigurarEtiquetaDialog({
       onKeyDown={(evento) => {
         if (evento.key === "Escape") evento.stopPropagation();
       }}
-      className="m-auto h-[min(94dvh,860px)] w-[min(1000px,calc(100vw-24px))] max-w-none overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl backdrop:bg-velo/40"
+      className="m-auto h-[min(94dvh,860px)] w-[min(1180px,calc(100vw-24px))] max-w-none overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl backdrop:bg-velo/40"
     >
       <div className="flex h-full flex-col">
         <header className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-3">
@@ -246,7 +263,9 @@ export function ConfigurarEtiquetaDialog({
                 scrolling="no"
                 onLoad={(evento) => {
                   const documento = evento.currentTarget.contentDocument;
-                  if (documento) setNoEntra(seSaleDeLaEtiqueta(documento));
+                  if (!documento) return;
+                  setNoEntra(seSaleDeLaEtiqueta(documento));
+                  setTapa(laCintaTapa(documento, medidas.ancho));
                 }}
                 style={{ width: VISTA.ancho, height: VISTA.alto }}
                 className="relative left-1/2 origin-top-left -translate-x-1/2 border-0 max-lg:scale-50 max-lg:-translate-x-1/4"
@@ -268,6 +287,16 @@ export function ConfigurarEtiquetaDialog({
               ayuda="Elegí uno y después cambiale lo que quieras."
             >
               <Galeria
+                listos={DISENOS_LISTOS}
+                diseno={diseno}
+                producto={producto ?? EJEMPLO}
+                negocio={negocio}
+                onElegir={setDiseno}
+              />
+            </Parte>
+            <Parte titulo="Con tu logo">
+              <Galeria
+                listos={DISENOS_CON_LOGO}
                 diseno={diseno}
                 producto={producto ?? EJEMPLO}
                 negocio={negocio}
@@ -297,6 +326,60 @@ export function ConfigurarEtiquetaDialog({
                 />
               </div>
             </Parte>
+            <Parte
+              titulo="Franja de oferta"
+              ayuda="Al imprimir la ponés o la sacás en cada producto."
+            >
+              <div className="space-y-4">
+                <div className="rounded-xl border border-slate-200 px-3">
+                  <FilaConLlave
+                    icono={<BadgePercent size={18} />}
+                    texto="Que ya venga puesta"
+                    valor={oferta.visible}
+                    onCambio={(visible) => cambiarOferta({ visible })}
+                  />
+                </div>
+                {oferta.visible && (
+                  <>
+                    <CampoTexto
+                      etiqueta="Qué dice la franja"
+                      valor={oferta.texto}
+                      max={LIMITES.oferta}
+                      placeholder={OFERTA_INICIAL.texto}
+                      onCambiar={(texto) => cambiarOferta({ texto })}
+                    />
+                    <Segmentos
+                      etiqueta="Dónde va la franja"
+                      valor={oferta.lugar}
+                      opciones={[
+                        { value: "arriba", label: "Arriba" },
+                        { value: "abajo", label: "Abajo" },
+                        { value: "izquierda", label: "Cruzada izq." },
+                        { value: "derecha", label: "Cruzada der." },
+                      ]}
+                      onCambiar={(lugar) => cambiarOferta({ lugar })}
+                    />
+                    {(oferta.lugar === "izquierda" ||
+                      oferta.lugar === "derecha") && (
+                      <div className="rounded-xl border border-slate-200 px-3">
+                        <FilaConLlave
+                          icono={<MoveHorizontal size={18} />}
+                          texto="Correr los datos para que no los tape"
+                          valor={Boolean(oferta.correr)}
+                          onCambio={(correr) => cambiarOferta({ correr })}
+                        />
+                      </div>
+                    )}
+                    <Colores
+                      titulo="Color de la franja"
+                      color={oferta.color}
+                      deLaEmpresa={negocio.color}
+                      onCambio={(color) => cambiarOferta({ color })}
+                    />
+                  </>
+                )}
+              </div>
+            </Parte>
             <Parte titulo="Qué lleva" ayuda="Con las flechas cambiás el orden.">
               <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3">
                 {diseno.bloques.map((bloque) => (
@@ -314,11 +397,10 @@ export function ConfigurarEtiquetaDialog({
                       </div>
                       {/* Apagado no tiene lugar: las flechas aparecen al prenderlo. */}
                       {bloque.visible &&
+                        !(bloque.tipo === "logo" && logoJunto(diseno)) &&
                         ([-1, 1] as const).map((paso) => {
-                          const movidos = moverBloque(
-                            diseno.bloques,
-                            bloque.tipo,
-                            paso,
+                          const movidos = reordenar(diseno, (bloques) =>
+                            moverBloque(bloques, bloque.tipo, paso),
                           );
                           return (
                             <BotonChico
@@ -417,7 +499,14 @@ export function ConfigurarEtiquetaDialog({
               void unaVez(async () => {
                 setError("");
                 try {
-                  await guardar({ ...diseno, texto: diseno.texto.trim() });
+                  await guardar({
+                    ...diseno,
+                    texto: diseno.texto.trim(),
+                    oferta: {
+                      ...oferta,
+                      texto: oferta.texto.trim() || OFERTA_INICIAL.texto,
+                    },
+                  });
                   onClose();
                 } catch (causa) {
                   setError(
@@ -456,11 +545,13 @@ function conForma(
 
 /** Los diseños en chico, con el producto y el color de la empresa. */
 function Galeria({
+  listos,
   diseno,
   producto,
   negocio,
   onElegir,
 }: {
+  listos: typeof DISENOS_LISTOS;
   diseno: PlantillaDeEtiqueta;
   producto: ProductoDeEtiqueta;
   negocio: NegocioDeEtiqueta;
@@ -468,9 +559,18 @@ function Galeria({
 }) {
   const color = diseno.color === "#000000" ? negocio.color : diseno.color;
   const { texto, centavos } = diseno;
-  const listos = useMemo(
+  const [todos, setTodos] = useState(false);
+  const esElPuesto = (listo: (typeof DISENOS_LISTOS)[number]) =>
+    diseno.forma === listo.forma &&
+    diseno.tamano === listo.tamano &&
+    JSON.stringify(diseno.bloques) === JSON.stringify(listo.bloques);
+  // Plegada muestra tres; si el elegido es otro, ocupa el último lugar.
+  const elegido = listos.findIndex(esElPuesto);
+  const aLaVista = (i: number) =>
+    todos || i < A_LA_VISTA - 1 || i === Math.max(elegido, A_LA_VISTA - 1);
+  const dibujos = useMemo(
     () =>
-      DISENOS_LISTOS.map((listo) => {
+      listos.map((listo) => {
         const puesto = aplicarDiseno(
           { ...PLANTILLA_INICIAL, texto, centavos },
           listo,
@@ -492,44 +592,57 @@ function Galeria({
           ),
         };
       }),
-    [producto, negocio, color, texto, centavos],
+    [listos, producto, negocio, color, texto, centavos],
   );
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {listos.map(({ listo, html }) => {
-        const puesto =
-          diseno.forma === listo.forma &&
-          diseno.tamano === listo.tamano &&
-          JSON.stringify(diseno.bloques) === JSON.stringify(listo.bloques);
-        return (
-          <button
-            key={listo.nombre}
-            type="button"
-            aria-label={`Diseño ${listo.nombre}`}
-            aria-pressed={puesto}
-            onClick={() => onElegir(aplicarDiseno(diseno, listo, color))}
-            className={`min-w-0 overflow-hidden rounded-xl border bg-white transition-colors ${puesto ? "border-marca-535 ring-2 ring-marca-908" : "border-slate-200 hover:border-marca-908"}`}
-          >
-            <span className="grid h-24 place-items-center overflow-hidden bg-white">
-              <iframe
-                title={`Diseño ${listo.nombre}`}
-                aria-hidden
-                tabIndex={-1}
-                sandbox=""
-                srcDoc={html}
-                scrolling="no"
-                style={{ width: MINIATURA.ancho, height: MINIATURA.alto }}
-                className="pointer-events-none border-0"
-              />
-            </span>
-            <span
-              className={`block truncate border-t border-slate-100 px-2 py-1.5 text-xs font-semibold ${puesto ? "bg-marca-970 text-marca-535" : "text-slate-700"}`}
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {dibujos.map(({ listo, html }, i) => {
+          if (!aLaVista(i)) return null;
+          const puesto = i === elegido;
+          return (
+            <button
+              key={listo.nombre}
+              type="button"
+              aria-label={`Diseño ${listo.nombre}`}
+              aria-pressed={puesto}
+              onClick={() => onElegir(aplicarDiseno(diseno, listo, color))}
+              className={`min-w-0 overflow-hidden rounded-xl border bg-white transition-colors ${puesto ? "border-marca-535 ring-2 ring-marca-908" : "border-slate-200 hover:border-marca-908"}`}
             >
-              {listo.nombre}
-            </span>
-          </button>
-        );
-      })}
+              <span className="grid h-24 place-items-center overflow-hidden bg-white">
+                <iframe
+                  title={`Diseño ${listo.nombre}`}
+                  aria-hidden
+                  tabIndex={-1}
+                  sandbox=""
+                  srcDoc={html}
+                  scrolling="no"
+                  style={{ width: MINIATURA.ancho, height: MINIATURA.alto }}
+                  className="pointer-events-none border-0"
+                />
+              </span>
+              <span
+                className={`block truncate border-t border-slate-100 px-2 py-1.5 text-xs font-semibold ${puesto ? "bg-marca-970 text-marca-535" : "text-slate-700"}`}
+              >
+                {listo.nombre}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        aria-expanded={todos}
+        onClick={() => setTodos(!todos)}
+        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-marca-535 hover:border-marca-908 hover:bg-marca-970"
+      >
+        {todos ? "Ver menos" : `Ver más (${listos.length - A_LA_VISTA})`}
+        <ChevronDown
+          size={16}
+          aria-hidden
+          className={todos ? "rotate-180" : ""}
+        />
+      </button>
     </div>
   );
 }
@@ -605,10 +718,12 @@ const COLORES = [
 ];
 
 function Colores({
+  titulo = "Color de lo destacado",
   color,
   deLaEmpresa,
   onCambio,
 }: {
+  titulo?: string;
   color: string;
   deLaEmpresa?: string;
   onCambio: (color: string) => void;
@@ -621,13 +736,13 @@ function Colores({
   ];
   return (
     <div className="text-sm font-medium text-slate-700">
-      Color de lo destacado
+      {titulo}
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
         {opciones.map((c) => (
           <button
             key={c.color}
             type="button"
-            aria-label={`Color ${c.nombre}`}
+            aria-label={`${titulo}: ${c.nombre}`}
             title={c.nombre}
             aria-pressed={c.color === color}
             onClick={() => onCambio(c.color)}
@@ -750,35 +865,37 @@ function AjustesDeBloque({
             <Plus size={14} />
           </BotonChico>
         </div>
-        <div className="flex items-center gap-0.5">
-          {conLetra && (
-            <Marca
-              nombre={`Negrita: ${nombre}`}
-              activa={bloque.negrita}
-              onClick={() => onBloque({ negrita: !bloque.negrita })}
-            >
-              <Bold size={15} />
-            </Marca>
-          )}
-          {tipo !== "barras" &&
-            ALINEACIONES.map((a) => (
+        {!(tipo === "logo" && logoJunto(diseno)) && (
+          <div className="flex items-center gap-0.5">
+            {conLetra && (
               <Marca
-                key={a.valor}
-                nombre={`${a.nombre}: ${nombre}`}
-                activa={bloque.alinear === a.valor}
-                onClick={() => onBloque({ alinear: a.valor })}
+                nombre={`Negrita: ${nombre}`}
+                activa={bloque.negrita}
+                onClick={() => onBloque({ negrita: !bloque.negrita })}
               >
-                {a.icono}
+                <Bold size={15} />
               </Marca>
-            ))}
-          <Marca
-            nombre={`Medio renglón, al lado de otro igual: ${nombre}`}
-            activa={bloque.mitad}
-            onClick={() => onBloque({ mitad: !bloque.mitad })}
-          >
-            <Columns2 size={15} />
-          </Marca>
-        </div>
+            )}
+            {tipo !== "barras" &&
+              ALINEACIONES.map((a) => (
+                <Marca
+                  key={a.valor}
+                  nombre={`${a.nombre}: ${nombre}`}
+                  activa={bloque.alinear === a.valor}
+                  onClick={() => onBloque({ alinear: a.valor })}
+                >
+                  {a.icono}
+                </Marca>
+              ))}
+            <Marca
+              nombre={`Medio renglón, al lado de otro igual: ${nombre}`}
+              activa={bloque.mitad}
+              onClick={() => onBloque({ mitad: !bloque.mitad })}
+            >
+              <Columns2 size={15} />
+            </Marca>
+          </div>
+        )}
       </div>
       {conLetra && (
         <Segmentos
@@ -793,6 +910,30 @@ function AjustesDeBloque({
           onCambiar={(destacar) => onBloque({ destacar })}
         />
       )}
+      {(tipo === "logo" || tipo === "empresa") && (
+        <Segmentos
+          etiqueta="Logo y nombre de tu empresa"
+          valor={logoJunto(diseno) ?? "no"}
+          opciones={[
+            { value: "no", label: "Separados" },
+            { value: "lado", label: "Juntos" },
+            { value: "arriba", label: "Logo arriba" },
+          ]}
+          onCambiar={(logoConNombre) =>
+            onDiseno({
+              logoConNombre,
+              // Para ir juntos tienen que estar los dos.
+              ...(logoConNombre !== "no" && {
+                bloques: diseno.bloques.map((b) =>
+                  b.tipo === "logo" || b.tipo === "empresa"
+                    ? { ...b, visible: true }
+                    : b,
+                ),
+              }),
+            })
+          }
+        />
+      )}
       {tipo === "nombre" && (
         <Segmentos
           etiqueta="Hasta cuántos renglones"
@@ -804,7 +945,7 @@ function AjustesDeBloque({
       {tipo === "precio" && (
         <Segmentos<LugarDelPrecio | "">
           etiqueta="Dónde va"
-          valor={lugarDelPrecio(diseno.bloques)}
+          valor={lugarDelPrecio(bloquesConLugar(diseno))}
           opciones={LUGARES_DEL_PRECIO.filter(
             ({ value }) =>
               (value !== "nombre" && value !== "numero") ||
@@ -815,7 +956,10 @@ function AjustesDeBloque({
               ),
           )}
           onCambiar={(lugar) =>
-            lugar && onDiseno({ bloques: ubicarPrecio(diseno.bloques, lugar) })
+            lugar &&
+            onDiseno({
+              bloques: reordenar(diseno, (b) => ubicarPrecio(b, lugar)),
+            })
           }
         />
       )}
