@@ -91,6 +91,8 @@ const EXCEPTIONS = [
   `OWNER_WHEN_BLOCKED GET ${sales}/:saleId/invoice`,
   // Notas de crédito de una venta (SISTEMA-110): consultar, como la factura.
   `OWNER_WHEN_BLOCKED GET ${sales}/:saleId/notas-credito`,
+  // Las de débito, igual: sólo consultarlas (SISTEMA-207).
+  `OWNER_WHEN_BLOCKED GET ${sales}/:saleId/notas-debito`,
   `OWNER_WHEN_BLOCKED GET ${sales}/:saleId/ticket`,
   `READ_ONLY PATCH organizations/:organizationId/users/:userId`,
   `READ_ONLY PATCH organizations/:organizationId/users/:userId/password`,
