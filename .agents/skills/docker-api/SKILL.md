@@ -130,6 +130,9 @@ alguien corra algo a mano. Hoy:
   el panel de plataforma muestra un aviso desde el 80 %. `Iniciar Gestion -
 Docker.cmd` pone solo el tope de Docker en una PC nueva (`deploy/docker/daemon.json`).
 
+Una base de prueba se borra **siempre con `docker rm -f -v <nombre>`**. Sin `-v` queda
+su volumen: en diciembre de 2026 se habían juntado 124, 45 GB (SISTEMA-210).
+
 Al agregar un script, imagen, carpeta o respaldo nuevo: sumar su limpieza
 automática y su test. Para revisar: `df -h` y `docker system df`.
 

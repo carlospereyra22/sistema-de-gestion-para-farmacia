@@ -53,7 +53,7 @@ it("descartado, el código deja de verse", () => {
 });
 it("places the code action beside the product title, above the scrolling form", () => {
   const source = readFileSync(
-    new URL("./workspace-shell.tsx", import.meta.url),
+    new URL("./productos-workspace.tsx", import.meta.url),
     "utf8",
   );
   const title = source.indexOf(

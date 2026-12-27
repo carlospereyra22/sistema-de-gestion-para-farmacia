@@ -86,6 +86,30 @@ test("producción no tiene tope de memoria; Node de test limpia antes del suyo",
   assert.ok(Number(produccion.GESTION_OOM) < Number(prueba.GESTION_OOM));
 });
 
+test("sólo el worker devuelve la memoria que libera (SISTEMA-210)", () => {
+  for (const archivo of ["compose.prod.yaml", "compose.local.yaml"]) {
+    const compose = leer(`deploy/docker/${archivo}`);
+    const worker = /^ {2}worker:\n(?: {4}.*\n|\n)+/m.exec(compose)[0];
+    for (const nombre of [
+      'MALLOC_ARENA_MAX: "2"',
+      'MALLOC_TRIM_THRESHOLD_: "131072"',
+      'MALLOC_MMAP_THRESHOLD_: "131072"',
+    ]) {
+      assert.ok(worker.includes(nombre), `${archivo}: ${nombre}`);
+      assert.equal(compose.split(nombre).length, 2, `${archivo}: ${nombre}`);
+    }
+  }
+});
+
+test("las bases de prueba se borran con su volumen (SISTEMA-210)", () => {
+  // Sin -v cada corrida dejaba unos 400 MB: se juntaron 45 GB.
+  for (const archivo of ["probar-fluidez.mjs", "fluidez/entorno.mjs"]) {
+    const borrados = leer(`scripts/${archivo}`).match(/"rm", "-f",[^\]]*/g);
+    assert.ok(borrados?.length, archivo);
+    for (const uno of borrados) assert.match(uno, /"-v"/, archivo);
+  }
+});
+
 test("cada slice existe y producción pesa más que test y que compilar", () => {
   const peso = (slice) =>
     Number(

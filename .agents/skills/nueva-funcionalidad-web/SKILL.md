@@ -29,8 +29,10 @@ description: Agregar o modificar pantallas, componentes o logica de interfaz en 
   pueden tener su propio `api.ts` (ej. `src/supplier-payables/api.ts`,
   `src/lib/price-lists-api.ts`).
 - `src/workspace-shell.tsx`: shell principal y navegacion (`?pagina=...`). Es muy
-  grande (~7.600 lineas): agregar componentes nuevos en archivos propios e
-  integrarlos con cambios minimos en el shell.
+  grande (400 KB; la pantalla Productos salio a `src/productos-workspace.tsx` en
+  SISTEMA-210): agregar componentes nuevos en archivos propios e integrarlos con
+  cambios minimos en el shell. `tamano-de-archivos.test.ts` falla si un archivo pasa
+  los 480 KB: hay que partirlo, no subir el numero.
 - Tipos compartidos con la API: `@gestion/contracts` (`packages/contracts`).
 - Importes llegan como string de centavos; convertir solo para mostrar.
 

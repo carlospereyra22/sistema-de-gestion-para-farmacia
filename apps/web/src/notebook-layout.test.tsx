@@ -4,10 +4,9 @@ import { expect, it } from "vitest";
 import { AccountMenu } from "./account-menu";
 
 it("places sales controls in the global header and reclaims the heading height", () => {
-  const source = readFileSync(
-    new URL("./workspace-shell.tsx", import.meta.url),
-    "utf8",
-  );
+  const source = ["./workspace-shell.tsx", "./productos-workspace.tsx"]
+    .map((archivo) => readFileSync(new URL(archivo, import.meta.url), "utf8"))
+    .join("\n");
   const header = source.slice(
     source.indexOf("<header"),
     source.indexOf("</header>"),

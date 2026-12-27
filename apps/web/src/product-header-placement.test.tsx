@@ -4,10 +4,9 @@ import { expect, it } from "vitest";
 import { CatalogUpdateStatusView } from "./catalog-update-status";
 
 it("deja sólo el aviso de actualización en el encabezado y las métricas sobre la barra", () => {
-  const source = readFileSync(
-    new URL("./workspace-shell.tsx", import.meta.url),
-    "utf8",
-  );
+  const source = ["./workspace-shell.tsx", "./productos-workspace.tsx"]
+    .map((archivo) => readFileSync(new URL(archivo, import.meta.url), "utf8"))
+    .join("\n");
   const header = source.slice(
     source.indexOf("<header"),
     source.indexOf("</header>"),

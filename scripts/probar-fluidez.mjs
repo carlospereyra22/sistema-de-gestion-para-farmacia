@@ -156,7 +156,7 @@ function estadoFinanzas() {
 }
 let finanzasOriginal;
 async function prepararBase(productos, clientes) {
-  correr("wsl.exe", ["docker", "rm", "-f", CONTENEDOR]);
+  correr("wsl.exe", ["docker", "rm", "-f", "-v", CONTENEDOR]);
   correr("wsl.exe", [
     "docker",
     "run",
@@ -1646,7 +1646,7 @@ try {
     todo.push(...resultados);
     cortar(api);
     procesos.splice(procesos.indexOf(api), 1);
-    correr("wsl.exe", ["docker", "rm", "-f", CONTENEDOR]);
+    correr("wsl.exe", ["docker", "rm", "-f", "-v", CONTENEDOR]);
   }
   const grandes = todo.filter((r) => r.corrida.startsWith(PRODUCTOS + " "));
   const malos = todo.filter(estaMal);
@@ -1681,7 +1681,9 @@ try {
   console.log(`Detalle: ${archivo}`);
   for (const p of procesos) cortar(p);
   servidor?.close();
-  spawnSync("wsl.exe", ["docker", "rm", "-f", CONTENEDOR], { stdio: "ignore" });
+  spawnSync("wsl.exe", ["docker", "rm", "-f", "-v", CONTENEDOR], {
+    stdio: "ignore",
+  });
   cortar(despierto);
 }
 process.exit(fallo ? 1 : 0);

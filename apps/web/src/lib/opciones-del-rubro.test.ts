@@ -51,6 +51,7 @@ it("Productos, Categorías y la carga de compras usan la misma", async () => {
   const { readFileSync } = await import("node:fs");
   for (const archivo of [
     "../workspace-shell.tsx",
+    "../productos-workspace.tsx",
     "../catalog-options-manager.tsx",
     "./purchase-bulk-products.ts",
   ]) {

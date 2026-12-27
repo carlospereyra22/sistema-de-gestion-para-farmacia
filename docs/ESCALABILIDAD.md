@@ -194,6 +194,25 @@ Revisión del 18/12/2026 (sólo lectura):
 
 El script no reinicia el servidor: eso se hace a mano y fuera de hora.
 
+## Memoria del worker (27/12/2026, SISTEMA-210)
+
+Medido en el servidor (sólo lectura): 5,8 GB disponibles y disco al 13 %. El worker de
+producción tenía 929 MB tomados en reposo, con un pico de 1,5 GB; el de test llegó a
+995 MB, con un tope de 1 GB. No es una fuga: el programa usaba 57 MB. El resto era memoria ya
+liberada al actualizar precios que glibc no le devolvía al sistema.
+
+Dos corridas con una copia de la base de la PC, sin AlfaBeta:
+
+| Ajuste                                      | Pico     | 15 s después |
+| ------------------------------------------- | -------- | ------------ |
+| Como estaba                                 | 1.038 MB | 568 MB       |
+| `MALLOC_ARENA_MAX=2`                        | 829 MB   | 342 MB       |
+| Eso y los dos umbrales de 128 KB (el usado) | 777 MB   | 195 MB       |
+| Sólo un tope de Node de 384 MB              | 925 MB   | 481 MB       |
+
+Va **sólo en el worker**: con ocho consultas a la vez son un 30 % más lentas (24 a
+31 ms), así que las copias que atienden a la gente siguen igual.
+
 ## Límites de esta etapa
 
 - El límite de login vive en memoria de cada copia: con dos copias el tope
