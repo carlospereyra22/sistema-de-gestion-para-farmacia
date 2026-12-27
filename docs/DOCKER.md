@@ -122,8 +122,10 @@ Windows se quedaba sin RAM y no se podía ni ver un video. Dos medidas:
 
 **Espacio en disco (SISTEMA-148).** Cada `-Reconstruir` con código nuevo deja
 capas en el caché de compilación de Docker que Docker no borra solo (llegó a
-125 GB dentro de WSL, sumando farmacia y droguería). El script limpia al final
-de cada reconstrucción y deja como máximo 10 GB de caché. Para revisar a mano:
+125 GB dentro de WSL, sumando farmacia y droguería). El script limpia en
+cada inicio: deja como máximo 10 GB de caché y borra las bases de los tests que
+quedaron sueltas (`deploy/docker/limpiar-pruebas.sh`, SISTEMA-210: eran 44 GB; sólo
+las nuestras, nunca un volumen con nombre, en uso o de otro proyecto). Para revisar a mano:
 `wsl docker system df`; para vaciarlo: `wsl docker builder prune -af` (sólo
 caché: no toca bases, volúmenes ni imágenes en uso). Windows no recupera el
 espacio del disco de WSL si no está en modo disperso: una vez por PC,
@@ -252,7 +254,8 @@ deja 5 versiones y 5 respaldos previos a publicar de **cada** proyecto del servi
 (`/home/ubuntu/<proyecto>-releases`, también la demo de droguería, cuyo publicador no
 limpia), logs hasta 300 MB, caché de Docker hasta 5 GB y borra descargas de apt y
 paquetes de pnpm sin uso. Falla y dice qué ocupa más si el disco pasa el 80 % o crece
-más de 15 GB en una semana. No toca bases ni respaldos diarios. `sudo gestion-disco
+más de 15 GB en una semana. También borra bases de prueba sueltas de Docker y mira la
+memoria (SISTEMA-210, `ESCALABILIDAD.md`). No toca bases ni respaldos diarios. `sudo gestion-disco
 --ver` muestra qué borraría; un proyecto escrito en `/etc/gestion-disco.sin-limpiar`
 no se toca.
 

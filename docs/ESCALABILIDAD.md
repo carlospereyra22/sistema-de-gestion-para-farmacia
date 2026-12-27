@@ -213,6 +213,44 @@ Dos corridas con una copia de la base de la PC, sin AlfaBeta:
 Va **sólo en el worker**: con ocho consultas a la vez son un 30 % más lentas (24 a
 31 ms), así que las copias que atienden a la gente siguen igual.
 
+## Qué ocupa los 6 GB del servidor (27/12/2026, SISTEMA-210)
+
+Con dos comercios en producción, `free` muestra 6 GB usados de 11,6. Casi todo es fijo: no crece
+con cada comercio nuevo.
+
+| Quién                               | Memoria | Nota                                                              |
+| ----------------------------------- | ------- | ----------------------------------------------------------------- |
+| PostgreSQL                          | 2,4 GB  | 2 GB son su caché, reservada a propósito (un cuarto del servidor) |
+| Producción (dos copias y worker)    | 1,4 GB  | 0,9 GB eran del worker: lo corrige el ajuste de arriba            |
+| Test (dos copias y worker)          | 1,3 GB  | tope de 2 GB; es el primero que se corta si falta memoria         |
+| Docker, sistema y agentes de Oracle | 0,6 GB  |                                                                   |
+| Demo de la droguería                | 0,2 GB  |                                                                   |
+
+Los datos de un comercio ocupan poco: la base de producción entera pesa 73 MB, y la mitad son fichas de
+medicamentos comunes a todos. Lo que sí crece con cada PC conectada es el **procesador**, y son dos. Lo que
+más gastaba:
+
+- **Versiones del catálogo** (cada PC pregunta si algo cambió): la parte se comparaba como `text` contra una
+  columna `char(2)`, PostgreSQL no podía usar el índice y recorría las 256 partes en cada una de las 256
+  búsquedas. Con el tipo correcto: 36 ms → 2 ms y 73.473 → 1.862 bloques leídos.
+- **Contador de Precios para revisar**: recorría cuatro veces las 20.333 fichas comunes en cada pedido (unos
+  23 ms). Ahora cada proceso las reusa un minuto; la lista las sigue leyendo en el momento.
+
+**Pruebas en la PC:** la suite de la API corre de a un archivo, en un proceso que se renueva al pasar 1.200 MB
+(`apps/api/package.json`). Sin eso juntaba más de 2 GB. Tarda lo mismo (7 minutos); con 700 MB se renovaba casi en
+cada archivo y tardaba 34. Correrla con `pnpm --filter @gestion/api test`, no con `--runInBand`, que anula el tope.
+
+**Al escribir SQL:** el parámetro va con el tipo exacto de la columna (`::char(2)[]`, `::uuid`). Con otro tipo
+el resultado es el mismo pero el índice no se usa, y no se nota hasta que hay volumen. Para ver qué gasta más:
+`pg_stat_statements`, ordenado por `total_exec_time`.
+
+**Vigilancia:** la revisión diaria (`gestion-disco`) escribe cuánta memoria usa cada contenedor y falla si queda
+menos del 20 % disponible, si lo usado creció 2 GB en una semana o si un contenedor llega al 90 % de su tope. Sólo
+avisa, no reinicia nada. El panel de plataforma muestra la franja desde el 80 % de memoria usada, como con el disco.
+
+**No urgente, para cuando haga falta lugar:** la base común de productos pesa 2,4 GB, de los que 1,3 GB son 27.000
+fotos guardadas como texto. No crece con los comercios y el disco está al 13 %.
+
 ## Límites de esta etapa
 
 - El límite de login vive en memoria de cada copia: con dos copias el tope

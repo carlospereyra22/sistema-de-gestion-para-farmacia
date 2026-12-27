@@ -184,3 +184,28 @@ test("los publicadores suben lo que necesita Docker y eligen el modo", (t) => {
     /publicar-version\.sh' preprod/,
   );
 });
+
+test("la limpieza de bases de prueba sólo toca las nuestras", () => {
+  const limpiar = leer("deploy/docker/limpiar-pruebas.sh");
+  // Sin nombre, sin uso y con gestion_dev como única base.
+  assert.match(limpiar, /\^\[0-9a-f\]\{64\}\$/);
+  assert.match(limpiar, /docker volume ls -q -f dangling=true/);
+  assert.match(limpiar, /!= "gestion_dev "/);
+  assert.equal(limpiar.match(/docker volume rm/g).length, 1);
+  assert.match(limpiar, /if \[ "\$ver" = no \]; then docker volume rm/);
+  // Se llevarían también lo de otros proyectos.
+  const codigo = limpiar.replace(/^\s*#.*$/gm, "");
+  assert.doesNotMatch(codigo, /volume prune|system prune|--force|rm -rf/);
+});
+
+test("la PC limpia Docker en cada inicio, no sólo al reconstruir", (t) => {
+  const archivo = path.join(raiz, "scripts/docker-local.ps1");
+  if (!fs.existsSync(archivo)) return t.skip("sin lanzadores en esta copia");
+  const local = leer("scripts/docker-local.ps1");
+  const iniciar = local.slice(
+    local.indexOf("function Iniciar {"),
+    local.indexOf("function Detener {"),
+  );
+  assert.match(iniciar, /^ {2}LimpiarCacheDeCompilacion$/m);
+  assert.match(iniciar, /^ {2}LimpiarBasesDePrueba$/m);
+});

@@ -32,6 +32,7 @@ import {
   createReadStream,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -1679,6 +1680,12 @@ try {
   );
   writeFileSync(archivo, JSON.stringify(todo, null, 2));
   console.log(`Detalle: ${archivo}`);
+  // Quedan las 100 mediciones más nuevas: el nombre empieza con la fecha.
+  const mediciones = readdirSync(salida)
+    .filter((nombre) => /^\d{4}-\d\d-\d\dT[\d-]+Z\.json$/.test(nombre))
+    .sort();
+  for (const vieja of mediciones.slice(0, -100))
+    rmSync(join(salida, vieja), { force: true });
   for (const p of procesos) cortar(p);
   servidor?.close();
   spawnSync("wsl.exe", ["docker", "rm", "-f", "-v", CONTENEDOR], {

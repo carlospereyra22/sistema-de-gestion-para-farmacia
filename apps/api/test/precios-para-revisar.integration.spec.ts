@@ -437,6 +437,49 @@ describe("precios para revisar por aumento de costo (esquema aislado)", () => {
     );
   }, 60000);
 
+  it("lo recién visto no vuelve a contar como nuevo por el minuto que se reusa (SISTEMA-210)", async () => {
+    const f = await fixture();
+    await f.db.product.create({
+      data: {
+        organizationId: f.org,
+        name: "Zolom",
+        isMedication: true,
+        externalReferenceSource: "listas",
+        externalReferenceName: "ZOLOM",
+        externalReferencePresentation: "",
+        externalReferencePriceMinor: 1000n,
+        saleUnit: "BOX",
+      },
+    });
+    // El contador lee la base antes de que la ficha quede trabada.
+    expect(await f.revisar.cantidad(f.dueño, f.org)).toMatchObject({
+      sinActualizar: 0,
+      sinVer: 0,
+    });
+    await f.db.medicineCatalogItem.create({
+      data: {
+        externalKey: "trabada",
+        name: "ZOLOM",
+        presentation: "",
+        priceSource: "listas",
+        priceMinor: 1000n,
+        referenceUrl: "https://siafar.com/precios/pdf/",
+        reviewReason: "PRUEBA",
+      },
+    });
+    await f.revisar.marcarVistos(f.dueño, f.org);
+    const visto = () =>
+      f.db.preciosRevisarVistos.findFirstOrThrow({
+        where: { organizationId: f.org, userId: f.dueño },
+      });
+    expect((await visto()).sinActualizarVistos).toBe(1);
+    expect(await f.revisar.cantidad(f.dueño, f.org)).toMatchObject({
+      sinActualizar: 1,
+      sinVer: 0,
+    });
+    expect((await visto()).sinActualizarVistos).toBe(1);
+  }, 60000);
+
   it("avisa si hace más de un día que no se aplica el padrón (SISTEMA-165)", async () => {
     const f = await fixture();
     const atraso = async () =>
@@ -468,6 +511,14 @@ describe("precios para revisar por aumento de costo (esquema aislado)", () => {
         priceCheckedAt: vieja,
       },
     });
-    expect(await atraso()).toBe(vieja.toISOString());
+    // El contador reusa un minuto lo que leyó de la base común (SISTEMA-210).
+    expect(await atraso()).toBeNull();
+    const otroProceso = new PreciosParaRevisarService(
+      f.db,
+      new CatalogService(f.db),
+    );
+    expect(
+      (await otroProceso.cantidad(f.dueño, f.org)).padronAtrasadoDesde,
+    ).toBe(vieja.toISOString());
   }, 60000);
 });

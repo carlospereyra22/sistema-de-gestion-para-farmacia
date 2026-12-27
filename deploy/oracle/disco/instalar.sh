@@ -13,6 +13,9 @@ mv -T /usr/local/sbin/gestion-disco.nuevo /usr/local/sbin/gestion-disco
 install -d -m 755 /usr/local/lib/gestion
 sed 's/\r$//' "$origen/../limpiar-versiones.cjs" > /usr/local/lib/gestion/limpiar-versiones.nuevo
 mv -T /usr/local/lib/gestion/limpiar-versiones.nuevo /usr/local/lib/gestion/limpiar-versiones.cjs
+# Y el que borra bases de prueba sueltas de Docker (SISTEMA-210).
+sed 's/\r$//' "$origen/../../docker/limpiar-pruebas.sh" > /usr/local/lib/gestion/limpiar-pruebas.nuevo
+mv -T /usr/local/lib/gestion/limpiar-pruebas.nuevo /usr/local/lib/gestion/limpiar-pruebas.sh
 for unidad in gestion-disco.service gestion-disco.timer; do
   sed 's/\r$//' "$origen/$unidad" > "/etc/systemd/system/$unidad"
   chmod 644 "/etc/systemd/system/$unidad"

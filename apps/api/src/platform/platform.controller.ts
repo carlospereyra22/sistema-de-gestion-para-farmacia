@@ -14,7 +14,7 @@ import { IsString, Matches } from "class-validator";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { PlatformAdminGuard } from "./platform-admin.guard";
-import { leerDisco } from "./platform-disco";
+import { leerDisco, leerMemoria } from "./platform-disco";
 import { PlatformIdentityService } from "./platform-identity.service";
 import { ENCABEZADO_PLATAFORMA } from "./platform-token";
 import {
@@ -126,9 +126,9 @@ export class PlatformController {
     return this.identity.audit();
   }
 
-  /** Espacio en disco del servidor: el panel avisa desde el 80 % (SISTEMA-150). */
+  /** Disco y memoria del servidor: el panel avisa desde el 80 % (SISTEMA-150). */
   @Get("server/disk")
-  disco() {
-    return leerDisco();
+  async disco() {
+    return { ...(await leerDisco()), memoria: leerMemoria() };
   }
 }

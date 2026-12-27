@@ -124,3 +124,28 @@ test("avisa si el disco crece mucho en una semana", () => {
   assert.match(disco, /^crecimiento_maximo=15360$/m);
   assert.match(disco, /-ge "\$crecimiento_maximo"/);
 });
+
+test("la revisión diaria mira la memoria y sólo avisa (SISTEMA-210)", () => {
+  const disco = leer("disco/vigilar-disco.sh");
+  assert.match(disco, /MemAvailable/);
+  assert.match(disco, /^crecimiento_memoria=2048$/m);
+  assert.match(disco, /-ge "\$crecimiento_memoria"/);
+  assert.match(disco, /docker stats --no-stream/);
+  assert.match(disco, /^exit "\$falla"$/m);
+  // Nunca reinicia ni corta nada de lo que atiende a la gente.
+  const codigo = disco.replace(/^\s*#.*$/gm, "");
+  assert.doesNotMatch(
+    codigo,
+    /docker (restart|stop|kill|rm)|systemctl (restart|stop|kill)|volume prune|system prune/,
+  );
+});
+
+test("borra las bases de prueba sueltas con el mismo script que la PC", () => {
+  const disco = leer("disco/vigilar-disco.sh");
+  assert.match(leer("disco/instalar.sh"), /docker\/limpiar-pruebas\.sh/);
+  // También se simula con --ver, así que va antes de salir.
+  assert.ok(
+    disco.indexOf('bash "$limpiador_pruebas" "${opcion[@]}"') <
+      disco.indexOf('[ "$ver" = no ] || exit 0'),
+  );
+});

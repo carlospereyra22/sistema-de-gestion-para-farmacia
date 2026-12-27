@@ -19,6 +19,11 @@
 # sano, y la actualización tiene un respaldo propio más nuevo que esa copia. Esos
 # respaldos propios los limita ella misma (quedan dos). Nunca toca otra base.
 #
+# También mira la memoria (SISTEMA-210): deja escrito cuánto usa cada contenedor y
+# falla si al servidor le queda menos del 20 % disponible, si lo usado creció más de
+# 2 GB en una semana o si un contenedor está al 90 % de su tope. Sólo avisa: nunca
+# reinicia nada. Y borra las bases de prueba que hayan quedado sueltas en Docker.
+#
 #   gestion-disco --ver    dice qué borraría, sin borrar nada
 set -uo pipefail
 umbral=80
@@ -105,6 +110,12 @@ limpiar_versiones() {
 }
 if [ -f "$limpiador" ]; then limpiar_versiones; fi
 
+limpiador_pruebas=/usr/local/lib/gestion/limpiar-pruebas.sh
+if [ -f "$limpiador_pruebas" ] && command -v docker >/dev/null 2>&1; then
+  opcion=(); [ "$ver" = no ] || opcion=(--ver)
+  bash "$limpiador_pruebas" "${opcion[@]}" || true
+fi
+
 [ "$ver" = no ] || exit 0
 
 journalctl --vacuum-size=300M >/dev/null 2>&1 || true
@@ -130,15 +141,53 @@ lo_que_mas_ocupa() {
   du -xm --max-depth=3 / 2>/dev/null | sort -rn | awk '$1 >= 1024 { printf "  %.1f GB  %s\n", $1 / 1024, $2 }' | head -15 >&2
 }
 # Cuánto se usa cada día (MB), para ver si algo crece sin parar mucho antes de
-# llegar al 80 %. Se guardan 60 días.
+# llegar al límite. Se guardan 60 días.
 crecimiento_maximo=15360
-historial=/var/lib/gestion-disco/uso.txt
+crecimiento_memoria=2048
+# anotar <historial> <MB de hoy>: lo guarda y dice cuánto se usaba hace una semana.
+anotar() {
+  install -d -m 755 "$(dirname "$1")"
+  awk -v limite="$(date -u -d '7 days ago' +%Y%m%d)" '$1 >= limite { print $2; exit }' "$1" 2>/dev/null
+  { grep -v "^$(date -u +%Y%m%d) " "$1" 2>/dev/null; echo "$(date -u +%Y%m%d) $2"; } | tail -60 > "$1.nuevo"
+  mv -T "$1.nuevo" "$1"
+}
 usado=$(df --output=used -m / | tail -1 | tr -dc '0-9')
-install -d -m 755 "$(dirname "$historial")"
-hace_una_semana=$(awk -v limite="$(date -u -d '7 days ago' +%Y%m%d)" '$1 >= limite { print $2; exit }' "$historial" 2>/dev/null)
-{ grep -v "^$(date -u +%Y%m%d) " "$historial" 2>/dev/null; echo "$(date -u +%Y%m%d) $usado"; } | tail -60 > "$historial.nuevo"
-mv -T "$historial.nuevo" "$historial"
+hace_una_semana=$(anotar /var/lib/gestion-disco/uso.txt "$usado")
 
+# Memoria: cuenta lo que no se puede recuperar (total menos disponible), no el
+# caché de archivos, que Linux suelta cuando hace falta.
+problemas_memoria=()
+revisar_memoria() {
+  local total disponible usada antes_mem nombre valor uso_tope
+  total=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
+  disponible=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
+  [ "${total:-0}" -gt 0 ] && [ -n "$disponible" ] || return 0
+  usada=$((total - disponible))
+  echo "Memoria: $usada MB usados de $total, $disponible disponibles."
+  antes_mem=$(anotar /var/lib/gestion-disco/memoria.txt "$usada")
+  if [ $((disponible * 100 / total)) -lt 20 ]; then
+    problemas_memoria+=("quedan $disponible MB de memoria disponibles de $total")
+  fi
+  if [ -n "$antes_mem" ] && [ $((usada - antes_mem)) -ge "$crecimiento_memoria" ]; then
+    problemas_memoria+=("la memoria usada creció $((usada - antes_mem)) MB en una semana")
+  fi
+  command -v docker >/dev/null 2>&1 || return 0
+  while IFS='|' read -r nombre valor uso_tope; do
+    [ -n "$nombre" ] || continue
+    echo "  $nombre: $valor"
+    # Sin tope propio, el porcentaje es sobre todo el servidor.
+    if [ "${uso_tope%%.*}" -ge 90 ] 2>/dev/null; then
+      problemas_memoria+=("$nombre está al $uso_tope de su tope de memoria")
+    fi
+  done < <(timeout 60 docker stats --no-stream --format '{{.Name}}|{{.MemUsage}}|{{.MemPerc}}' 2>/dev/null)
+}
+revisar_memoria
+
+falla=0
+if [ ${#problemas_memoria[@]} -gt 0 ]; then
+  printf 'ALERTA de memoria: %s\n' "${problemas_memoria[@]}" >&2
+  falla=1
+fi
 despues=$(uso)
 if [ "$despues" -ge "$umbral" ]; then
   echo "ALERTA: el disco sigue al ${despues} % después de limpiar. Lo que más ocupa:" >&2
@@ -151,3 +200,4 @@ if [ -n "$hace_una_semana" ] && [ $((usado - hace_una_semana)) -ge "$crecimiento
   exit 1
 fi
 echo "Disco bien: ${despues} % usado (antes ${antes} %)."
+exit "$falla"

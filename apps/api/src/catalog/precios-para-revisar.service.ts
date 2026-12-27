@@ -20,6 +20,7 @@ import {
 import type { Prisma, ResolucionPrecioRevisar } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CatalogService } from "./catalog.service";
+import { ConsultationCache } from "./consultation-cache";
 import {
   CAMBIO_PENDIENTE,
   LECTURAS_KEY,
@@ -77,6 +78,21 @@ const PADRON_ATRASADO_MS = 26 * 60 * 60 * 1000;
 export const padronAtrasado = (ultima: Date, ahora: Date) =>
   ahora.getTime() - ultima.getTime() > PADRON_ATRASADO_MS;
 
+interface FichasSinPrecio {
+  trabadas: {
+    name: string;
+    presentation: string;
+    reviewReason: string | null;
+  }[];
+  sinPadron: {
+    name: string;
+    presentation: string;
+    barcodes: { barcode: string }[];
+  }[];
+  /** Última lectura de las listas de precios. */
+  listas: Date | null;
+}
+
 const sinActualizacion = (p: Parameters<typeof precioQueQuedaAMano>[0]) =>
   p.externalReferenceSource === FUENTE_SIN_ACTUALIZACION &&
   precioQueQuedaAMano(p);
@@ -88,6 +104,14 @@ const sinActualizacion = (p: Parameters<typeof precioQueQuedaAMano>[0]) =>
  */
 @Injectable()
 export class PreciosParaRevisarService {
+  /**
+   * Las fichas sin precio son de la base común: iguales para todos los
+   * comercios, y sólo cambian al actualizar precios. Cada PC pide el contador
+   * del menú todo el tiempo y buscarlas recorre 20.000 fichas cuatro veces, así
+   * que el contador las reusa un minuto (SISTEMA-210). La lista las lee siempre.
+   */
+  private readonly fichas = new ConsultationCache<FichasSinPrecio>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly catalog: CatalogService,
@@ -111,9 +135,22 @@ export class PreciosParaRevisarService {
     const cantidad = await this.prisma.precioParaRevisar.count({
       where: this.abiertos(organizationId),
     });
-    const sinActualizar = await this.prisma.product.count({
-      where: await this.sinActualizacion(organizationId),
+    const fichas = await this.fichas.get("base", () => this.fichasSinPrecio());
+    let sinActualizar = await this.prisma.product.count({
+      where: this.sinActualizacion(organizationId, fichas),
     });
+    const visto = await this.prisma.preciosRevisarVistos.findUnique({
+      where: { organizationId_userId: { organizationId, userId: actorId } },
+    });
+    // Menos de lo ya visto baja lo visto para siempre: se confirma leyendo en
+    // el momento. Si no, algo visto recién volvería a contar como nuevo.
+    if (visto && sinActualizar < visto.sinActualizarVistos)
+      sinActualizar = await this.prisma.product.count({
+        where: this.sinActualizacion(
+          organizationId,
+          await this.fichasSinPrecio(),
+        ),
+      });
     return {
       cantidad,
       sinActualizar,
@@ -122,8 +159,9 @@ export class PreciosParaRevisarService {
         organizationId,
         cantidad,
         sinActualizar,
+        visto,
       ),
-      padronAtrasadoDesde: await this.padronAtrasadoDesde(),
+      padronAtrasadoDesde: await this.padronAtrasadoDesde(fichas.listas),
     };
   }
 
@@ -137,11 +175,9 @@ export class PreciosParaRevisarService {
     organizationId: string,
     cantidad: number,
     sinActualizar: number,
+    visto: { seenUntil: Date; sinActualizarVistos: number } | null,
   ) {
     const clave = { organizationId, userId };
-    const visto = await this.prisma.preciosRevisarVistos.findUnique({
-      where: { organizationId_userId: clave },
-    });
     if (!visto) return cantidad + sinActualizar;
     // Si bajaron, se cuenta desde ahí: el próximo que aparezca es nuevo.
     if (sinActualizar < visto.sinActualizarVistos)
@@ -167,9 +203,16 @@ export class PreciosParaRevisarService {
       organizationId,
       "CATALOG_PRICE",
     );
-    const seenUntil = new Date();
+    // La hora de la base, la misma que fecha cada aviso: con dos relojes
+    // corridos, algo visto podría volver a contar o un aviso nuevo perderse.
+    const [reloj] = await this.prisma.$queryRaw<{ ahora: Date }[]>`
+      SELECT clock_timestamp() AS ahora`;
+    const seenUntil = reloj!.ahora;
     const sinActualizarVistos = await this.prisma.product.count({
-      where: await this.sinActualizacion(organizationId),
+      where: this.sinActualizacion(
+        organizationId,
+        await this.fichasSinPrecio(),
+      ),
     });
     await this.prisma.preciosRevisarVistos.upsert({
       where: { organizationId_userId: { organizationId, userId: actorId } },
@@ -184,14 +227,7 @@ export class PreciosParaRevisarService {
     return { ok: true };
   }
 
-  /**
-   * Nadie les actualiza el precio ni se los cargó a mano (SISTEMA-165): su
-   * fuente ya no se consulta, o AlfaBeta dejó de publicarlos, informa un
-   * precio que no se puede aplicar solo o un cambio que todavía no se leyó.
-   */
-  private async sinActualizacion(
-    organizationId: string,
-  ): Promise<Prisma.ProductWhereInput> {
+  private async fichasSinPrecio() {
     const trabadas = await this.prisma.medicineCatalogItem.findMany({
       where: {
         OR: [
@@ -218,6 +254,22 @@ export class PreciosParaRevisarService {
           take: 1000,
         })
       : [];
+    const listas = await this.prisma.medicineCatalogItem.aggregate({
+      where: { priceSource: "listas" },
+      _max: { priceCheckedAt: true },
+    });
+    return { trabadas, sinPadron, listas: listas._max.priceCheckedAt };
+  }
+
+  /**
+   * Nadie les actualiza el precio ni se los cargó a mano (SISTEMA-165): su
+   * fuente ya no se consulta, o AlfaBeta dejó de publicarlos, informa un
+   * precio que no se puede aplicar solo o un cambio que todavía no se leyó.
+   */
+  private sinActualizacion(
+    organizationId: string,
+    { trabadas, sinPadron }: FichasSinPrecio,
+  ): Prisma.ProductWhereInput {
     return {
       organizationId,
       active: true,
@@ -259,7 +311,9 @@ export class PreciosParaRevisarService {
   }
 
   /** Última actualización del padrón, las listas o AlfaBeta, si está atrasada. */
-  private async padronAtrasadoDesde(): Promise<string | null> {
+  private async padronAtrasadoDesde(
+    listas: Date | null,
+  ): Promise<string | null> {
     const ultima = await this.prisma.priceRefreshRun.findFirst({
       where: {
         organizationId: null,
@@ -272,12 +326,6 @@ export class PreciosParaRevisarService {
     const ahora = new Date();
     if (ultima && padronAtrasado(ultima.startedAt, ahora))
       return ultima.startedAt.toISOString();
-    const listas = (
-      await this.prisma.medicineCatalogItem.aggregate({
-        where: { priceSource: "listas" },
-        _max: { priceCheckedAt: true },
-      })
-    )._max.priceCheckedAt;
     if (listas && padronAtrasado(listas, ahora)) return listas.toISOString();
     const alfabeta = lecturasGuardadas(
       (
@@ -302,7 +350,10 @@ export class PreciosParaRevisarService {
       select: { id: true },
     });
     const productos = await this.prisma.product.findMany({
-      where: await this.sinActualizacion(organizationId),
+      where: this.sinActualizacion(
+        organizationId,
+        await this.fichasSinPrecio(),
+      ),
       select: {
         id: true,
         name: true,
