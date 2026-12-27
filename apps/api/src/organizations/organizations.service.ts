@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import type { BranchDto } from "./branch.dto";
 import { fiscalReadiness } from "./fiscal-readiness";
 import type { FiscalPointDto } from "./fiscal-point.dto";
@@ -19,6 +20,12 @@ import {
   type PrintFormat,
 } from "./document-template";
 import { acentoDeDocumentos } from "./paleta";
+import { logoDeDocumentos } from "./logo-de-documentos";
+import {
+  problemaDeLaPlantilla,
+  readLabelTemplate,
+  type LabelTemplateDto,
+} from "./label-template";
 import { decodeProductImage } from "../catalog/product-image";
 import {
   readFiscalProfile,
@@ -344,6 +351,7 @@ export class OrganizationsService {
           documentTemplate: true,
           documentLogo: true,
           documentLogoUpdatedAt: true,
+          ticketHeader: true,
           paleta: true,
         },
       }),
@@ -367,9 +375,9 @@ export class OrganizationsService {
       ...template,
       branchFormat,
       effectiveFormat: branchFormat ?? template.defaultFormat,
-      logo: organization.documentLogo
-        ? `data:image/jpeg;base64,${Buffer.from(organization.documentLogo).toString("base64")}`
-        : null,
+      logo: logoDeDocumentos(organization),
+      // false: es el de los tickets y la cabecera, o no hay ninguno.
+      logoPropio: Boolean(organization.documentLogo),
       logoUpdatedAt: organization.documentLogoUpdatedAt,
     };
   }
@@ -442,6 +450,51 @@ export class OrganizationsService {
         },
       });
       return data;
+    });
+  }
+  /** Diseño de la etiqueta (SISTEMA-208); null si todavía no lo cambiaron. */
+  async labelTemplate(actorId: string, organizationId: string) {
+    await this.assertPermission(actorId, organizationId, "CATALOG_READ");
+    const { labelTemplate } = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { labelTemplate: true },
+    });
+    return { plantilla: readLabelTemplate(labelTemplate) };
+  }
+  async updateLabelTemplate(
+    actorId: string,
+    organizationId: string,
+    input: LabelTemplateDto,
+  ) {
+    await this.assertPermission(actorId, organizationId, "CATALOG_MANAGE");
+    const problema = problemaDeLaPlantilla(input);
+    if (problema) throw new BadRequestException(problema);
+    // Sin las clases del DTO: a la base va sólo el contenido.
+    const data = JSON.parse(JSON.stringify(input)) as Prisma.InputJsonObject;
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId}::uuid FOR UPDATE`;
+      const { labelTemplate: before } = await tx.organization.findUniqueOrThrow(
+        {
+          where: { id: organizationId },
+          select: { labelTemplate: true },
+        },
+      );
+      await tx.organization.update({
+        where: { id: organizationId },
+        data: { labelTemplate: data },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorId,
+          entityType: "ORGANIZATION",
+          entityId: organizationId,
+          action: "LABEL_TEMPLATE_UPDATED",
+          before: before ?? undefined,
+          after: data,
+        },
+      });
+      return { plantilla: readLabelTemplate(data) };
     });
   }
   async saveDocumentLogo(

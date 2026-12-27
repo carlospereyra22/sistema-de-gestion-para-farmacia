@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
+  Barcode,
   Filter,
   Loader2,
+  Package,
   PackageMinus,
   PackageX,
   Printer,
@@ -13,6 +15,8 @@ import {
 } from "lucide-react";
 import { A4PreviewDialog } from "./a4-preview-dialog";
 import { Boton } from "./boton";
+import { FilaConLlave } from "./fila-con-llave";
+import { IconoLaboratorio } from "./icono-laboratorio";
 import { botonTexto } from "./lib/botones";
 import { getDocumentTemplate } from "./lib/document-template-api";
 import { useEmpresas, useModulo, useTextosDelRubro } from "./lib/empresas";
@@ -520,21 +524,26 @@ export function ImprimirProductosDialog({
                   className="mt-1 w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm"
                 />
               </label>
-              <Casilla
-                marcada={conCodigo}
-                onCambio={setConCodigo}
-                texto="Mostrar código de barras"
-              />
-              <Casilla
-                marcada={agrupar}
-                onCambio={setAgrupar}
-                texto={t("Agrupar por laboratorio")}
-              />
-              <Casilla
-                marcada={conStock}
-                onCambio={setConStock}
-                texto="Mostrar mi stock actual"
-              />
+              <div className="divide-y divide-slate-100">
+                <FilaConLlave
+                  icono={<Barcode size={20} />}
+                  valor={conCodigo}
+                  onCambio={setConCodigo}
+                  texto="Mostrar código de barras"
+                />
+                <FilaConLlave
+                  icono={<IconoLaboratorio size={20} />}
+                  valor={agrupar}
+                  onCambio={setAgrupar}
+                  texto={t("Agrupar por laboratorio")}
+                />
+                <FilaConLlave
+                  icono={<Package size={20} />}
+                  valor={conStock}
+                  onCambio={setConStock}
+                  texto="Mostrar mi stock actual"
+                />
+              </div>
             </section>
           </aside>
           <section className="flex min-h-0 flex-col">
@@ -695,28 +704,6 @@ export function ImprimirProductosDialog({
   return typeof document === "undefined"
     ? contenido
     : createPortal(contenido, document.body);
-}
-
-function Casilla({
-  marcada,
-  onCambio,
-  texto,
-}: {
-  marcada: boolean;
-  onCambio: (valor: boolean) => void;
-  texto: string;
-}) {
-  return (
-    <label className="flex items-center gap-2 text-sm text-slate-700">
-      <input
-        type="checkbox"
-        checked={marcada}
-        onChange={(e) => onCambio(e.target.checked)}
-        className="size-4 accent-teal-700"
-      />
-      {texto}
-    </label>
-  );
 }
 
 /** Buscar un producto y sumarlo a la lista (con conexión, en el servidor). */

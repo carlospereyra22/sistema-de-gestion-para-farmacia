@@ -12,6 +12,17 @@ export type ProductoConEtiqueta = {
   codigo: string;
   /** Tiene unidades en la sucursal, como el filtro «Con stock» de Productos. */
   conStock: boolean;
+  categoriaId: string | null;
+  presentacion: string;
+  marca: string;
+  /** Precio general en centavos; null si no tiene. */
+  precioMinor: string | null;
+};
+/** Lo que se achica desde la ventana. */
+export type FiltroDeEtiquetas = {
+  conStock: boolean;
+  /** Vacío: todas. Incluye las subcategorías (SISTEMA-208). */
+  categoryId: string;
 };
 export type CargaDeEtiquetas = {
   productos: ProductoConEtiqueta[];
@@ -39,6 +50,10 @@ export function productoConEtiqueta(
       .join(" · "),
     codigo,
     conStock: unidades > 0,
+    categoriaId: producto.category?.id ?? null,
+    presentacion: producto.presentation ?? "",
+    marca: producto.laboratory?.name ?? producto.brand ?? "",
+    precioMinor: producto.prices?.[0]?.amountMinor ?? null,
   };
 }
 
@@ -56,6 +71,8 @@ export async function etiquetasDelServidor(opciones: {
   branchId: string;
   /** Sólo los que tienen stock: los filtra la base. */
   conStock?: boolean;
+  /** La categoría y las que tiene adentro: también las filtra la base. */
+  categoryId?: string;
 }): Promise<CargaDeEtiquetas> {
   const productos: ProductoConEtiqueta[] = [];
   for (let pagina = 1; ; pagina++) {
@@ -67,6 +84,7 @@ export async function etiquetasDelServidor(opciones: {
         codigo: "internal",
         estado: "active",
         ...(opciones.conStock ? { stock: "available" as const } : {}),
+        ...(opciones.categoryId ? { categoryId: opciones.categoryId } : {}),
       },
       pagina,
       POR_PAGINA,
@@ -86,13 +104,21 @@ export async function etiquetasDelServidor(opciones: {
 export function etiquetasDeLaPc(
   catalogo: readonly CatalogProduct[],
   unidadesDe: (id: string) => number,
-  conStock = false,
+  filtro: {
+    conStock?: boolean;
+    /** La categoría elegida y las que tiene adentro. */
+    categorias?: ReadonlySet<string>;
+  } = {},
 ): CargaDeEtiquetas {
   const todos = conEtiqueta(
     catalogo.filter(({ active }) => active),
     unidadesDe,
   )
-    .filter((p) => !conStock || p.conStock)
+    .filter(
+      (p) =>
+        (!filtro.conStock || p.conStock) &&
+        (!filtro.categorias || filtro.categorias.has(p.categoriaId ?? "")),
+    )
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   return {
     productos: todos.slice(0, MAXIMO_DE_PRODUCTOS),

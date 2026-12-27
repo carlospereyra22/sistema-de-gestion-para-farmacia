@@ -127,6 +127,8 @@ model Organization {
   documentTemplate      Json?
   /// Paleta de 10 colores de la farmacia (SISTEMA-124), la elige el superadmin. Null = los de siempre.
   paleta                Json?
+  /// Diseño de la etiqueta de códigos internos (SISTEMA-208). Null = el de siempre.
+  labelTemplate         Json?
   id              String             @id @default(uuid()) @db.Uuid
   name            String
   active          Boolean            @default(true)

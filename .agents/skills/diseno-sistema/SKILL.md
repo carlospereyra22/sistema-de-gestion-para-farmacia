@@ -37,6 +37,7 @@ menú) y la skill `selectores-web`.
 | Importes                    | `MoneyInput`                                                  | `money-input.tsx`                                  |
 | Botones                     | `Boton` (primario, secundario, suave, peligro) y `botonTexto` | `boton.tsx`, `lib/botones.ts`                      |
 | Botón de la barra de arriba | `BotonEncabezado` (ícono en recuadro + dos líneas)            | `boton-encabezado.tsx`                             |
+| Prender o apagar opciones   | `FilaConLlave` (ícono, texto e interruptor)                   | `fila-con-llave.tsx`                               |
 | Tablas                      | `DataTable`, `DataTableRow`, `CellText`                       | `data-table.tsx`                                   |
 | Íconos del menú lateral     | imágenes en `src/assets/iconos/menu-lateral` + `IconoImagen`  | `lib/iconos-menu-lateral.ts`                       |
 | Otros íconos                | `lucide-react`, de línea, 15-18 px                            | —                                                  |

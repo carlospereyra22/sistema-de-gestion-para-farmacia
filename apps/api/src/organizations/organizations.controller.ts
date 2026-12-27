@@ -19,6 +19,7 @@ import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { OrganizationsService } from "./organizations.service";
 import { TicketHeaderDto } from "./ticket-header";
 import { BranchPrintFormatDto, DocumentTemplateDto } from "./document-template";
+import { LabelTemplateDto } from "./label-template";
 import { IsString, MaxLength } from "class-validator";
 
 class DocumentLogoDto {
@@ -129,6 +130,27 @@ export class OrganizationsController {
     @Body() body: DocumentTemplateDto,
   ) {
     return this.organizations.updateDocumentTemplate(
+      request.auth!.sub,
+      organizationId,
+      body,
+    );
+  }
+  // Diseño de la etiqueta de códigos internos (SISTEMA-208).
+  @Get("label-template")
+  @Header("Cache-Control", "private, no-store")
+  labelTemplate(
+    @Param("organizationId", ParseUUIDPipe) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.organizations.labelTemplate(request.auth!.sub, organizationId);
+  }
+  @Patch("label-template")
+  updateLabelTemplate(
+    @Param("organizationId", ParseUUIDPipe) organizationId: string,
+    @Req() request: AuthenticatedRequest,
+    @Body() body: LabelTemplateDto,
+  ) {
+    return this.organizations.updateLabelTemplate(
       request.auth!.sub,
       organizationId,
       body,

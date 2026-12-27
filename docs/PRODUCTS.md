@@ -221,7 +221,7 @@ Las droguerías a veces entregan un medicamento importado idéntico al nacional 
 - API: `POST organizations/:organizationId/catalog/products/:productId/equivalent-barcodes` (`{ code }`) y `DELETE .../equivalent-barcodes/:code`; el alta acepta `equivalentBarcodes` (hasta 10). Requiere CATALOG_MANAGE, bloquea el producto, valida GTIN y audita PRODUCT_EQUIVALENT_BARCODE_ADDED/REMOVED. Quitar sólo afecta equivalentes, nunca el principal ni el SG.
 - Un código identifica un solo producto dentro de la organización (otra organización puede usarlo). Un GTIN cuenta igual con o sin ceros a la izquierda. Si el código ya pertenece a otro producto se rechaza indicando cuál.
 
-JsBarcode genera Code 128 localmente sin servicios externos. Vista previa e impresión HTML/SVG aislada en iframe, textos escapados, de 1 a 210 copias. A4 vertical, margen 10 mm, etiquetas recortables de 62 × 36 mm, tres columnas y siete filas (21 por hoja). No corresponde a una plantilla comercial de papel autoadhesivo. Incluye nombre, unidad guardada y código legible, sin precio. El código no es EAN/GTIN ni reemplaza identificación sanitaria.
+JsBarcode genera Code 128 localmente sin servicios externos. Vista previa e impresión HTML/SVG aislada en iframe, textos escapados, de 1 a 210 copias. Tamaño, datos y forma salen del diseño de la empresa (ver «Configurar la etiqueta»); arranca con una hoja completa. No corresponde a una plantilla comercial de papel autoadhesivo. El código no es EAN/GTIN ni reemplaza identificación sanitaria.
 
 Imprimir al 100%, sin ajustar escala y sin encabezados/pies del navegador. Probar primero una etiqueta con el lector real. Las pruebas automáticas verifican generación estable, reutilización, permisos, aislamiento, colisión, escape HTML, Code 128 y paginado. La impresión física y lectura óptica requieren validación en el equipo del usuario. No se despliega producción automáticamente.
 
@@ -410,6 +410,51 @@ queda.
 - **Con stock** (SISTEMA-205): switch, apagado al abrir. Prendido, se listan, se eligen y se imprimen sólo los que
   tienen unidades en la sucursal, con el mismo criterio que el filtro Con stock de Productos. Lo elegido sin stock no
   se imprime mientras esté prendido y vuelve al apagarlo.
+- **Categoría** (SISTEMA-208, 26/12/2026, pedido del usuario): filtra los códigos internos por categoría, con las de
+  adentro, y arranca con la de la pantalla. Sólo cambia lo que se ve: lo elegido en una categoría queda al pasar a
+  otra y se imprime todo junto; el contador avisa cuántos hay elegidos de otras. Si hay más de 2.000 con código, los
+  de la categoría se piden aparte para que no falte ninguno.
 - Tamaños: Chica (80 por hoja, la que viene elegida), Mediana (44) y Grande (21). La chica es el límite: su barra
   más fina mide 0,25 mm, y más angosta muchos lectores no la leen. Hay que imprimir al 100 %.
 - Hasta 2.000 etiquetas por vez. Sin conexión usa el catálogo guardado en la PC.
+
+### Configurar la etiqueta (SISTEMA-208, 26/12/2026)
+
+Pedido del usuario: que la etiqueta sea totalmente personalizable. **Configurar etiqueta**, arriba en Códigos
+internos, abre el diseño con vista previa. Es uno por empresa, igual en todas las PC y para todos los rubros.
+
+- **Qué lleva**: logo, nombre de la empresa, nombre del producto, presentación, marca, código de barras, número del
+  código, precio y un texto propio (60 letras). Cada uno se prende o apaga, se sube o baja, y lleva su tamaño de
+  letra (50 a 300 %; en barras y logo, el alto), negrita y alineación. Dos en «medio renglón» seguidos van uno al
+  lado del otro. El nombre ocupa de 1 a 4 renglones.
+- **Precio**: el general del producto al momento de imprimir. Si no tiene, la etiqueta sale sin él y la ventana avisa
+  cuántos son. **Dónde va** lo pone de un clic arriba, bajo el nombre, junto al número o abajo. Los centavos se ven si el precio los tiene; en los redondos se elige. Una etiqueta ya impresa no
+  cambia cuando cambia el precio.
+- **Medida y estilo**: Chica, Mediana, Grande o **A medida** (ancho, alto, margen y separación en mm, para planchas
+  autoadhesivas A4), borde y tipo de letra. El tamaño guardado es el que viene elegido.
+- El **logo** es el del Comprobante A4 y, si no tiene uno propio, el de los tickets y la cabecera.
+- **Diseños listos**: doce, dibujados en chico con el producto y el color de la empresa. Hay rectos (Clásica, la de
+  siempre; Con precio; Completa), con puntas redondeadas (Encabezado, Góndola) y con otra forma (Hoja, Cápsula,
+  Cupón, Colgante, Óvalo, Redonda, Sello). Después se cambia lo que se quiera.
+- **Con tu logo**: seis diseños más que lo llevan (Marca, Vidriera, Vale, Boutique, Medalla, Insignia).
+- **Logo y nombre de tu empresa**: separados, juntos en el mismo renglón o el logo arriba del nombre. Juntos se mueven y
+  se destacan como un solo dato; al logo se le saca el blanco de afuera (`lib/logo-sin-fondo.ts`);
+  si son letras sueltas, sobre un color va en un recuadro blanco para que se vea.
+- **Forma y color**: ocho formas. Si con la forma elegida las barras quedarían muy finas, toma la medida de esa forma.
+  El color va en lo destacado y en la línea; la letra de encima sale blanca o negra, la que se lea.
+- **Destacar** un dato: letra de color, franja de lado a lado o pastilla. Las barras van siempre en negro sobre blanco.
+- **Franja de oferta**: arriba, abajo o cruzada en una esquina, con el texto y el color que se elijan. **Nunca sale
+  sola** ni mira las ofertas cargadas (pedido del usuario): se pone a mano, en productos con oferta o sin ella. Al
+  imprimir hay un interruptor para todas y un botón en cada producto. Cruzada va por encima de los datos (así lo prefirió el usuario);
+  «Correr los datos» les hace lugar. Avisa si tapa el precio, el número o las barras.
+- El **precio y el número nunca se cortan**: si no entran, se achica su letra (cortado, un precio se lee como otro).
+  Los demás textos se achican hasta un 35 % antes de cortarse con puntos.
+- La vista previa avisa si con un nombre largo no entra todo, si las barras quedan de menos de 0,25 mm o si no hay
+  código de barras. Son avisos: no impiden guardar. No se guarda una etiqueta vacía ni una que no entra en la A4.
+- API: `GET organizations/:organizationId/label-template` (CATALOG_READ) devuelve `{ plantilla }`, null si nadie la
+  cambió; `PATCH` (CATALOG_MANAGE) la guarda entera y audita `LABEL_TEMPLATE_UPDATED`. Tipos y límites en
+  `packages/contracts` (`etiquetas.ts`); el dibujo en `apps/web/src/lib/barcode-labels.ts` y las formas en
+  `formas-de-etiqueta.ts`.
+- El popup **Código interno** de la ficha de un producto usa este mismo diseño (pedido del usuario del 26/12/2026),
+  con su interruptor de franja de oferta. Con el código ya guardado salen el precio y los datos guardados; antes de
+  guardar, los del formulario. Hasta tener el diseño no deja imprimir.

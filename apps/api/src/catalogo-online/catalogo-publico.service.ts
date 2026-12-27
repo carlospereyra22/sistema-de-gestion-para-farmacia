@@ -1,3 +1,4 @@
+import { logoDeDocumentos } from "../organizations/logo-de-documentos";
 import { randomUUID } from "node:crypto";
 
 import {
@@ -4369,6 +4370,7 @@ export class CatalogoPublicoService {
         name: true,
         documentTemplate: true,
         documentLogo: true,
+        ticketHeader: true,
         paleta: true,
       },
     });
@@ -4381,9 +4383,7 @@ export class CatalogoPublicoService {
           plantilla.accentColor,
         ),
         footerText: plantilla.footerText,
-        logo: organizacion.documentLogo
-          ? `data:image/jpeg;base64,${Buffer.from(organizacion.documentLogo).toString("base64")}`
-          : null,
+        logo: logoDeDocumentos(organizacion),
       },
     };
   }

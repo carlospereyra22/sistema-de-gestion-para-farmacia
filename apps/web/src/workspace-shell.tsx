@@ -6291,16 +6291,26 @@ function Products({
         )}
         {imprimiendo && (
           <ImprimirDeProductos
-            cargarEtiquetas={(soloConStock) =>
+            puedeConfigurarEtiqueta={canManage}
+            ramaDeCategoria={(id) =>
+              categoryBranch(options?.categories ?? [], id)
+            }
+            cargarEtiquetas={({ conStock, categoryId }) =>
               enServidor
                 ? etiquetasDelServidor({
                     token,
                     organizationId,
                     branchId,
-                    conStock: soloConStock,
+                    conStock,
+                    categoryId,
                   })
                 : Promise.resolve(
-                    etiquetasDeLaPc(products, stockForProduct, soloConStock),
+                    etiquetasDeLaPc(products, stockForProduct, {
+                      conStock,
+                      categorias: categoryId
+                        ? categoryBranch(options?.categories ?? [], categoryId)
+                        : undefined,
+                    }),
                   )
             }
             token={token}
@@ -7020,6 +7030,29 @@ function Products({
                         productId={editingProduct?.id}
                         draftName={name}
                         draftSaleUnit={saleUnit}
+                        datosGuardados={
+                          editingProduct && {
+                            presentacion: editingProduct.presentation ?? "",
+                            marca:
+                              editingProduct.laboratory?.name ??
+                              editingProduct.brand ??
+                              "",
+                            precioMinor:
+                              editingProduct.prices[0]?.amountMinor ?? null,
+                          }
+                        }
+                        tieneCodigo={editingProduct?.barcodes.some(({ code }) =>
+                          /^SG\d{12}$/.test(code),
+                        )}
+                        datosDelFormulario={{
+                          presentacion: presentation,
+                          marca:
+                            options?.laboratories.find(
+                              ({ id }) => id === laboratoryId,
+                            )?.name ?? "",
+                          precioMinor:
+                            importeACentavos(price)?.toString() ?? null,
+                        }}
                         pending={generateInternalBarcode}
                         propuesta={codigoPropuesto}
                         onPendingChange={(pendiente, propuesta) => {

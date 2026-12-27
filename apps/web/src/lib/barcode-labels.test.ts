@@ -1,41 +1,18 @@
 import { expect, it } from "vitest";
 import {
-  barcodeLabelsHtml,
   etiquetasDeProductosHtml,
-  internalBarcodeSvg,
   MAXIMO_DE_ETIQUETAS,
   porHoja,
   TAMANOS_DE_ETIQUETA,
-  type TamanoDeEtiqueta,
 } from "./barcode-labels";
-it("draws an actual Code 128 symbol with quiet zones", () => {
-  const svg = internalBarcodeSvg("SG123456789012");
-  expect(svg).toContain('<rect x="20"');
-  expect(svg).toContain('aria-label="SG123456789012"');
-  expect(svg.match(/fill="black"/g)!.length).toBeGreaterThan(30);
-  expect(() => internalBarcodeSvg("<script>")).toThrow();
-});
-it("prints only the requested number of labels on A4 with 21 per page", () => {
-  const html = barcodeLabelsHtml("Actron 400", "Blíster", "SG123456789012", 22);
-  expect(html.match(/<article>/g)).toHaveLength(22);
-  expect(html.match(/<section>/g)).toHaveLength(2);
-  expect(html).toContain("size:A4 portrait");
-  expect(html).toContain("Blíster");
-  expect(html).not.toContain('class="ticket"');
-});
-it("escapes product text and validates the copy count", () => {
-  const html = barcodeLabelsHtml(
-    '<img src=x onerror="alert(1)">',
-    "Caja",
-    "SG123456789012",
-    1,
-  );
-  expect(html).not.toContain("<img");
-  expect(html).toContain("&lt;img");
-  for (const count of [0, 211, 1.5, NaN])
-    expect(() =>
-      barcodeLabelsHtml("A", "Caja", "SG123456789012", count),
-    ).toThrow();
+it("dibuja un Code 128 con sus márgenes y rechaza otros códigos", () => {
+  const una = (codigo: string) =>
+    etiquetasDeProductosHtml([{ nombre: "A", codigo, copias: 1 }], "chica");
+  const html = una("SG123456789012");
+  expect(html).toContain('aria-label="SG123456789012"');
+  // Empieza después de las 10 barras blancas que necesita el lector.
+  expect(html).toContain('<path d="M10 0h2v1h-2z');
+  expect(() => una("<script>")).toThrow("Código interno inválido");
 });
 
 it("junta varios productos en la misma hoja, con sus copias y en orden", () => {
@@ -60,8 +37,9 @@ it("cada tamaño entra en la A4 y su barra más fina se puede leer", () => {
     "chica",
   );
   const modulos = Number(/viewBox="0 0 (\d+) 1"/.exec(html)![1]);
-  for (const clave of Object.keys(TAMANOS_DE_ETIQUETA) as TamanoDeEtiqueta[]) {
-    const { columnas, filas, ancho, alto } = TAMANOS_DE_ETIQUETA[clave];
+  for (const { columnas, filas, ancho, alto } of Object.values(
+    TAMANOS_DE_ETIQUETA,
+  )) {
     expect(columnas * ancho).toBeLessThanOrEqual(194.01);
     expect(filas * alto).toBeLessThanOrEqual(281);
     expect(ancho / modulos).toBeGreaterThanOrEqual(0.25);

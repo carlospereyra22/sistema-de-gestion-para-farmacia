@@ -636,3 +636,91 @@ export type PlazoDeProveedor = {
   /** De una categoría: las subcategorías que toman este plazo. */
   subcategorias?: string[];
 };
+
+/**
+ * Diseño de la etiqueta de códigos internos (SISTEMA-208). Cada dato se prende,
+ * se ordena y se ajusta por separado; ver docs/PRODUCTS.md.
+ */
+export const BLOQUES_DE_ETIQUETA = [
+  "logo",
+  "empresa",
+  "nombre",
+  "presentacion",
+  "marca",
+  "barras",
+  "codigo",
+  "precio",
+  "texto",
+] as const;
+export const ALINEACIONES_DE_ETIQUETA = [
+  "izquierda",
+  "centro",
+  "derecha",
+] as const;
+export const BORDES_DE_ETIQUETA = ["corte", "linea", "ninguno"] as const;
+export const FORMAS_DE_ETIQUETA = [
+  "rectangulo",
+  "redondeada",
+  "hoja",
+  "capsula",
+  "cupon",
+  "colgante",
+  "redonda",
+  "sello",
+] as const;
+/** Dónde va la franja de oferta. */
+export const LUGARES_DE_OFERTA = [
+  "arriba",
+  "abajo",
+  "izquierda",
+  "derecha",
+] as const;
+/** El logo solo en su renglón, o pegado al nombre de la empresa. */
+export const LOGO_CON_NOMBRE = ["no", "lado", "arriba"] as const;
+/** Cómo resalta un dato: letra de color, franja de lado a lado o pastilla. */
+export const DESTAQUES_DE_ETIQUETA = [
+  "no",
+  "color",
+  "franja",
+  "pastilla",
+] as const;
+export const TIPOGRAFIAS_DE_ETIQUETA = [
+  "normal",
+  "condensada",
+  "clasica",
+  "maquina",
+] as const;
+export const TAMANOS_DE_ETIQUETA_INTERNA = [
+  "chica",
+  "mediana",
+  "grande",
+  "medida",
+] as const;
+/** Porcentajes para la letra; milímetros para la medida propia. */
+export const LIMITES_DE_ETIQUETA = {
+  /** Letras de la franja de oferta. */
+  oferta: 20,
+  letra: { min: 50, max: 300 },
+  renglones: { min: 1, max: 4 },
+  ancho: { min: 20, max: 210 },
+  alto: { min: 10, max: 290 },
+  margen: { min: 0, max: 30 },
+  separacion: { min: 0, max: 20 },
+  texto: 60,
+  hoja: { ancho: 210, alto: 296.5 },
+} as const;
+export type {
+  AlineacionDeEtiqueta,
+  BloqueDeEtiqueta,
+  BordeDeEtiqueta,
+  DestaqueDeEtiqueta,
+  FormaDeEtiqueta,
+  LogoConNombre,
+  LugarDeOferta,
+  OfertaDeEtiqueta,
+  EstiloDeBloque,
+  MedidaDeEtiqueta,
+  PlantillaDeEtiqueta,
+  TamanoDeEtiquetaInterna,
+  TipografiaDeEtiqueta,
+} from "./etiquetas";
