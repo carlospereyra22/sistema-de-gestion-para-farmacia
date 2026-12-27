@@ -119,8 +119,9 @@ Docker, carpetas de versión, respaldos, almacenes de paquetes, logs) **tiene qu
 limpiarse solo**, dentro del mismo script que lo crea; nunca depender de que
 alguien corra algo a mano. Hoy:
 
-- PC: `scripts/docker-local.ps1` limpia el caché al reconstruir; Docker de WSL
-  tiene tope en `/etc/docker/daemon.json`.
+- PC: `scripts/docker-local.ps1` limpia en **cada inicio** el caché, las imágenes
+  sueltas y las bases de prueba sin dueño (`deploy/docker/limpiar-pruebas.sh`);
+  Docker de WSL tiene tope en `/etc/docker/daemon.json`.
 - Servidor (systemd): `update-release.sh` y `update-preproduction-release.sh`
   llaman a `deploy/oracle/limpiar-versiones.cjs` y `pnpm store prune`.
 - Servidor (Docker): `deploy/docker/actualizar.sh` borra imágenes viejas y caché.
@@ -129,6 +130,15 @@ alguien corra algo a mano. Hoy:
   todos los proyectos del servidor y avisa si crece de golpe (SISTEMA-189);
   el panel de plataforma muestra un aviso desde el 80 %. `Iniciar Gestion -
 Docker.cmd` pone solo el tope de Docker en una PC nueva (`deploy/docker/daemon.json`).
+
+Una base de prueba se borra **siempre con `docker rm -f -v <nombre>`**. Sin `-v` queda
+su volumen: en diciembre de 2026 se habían juntado 124, 45 GB (SISTEMA-210). Si igual
+queda alguna, `limpiar-pruebas.sh` la borra sola en la PC y en el servidor: sólo
+volúmenes sin nombre, sin uso y con `gestion_dev` como única base. **Nunca**
+`docker volume prune`: se lleva también las bases de otros proyectos.
+
+La memoria se vigila igual: la revisión diaria avisa si falta o si crece, sin
+reiniciar nada, y el panel muestra la franja desde el 80 %.
 
 Al agregar un script, imagen, carpeta o respaldo nuevo: sumar su limpieza
 automática y su test. Para revisar: `df -h` y `docker system df`.

@@ -20,7 +20,7 @@ Monorepo pnpm (Node 24, pnpm 11), monolito modular:
   OpenAPI en `/api/docs`.
 - `apps/web`: React 19 + Vite 7 + Tailwind 4 + React Router, Vitest. Componentes
   planos en `src/`, logica pura en `src/lib/`, cliente HTTP en `src/lib/api.ts`,
-  shell principal `src/workspace-shell.tsx`.
+  shell principal `src/workspace-shell.tsx`, Productos en `src/productos-workspace.tsx`.
 - `apps/landing`: sitio comercial publico (React + Vite + Tailwind), sitio de
   Netlify propio. Ver `docs/LANDING.md`.
 - `apps/catalogo`: catalogo online publico de cada farmacia (React + Vite +

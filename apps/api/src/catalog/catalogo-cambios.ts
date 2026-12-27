@@ -42,6 +42,8 @@ export async function versionesDeCambios(
     ]),
   );
   if (!ambitos.length) return resultado;
+  // char(2), como la columna: comparada como text, PostgreSQL no usa el índice
+  // por parte y recorre las 256 en cada una (36 ms contra 2, SISTEMA-210).
   const filas = await db.$queryRaw<
     { ambito: string; parte: string; id: bigint | null }[]
   >(Prisma.sql`
@@ -51,7 +53,7 @@ export async function versionesDeCambios(
           AND c.ambito = a.ambito AND c.parte = p.parte
         ORDER BY c.id DESC LIMIT 1) AS id
     FROM unnest(${[...ambitos]}::text[]) AS a(ambito)
-    CROSS JOIN unnest(${TODAS_LAS_PARTES}::text[]) AS p(parte)`);
+    CROSS JOIN unnest(${TODAS_LAS_PARTES}::char(2)[]) AS p(parte)`);
   for (const { ambito, parte, id } of filas)
     if (id !== null) resultado.get(ambito)![parte] = id.toString();
   return resultado;

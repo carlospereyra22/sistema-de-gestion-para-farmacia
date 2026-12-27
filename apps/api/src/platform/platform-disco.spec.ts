@@ -1,4 +1,4 @@
-import { estadoDelDisco, leerDisco } from "./platform-disco";
+import { estadoDelDisco, leerDisco, leerMemoria } from "./platform-disco";
 
 const GB = 1024 ** 3;
 
@@ -27,6 +27,13 @@ describe("estado del disco del servidor", () => {
       usadoPorcentaje: 0,
       nivel: "ok",
     });
+  });
+
+  it("lee la memoria de la máquina (SISTEMA-210)", () => {
+    const memoria = leerMemoria();
+    expect(memoria.totalBytes).toBeGreaterThan(0);
+    expect(memoria.libreBytes).toBeGreaterThan(0);
+    expect(memoria.usadoPorcentaje).toBeLessThanOrEqual(100);
   });
 
   it("lee el disco real de la máquina", async () => {

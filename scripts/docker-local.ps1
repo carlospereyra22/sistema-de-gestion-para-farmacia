@@ -130,6 +130,14 @@ function LimpiarCacheDeCompilacion {
   Docker @("image", "prune", "-f") | Out-Null
 }
 
+# Bases de los tests que quedaron sueltas en Docker (SISTEMA-210): se juntaron
+# 123, 44 GB. Sólo borra las que se identifican como nuestras; nunca un volumen
+# con nombre, uno en uso ni una base de otro proyecto. Si falla, no frena nada.
+function LimpiarBasesDePrueba {
+  & wsl.exe -d $Distro -u root --cd $raiz -- bash -c "tr -d '\r' < deploy/docker/limpiar-pruebas.sh | bash" | Out-Host
+  if ($LASTEXITCODE -ne 0) { Escribir "AVISO: no se pudieron revisar las bases de prueba sueltas." "Yellow" }
+}
+
 # Tope del caché de compilación de Docker (SISTEMA-150). Sin él, Docker deja
 # crecer el caché hasta ~100 GB (pasó en SISTEMA-148). Si falta, se pone solo
 # con deploy/docker/daemon.json; si ya hay otra configuración, no se pisa y se avisa.
@@ -204,7 +212,9 @@ function Iniciar {
     $argumentos += "--build"
   }
   if ((Compose $argumentos) -ne 0) { Fallar "docker compose up falló. Mirá el mensaje de arriba." }
-  if ($Reconstruir) { LimpiarCacheDeCompilacion }
+  # En cada inicio, no sólo al reconstruir: así nada se junta (SISTEMA-210).
+  LimpiarCacheDeCompilacion
+  LimpiarBasesDePrueba
 
   Escribir "Esperando que la API responda..."
   $lista = $false

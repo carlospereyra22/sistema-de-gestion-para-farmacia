@@ -363,12 +363,17 @@ export const cerrarOtrasSesionesDelPanel = (token: string) =>
 export const getPlatformAudit = (token: string) =>
   platformRequest<PlatformAuditEntry[]>(token, "/audit");
 
-/** Espacio en disco del servidor (SISTEMA-150). */
-export interface PlatformDisco {
+interface PlatformUso {
   totalBytes: number;
   libreBytes: number;
   usadoPorcentaje: number;
   nivel: "ok" | "alerta" | "critico";
+}
+
+/** Disco (SISTEMA-150) y memoria (SISTEMA-210) del servidor. */
+export interface PlatformDisco extends PlatformUso {
+  /** Una API anterior no la manda. */
+  memoria?: PlatformUso;
 }
 
 export const getPlatformDisco = (token: string) =>

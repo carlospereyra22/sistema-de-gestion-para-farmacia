@@ -1,19 +1,38 @@
-import { HardDrive } from "lucide-react";
+import { HardDrive, MemoryStick, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { avisoDeDisco } from "./lib/aviso-disco";
+import {
+  avisoDeDisco,
+  avisoDeMemoria,
+  type AvisoDelServidor,
+} from "./lib/aviso-disco";
 import { getPlatformDisco, type PlatformDisco } from "./lib/platform-api";
 
-/** Franja de aviso del panel cuando el disco del servidor pasa el 80 % (SISTEMA-150). */
+/** Franjas del panel cuando el disco o la memoria del servidor pasan el 80 %. */
 export function AvisoDisco({ disco }: { disco: PlatformDisco | undefined }) {
-  const aviso = avisoDeDisco(disco);
-  if (!aviso) return null;
+  const avisos = [
+    { aviso: avisoDeDisco(disco), Icono: HardDrive },
+    { aviso: avisoDeMemoria(disco), Icono: MemoryStick },
+  ];
+  return avisos.map(
+    ({ aviso, Icono }) =>
+      aviso && <Franja key={aviso.titulo} aviso={aviso} Icono={Icono} />,
+  );
+}
+
+function Franja({
+  aviso,
+  Icono,
+}: {
+  aviso: AvisoDelServidor;
+  Icono: LucideIcon;
+}) {
   return (
     <div
       role="alert"
       className={`mb-4 flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${aviso.critico ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}
     >
-      <HardDrive size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <Icono size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div>
         <p className="font-semibold">{aviso.titulo}</p>
         <p className="mt-0.5">{aviso.detalle}</p>

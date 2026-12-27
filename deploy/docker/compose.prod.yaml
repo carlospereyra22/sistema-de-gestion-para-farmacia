@@ -96,6 +96,12 @@ services:
       NODE_OPTIONS: ${GESTION_NODE_OPTIONS:-}
       DATABASE_CONNECTION_LIMIT: ${GESTION_CONEXIONES_WORKER:-5}
       DATABASE_POOL_TIMEOUT: "20"
+      # Al terminar de actualizar precios, la memoria vuelve al sistema (SISTEMA-210):
+      # sin esto el worker quedaba con unos 900 MB tomados. Sólo acá: en las copias
+      # que atienden, con muchas consultas juntas es más lento. docs/ESCALABILIDAD.md.
+      MALLOC_ARENA_MAX: "2"
+      MALLOC_TRIM_THRESHOLD_: "131072"
+      MALLOC_MMAP_THRESHOLD_: "131072"
 
   migrate:
     <<: *app

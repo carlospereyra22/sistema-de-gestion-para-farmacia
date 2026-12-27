@@ -254,4 +254,30 @@ describe("búsqueda de productos y cambios por parte (esquema aislado)", () => {
       FROM "CatalogoCambio"`;
     expect(quedan[0]?.n).toBe(quedan[0]?.partes);
   });
+
+  it("busca cada parte por el índice, sin recorrer las demás", async () => {
+    // Cada PC lo pide todo el tiempo: comparando la parte como text leía 40
+    // veces más (SISTEMA-210).
+    let consulta: Prisma.Sql | undefined;
+    await versionesDeCambios(
+      {
+        $queryRaw: (sql: Prisma.Sql) => {
+          consulta = sql;
+          return Promise.resolve([]);
+        },
+      } as unknown as Parameters<typeof versionesDeCambios>[0],
+      org,
+      [ambitoDeSucursal(sucursal)],
+    );
+    const plan = await db.$transaction(async (tx) => {
+      // Con pocas filas conviene recorrer la tabla: acá importa si PUEDE usarlo.
+      await tx.$executeRaw`SET LOCAL enable_seqscan = off`;
+      return tx.$queryRaw<{ "QUERY PLAN": string }[]>(
+        Prisma.sql`EXPLAIN ${consulta!}`,
+      );
+    });
+    const texto = plan.map((fila) => fila["QUERY PLAN"]).join("\n");
+    expect(texto).toMatch(/Index Cond: .*parte = p\.parte/);
+    expect(texto).not.toContain("(parte)::text");
+  });
 });

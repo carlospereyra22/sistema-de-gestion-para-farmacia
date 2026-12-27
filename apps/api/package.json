@@ -15,7 +15,7 @@
     "plataforma": "node dist/src/platform/platform-admin.cli.js",
     "lint": "eslint src --ext .ts --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test": "jest --runInBand",
+    "test": "jest --maxWorkers=1 --workerIdleMemoryLimit=1200MB",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "ts-node prisma/seed.ts",

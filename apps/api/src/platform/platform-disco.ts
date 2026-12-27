@@ -1,4 +1,5 @@
 import { statfs } from "node:fs/promises";
+import { freemem, totalmem } from "node:os";
 
 /**
  * Espacio en disco del servidor para el panel de plataforma (SISTEMA-150).
@@ -34,6 +35,14 @@ export function estadoDelDisco(
         : "ok";
   return { totalBytes, libreBytes, usadoPorcentaje, nivel };
 }
+
+/**
+ * Memoria del servidor (SISTEMA-210), con los mismos umbrales. En Linux
+ * `freemem` es la disponible: no cuenta como usado el caché de archivos, que el
+ * sistema suelta cuando hace falta. Dentro de Docker es la de todo el servidor.
+ */
+export const leerMemoria = (): EstadoDisco =>
+  estadoDelDisco(totalmem(), freemem());
 
 /** Lee el disco donde corre la API (en Docker, el del servidor que la aloja). */
 export async function leerDisco(ruta = "/"): Promise<EstadoDisco> {
