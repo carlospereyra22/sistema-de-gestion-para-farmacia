@@ -4469,7 +4469,9 @@ function Products({
   // Talles y colores (SISTEMA-184): se cargan todos juntos. Desde Compras no,
   // porque el renglón espera un solo producto.
   const [tieneTalles, setTieneTalles] = useState(false);
-  const [tallesNuevos, setTallesNuevos] = useState(MODELO_VACIO);
+  const [tallesEscritos, setTallesNuevos] = useState(MODELO_VACIO);
+  // Con permiso para cargar stock se crean sólo las que tienen (SISTEMA-209).
+  const tallesNuevos = { ...tallesEscritos, soloConStock: puedeCargarStock };
   const [costoDeTalles, setCostoDeTalles] = useState("");
   // Uno por formulario: reintentar el mismo guardado no carga dos veces.
   const idDeModelo = useRef("");
@@ -4837,7 +4839,12 @@ function Products({
       if (conTalles) {
         const combinaciones = armarCombinaciones(tallesNuevos);
         if (!combinaciones.length)
-          throw new Error("Elegí los talles o los colores del producto.");
+          throw new Error(
+            puedeCargarStock &&
+              (tallesNuevos.talles.length || tallesNuevos.colores.length)
+              ? "Cargá el stock de al menos un talle o color: se crean sólo los que tienen."
+              : "Elegí los talles o los colores del producto.",
+          );
         // El de «Todas»; si cada una tiene el suyo, no hace falta.
         const precioMinor =
           precioEscrito(tallesNuevos.comun.precio, "«Todas»") ??
@@ -8080,7 +8087,6 @@ function Products({
                       onIva={setVatRate}
                       conCosto={canSeeCosts}
                       fotosComunes={fotosDelProducto?.lista}
-                      pideUnidades={puedeCargarStock}
                       sucursal={branchName}
                       costo={
                         !canSeeCosts && (
