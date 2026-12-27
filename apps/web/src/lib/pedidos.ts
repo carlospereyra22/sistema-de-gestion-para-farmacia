@@ -43,22 +43,28 @@ export const ORIGEN_CORTO: Record<OrigenPedido, string> = {
   preventa: "Preventa",
 };
 
-const ESTADOS_CATALOGO: Record<string, { label: string; tono: TonoPedido }> = {
+type EstadoDelPedido = { label: string; detalle?: string; tono: TonoPedido };
+
+const ESTADOS_CATALOGO: Record<string, EstadoDelPedido> = {
   RECEIVED: { label: "Por confirmar", tono: "warning" },
   CONFIRMED: { label: "Confirmado", tono: "info" },
   DELIVERED: { label: "Entregado", tono: "ok" },
   REJECTED: { label: "Rechazado", tono: "danger" },
-  CANCELLED: { label: "Cancelado por el cliente", tono: "muted" },
+  CANCELLED: {
+    label: "Cancelado",
+    detalle: "Por el cliente",
+    tono: "muted",
+  },
 };
 
-const ESTADOS_PREVENTA: Record<string, { label: string; tono: TonoPedido }> = {
+const ESTADOS_PREVENTA: Record<string, EstadoDelPedido> = {
   PENDING: { label: "Pendiente", tono: "warning" },
   IN_DELIVERY: { label: "En reparto", tono: "info" },
   DELIVERED: { label: "Entregado", tono: "ok" },
   CANCELLED: { label: "Cancelado", tono: "muted" },
 };
 
-export function estadoDe(item: PedidoUnificado) {
+export function estadoDe(item: PedidoUnificado): EstadoDelPedido {
   return item.origen === "catalogo"
     ? ESTADOS_CATALOGO[item.pedido.status]
     : ESTADOS_PREVENTA[item.pedido.status];
@@ -91,23 +97,6 @@ export function cobroPendiente(item: PedidoUnificado) {
   return item.pedido.paymentStatus === "PAGADO"
     ? null
     : COBROS[item.pedido.paymentStatus];
-}
-
-const sinTildes = (texto: string) =>
-  texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-/** Busca por cliente o por número, sin importar tildes ni mayúsculas. */
-export function buscarPedidos(
-  items: readonly PedidoUnificado[],
-  texto: string,
-): PedidoUnificado[] {
-  const buscado = sinTildes(texto.trim());
-  if (!buscado) return [...items];
-  return items.filter(
-    (item) =>
-      sinTildes(item.pedido.customerName).includes(buscado) ||
-      sinTildes(numeroDe(item)).includes(buscado),
-  );
 }
 
 /** Los de preventa que se pueden pasar a reparto juntos. */

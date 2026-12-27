@@ -150,7 +150,8 @@ y no coincide, el pedido se rechaza con "Los precios cambiaron" para que lo revi
   por página; al tocar uno se abre su detalle en una ventana, donde se confirma, rechaza
   o entrega. `GET catalogo-online/pedidos` recibe `pagina`, `porPagina` y `pedido` (el de
   «Ver pedido», aunque esté en otra página) y devuelve `total`. Sin `pagina` sigue
-  devolviendo los últimos 200 (la pantalla Pedidos, que junta catálogo y preventa).
+  devolviendo los últimos 200. Al confirmar, entregar o rechazar se avisa en la misma
+  ventana y queda «Listo»: el paso siguiente no aparece bajo el mouse (SISTEMA-211).
 - La lista de la farmacia se actualiza cada 20 s y "Mis pedidos" del cliente cada
   15 s y al volver a la pestaña o a la app.
 - **Aviso de pedido nuevo** (02/12/2026, SISTEMA-132, pedido del usuario: "como lo

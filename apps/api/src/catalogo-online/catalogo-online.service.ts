@@ -187,6 +187,22 @@ export type DecisionPedido = Exclude<AccionPedido, "cancelar">;
 /** 00:00 de un día civil de Argentina (UTC-3), como en Preventa. */
 const inicioDelDia = (fecha: string) => new Date(`${fecha}T03:00:00.000Z`);
 
+export type FiltroPedidosCatalogo = {
+  estado?: EstadoPedido;
+  /** Varios estados y rango de fechas: pantalla Pedidos (SISTEMA-119). */
+  estados?: readonly EstadoPedido[];
+  desde?: string;
+  hasta?: string;
+  /** Sólo una de sus sucursales (SISTEMA-173). */
+  sucursal?: string;
+  /** Uno solo, sin importar en qué página está: «Ver pedido». */
+  pedido?: string;
+  /** Sólo éstos, de los que puede ver. */
+  ids?: readonly string[];
+  /** Los de esos clientes o esos números (lo que se buscó). */
+  busqueda?: { clientes: string[]; pedidos: string[] };
+};
+
 /**
  * Catálogo online del lado de la farmacia (SISTEMA-107): configuración,
  * usuarios del portal y pedidos. Configurar y dar usuarios pide
@@ -1008,24 +1024,12 @@ export class CatalogoOnlineService {
     });
   }
 
-  async pedidos(
+  /** Qué pedidos ve quien pregunta, con el filtro de la pantalla. */
+  private async pedidosQueVe(
     actorId: string,
     organizationId: string,
-    filtro: {
-      estado?: EstadoPedido;
-      /** Varios estados y rango de fechas: pantalla Pedidos (SISTEMA-119). */
-      estados?: readonly EstadoPedido[];
-      desde?: string;
-      hasta?: string;
-      /** Sólo una de sus sucursales (SISTEMA-173). */
-      sucursal?: string;
-      /** Página de la lista (SISTEMA-211); sin ella, los últimos 200. */
-      pagina?: number;
-      porPagina?: number;
-      /** Uno solo, sin importar en qué página está: «Ver pedido». */
-      pedido?: string;
-    },
-  ) {
+    filtro: FiltroPedidosCatalogo,
+  ): Promise<{ sucursales: string[]; where: Prisma.CatalogOrderWhereInput }> {
     await this.exigir(actorId, organizationId, ["SALE_READ"]);
     // Sólo los pedidos de sus sucursales (SISTEMA-173).
     const sucursales = await this.sucursalesDelUsuario(
@@ -1036,6 +1040,17 @@ export class CatalogoOnlineService {
     const where: Prisma.CatalogOrderWhereInput = {
       organizationId,
       ...(filtro.pedido ? { id: filtro.pedido } : {}),
+      ...(filtro.ids ? { id: { in: [...filtro.ids] } } : {}),
+      ...(filtro.busqueda
+        ? {
+            AND: {
+              OR: [
+                { customerId: { in: filtro.busqueda.clientes } },
+                { id: { in: filtro.busqueda.pedidos } },
+              ],
+            },
+          }
+        : {}),
       branchId: { in: sucursales },
       // Con pago online, sólo los pagados (SISTEMA-179).
       ...VISIBLE_PARA_EL_LOCAL,
@@ -1056,7 +1071,85 @@ export class CatalogoOnlineService {
           }
         : {}),
     };
-    const porPagina = filtro.pagina ? (filtro.porPagina ?? 10) : 200;
+    return { sucursales, where };
+  }
+
+  /** Cuántos faltan confirmar en sus sucursales y si entregar baja el stock. */
+  async pendientesDelLocal(actorId: string, organizationId: string) {
+    const sucursales = await this.sucursalesDelUsuario(actorId, organizationId);
+    const [recibidos, ajustes] = await this.prisma.$transaction([
+      this.prisma.catalogOrder.count({
+        where: {
+          organizationId,
+          branchId: { in: sucursales },
+          status: "RECEIVED",
+          ...VISIBLE_PARA_EL_LOCAL,
+        },
+      }),
+      this.prisma.catalogSettings.findUnique({
+        where: { organizationId },
+        select: { deductStockOnDelivery: true },
+      }),
+    ]);
+    return {
+      recibidos,
+      descuentaStock: ajustes?.deductStockOnDelivery ?? false,
+    };
+  }
+
+  /**
+   * Para juntarlos con los de preventa (SISTEMA-211): los primeros `tope` del
+   * filtro, sin sus renglones, y los totales de todo el filtro. Los de la
+   * página que se muestra se piden después por `ids`.
+   */
+  async indiceDePedidos(
+    actorId: string,
+    organizationId: string,
+    filtro: FiltroPedidosCatalogo,
+    tope: number,
+  ) {
+    const { where } = await this.pedidosQueVe(actorId, organizationId, filtro);
+    const [filas, total, vivos] = await this.prisma.$transaction([
+      this.prisma.catalogOrder.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { number: "desc" }],
+        take: tope,
+        select: { id: true, createdAt: true },
+      }),
+      this.prisma.catalogOrder.count({ where }),
+      this.prisma.catalogOrder.aggregate({
+        where: {
+          AND: [where, { status: { notIn: ["REJECTED", "CANCELLED"] } }],
+        },
+        _count: true,
+        _sum: { totalMinor: true },
+      }),
+    ]);
+    return {
+      filas,
+      total,
+      vivos: vivos._count,
+      totalMinor: vivos._sum.totalMinor ?? 0n,
+    };
+  }
+
+  async pedidos(
+    actorId: string,
+    organizationId: string,
+    filtro: FiltroPedidosCatalogo & {
+      /** Página de la lista (SISTEMA-211); sin ella, los últimos 200. */
+      pagina?: number;
+      porPagina?: number;
+    },
+  ) {
+    const { sucursales, where } = await this.pedidosQueVe(
+      actorId,
+      organizationId,
+      filtro,
+    );
+    const porPagina = filtro.pagina
+      ? (filtro.porPagina ?? 10)
+      : (filtro.ids?.length ?? 200);
     const [pedidos, total, recibidos] = await this.prisma.$transaction([
       this.prisma.catalogOrder.findMany({
         where,

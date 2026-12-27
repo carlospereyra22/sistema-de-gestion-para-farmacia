@@ -18,6 +18,8 @@ export type Recuadro = {
   titulo: string;
   /** Primera línea en negrita (el nombre del cliente). */
   destacado?: string | null;
+  /** El destacado al lado del título, para ahorrar un renglón (SISTEMA-211). */
+  enLinea?: boolean;
   filas: readonly ParDeDatos[];
 };
 
@@ -38,7 +40,9 @@ export type Celda =
 
 export type FilaDeDetalle =
   | { tipo?: "fila"; celdas: readonly Celda[] }
-  | { tipo: "grupo"; titulo: string };
+  | { tipo: "grupo"; titulo: string }
+  /** Total de lo de arriba: los valores van en las últimas columnas. */
+  | { tipo: "total"; titulo: string; valores: readonly string[] };
 
 export type DatosDeHoja = {
   /** Marca de agua: "Anulado", "Prueba". */
@@ -50,7 +54,8 @@ export type DatosDeHoja = {
   leyendaLetra?: string | null;
   /** Título grande ("Factura", "Remito"); sin él, sólo el número (SISTEMA-178). */
   tipo?: string | null;
-  numero: string;
+  /** Un informe (movimientos de caja, SISTEMA-211) no lleva número. */
+  numero?: string | null;
   /** Datos del comprobante debajo del número (fecha, CUIT, IIBB...). */
   datos: readonly ParDeDatos[];
   copia?: string | null;
@@ -97,7 +102,7 @@ function celda(c: Celda, columna: Columna | undefined) {
             : "";
   if (typeof c === "string")
     return `<td${clase ? ` class="${clase}"` : ""}>${escapar(c)}</td>`;
-  return `<td${clase ? ` class="${clase}"` : ""}><div class="${c.fuerte ? "fuerte" : "prod"}">${escapar(c.texto)}</div>${c.detalle ? `<div class="sub">${escapar(c.detalle)}</div>` : ""}</td>`;
+  return `<td${clase ? ` class="${clase}"` : ""}><div class="${c.fuerte ? "fuerte" : "prod"}">${escapar(c.texto)}</div>${c.detalle ? `<div class="sub">${conSaltos(c.detalle)}</div>` : ""}</td>`;
 }
 
 /** Una hoja A4 (un `<main>`) con los datos del documento. */
@@ -109,7 +114,9 @@ export function hojaHtml(d: DatosDeHoja, plantilla: Plantilla = {}): string {
     .map((f) =>
       f.tipo === "grupo"
         ? `<tr class="grupo"><td colspan="${columnas.length}">${escapar(f.titulo)}</td></tr>`
-        : `<tr>${f.celdas.map((c, i) => celda(c, columnas[i])).join("")}</tr>`,
+        : f.tipo === "total"
+          ? `<tr class="totalGrupo"><td colspan="${columnas.length - f.valores.length}">${escapar(f.titulo)}</td>${f.valores.map((v) => `<td class="num">${escapar(v)}</td>`).join("")}</tr>`
+          : `<tr>${f.celdas.map((c, i) => celda(c, columnas[i])).join("")}</tr>`,
     )
     .join("");
   const anchos = columnas.some((c) => c.ancho)
@@ -128,7 +135,7 @@ export function hojaHtml(d: DatosDeHoja, plantilla: Plantilla = {}): string {
     .map((l) => `<p>${escapar(l)}</p>`)
     .join("")}</div>
 ${d.letra ? `<div class="letra"><strong>${escapar(d.letra)}</strong><small>${escapar(d.leyendaLetra ?? "")}</small></div>` : "<div></div>"}
-<div class="comprobante">${d.tipo ? `<div class="tipo">${escapar(d.tipo)}</div>` : ""}<div class="numero">N° ${escapar(d.numero)}</div>${d.datos.map(par).join("")}${d.copia ? `<div class="copia">${escapar(d.copia)}</div>` : ""}</div>
+<div class="comprobante">${d.tipo ? `<div class="tipo">${escapar(d.tipo)}</div>` : ""}${d.numero ? `<div class="numero">N° ${escapar(d.numero)}</div>` : ""}${d.datos.map(par).join("")}${d.copia ? `<div class="copia">${escapar(d.copia)}</div>` : ""}</div>
 </header>
 ${d.aviso ? `<p class="aviso ${d.aviso.tono}">${escapar(d.aviso.texto)}</p>` : ""}
 ${
@@ -136,7 +143,7 @@ ${
     ? `<section class="recuadros${d.recuadros.length === 1 ? " uno" : ""}">${d.recuadros
         .map(
           (r) =>
-            `<div class="recuadro"><div class="recuadro-titulo">${escapar(r.titulo)}</div>${r.destacado ? `<p class="destacado">${escapar(r.destacado)}</p>` : ""}${r.filas.map(par).join("")}</div>`,
+            `<div class="recuadro${r.enLinea ? " en-linea" : ""}"><div class="recuadro-titulo">${escapar(r.titulo)}</div>${r.destacado ? `<p class="destacado">${escapar(r.destacado)}</p>` : ""}${r.filas.map(par).join("")}</div>`,
         )
         .join("")}</section>`
     : ""
@@ -197,12 +204,16 @@ p{margin:0}
 .recuadro{border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;font-size:11.5px}
 .recuadro p{margin-top:2px}.recuadro-titulo{font-size:9.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${acento};margin-bottom:4px}
 .destacado{font-size:13px;font-weight:700}
+.en-linea .recuadro-titulo,.en-linea .destacado{display:inline-block;margin:0 8px 2px 0}
 .resumen{margin-top:12px;font-size:10.5px;color:#64748b;text-align:right}
 .detalle{width:100%;border-collapse:collapse;margin-top:8px;table-layout:auto}.detalle thead{display:table-header-group}
 .detalle th{background:${suave};text-align:left;font-size:9.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:8px;border-top:1.5px solid #0f172a;border-bottom:1.5px solid #0f172a}
 .detalle td{padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;font-size:11.5px;overflow-wrap:anywhere}
 .detalle tbody tr{break-inside:avoid;page-break-inside:avoid}
+.detalle tbody tr.grupo{break-after:avoid;page-break-after:avoid}
 .detalle tr.grupo td{background:${muySuave};font-size:9.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:${acento};padding:5px 8px}
+.detalle tbody tr.totalGrupo{break-before:avoid;page-break-before:avoid}
+.detalle tr.totalGrupo td{background:${acento};border-bottom:0;font-weight:800;color:#fff}
 .num{text-align:right!important;white-space:nowrap;font-variant-numeric:tabular-nums}.codigo{font-size:10px;color:#64748b;white-space:nowrap}.sinCorte{white-space:nowrap}
 .prod{font-weight:600}.fuerte{font-weight:800}.sub{margin-top:2px;font-size:10px;color:#64748b}
 td.num:last-child{font-weight:700}

@@ -83,7 +83,10 @@ export function precargarMenu(
     preparar("Pedidos", async () => {
       if (memoria.pedidos) return;
       const fechas = fechasPedidos(29);
-      const datos = await getPedidosUnificados(token, organizationId, fechas);
+      const datos = await getPedidosUnificados(token, organizationId, {
+        ...fechas,
+        pagina: 1,
+      });
       if (!vigente) return;
       memoria.pedidos ??= { clave: JSON.stringify(fechas), datos };
       if (datos.origenes.preventa && !memoria.preventa) {

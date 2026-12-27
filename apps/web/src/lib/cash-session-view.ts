@@ -46,6 +46,8 @@ export type CashTimelineEntry = {
   actor: string;
   amountMinor: string;
   out: boolean;
+  /** "SALE": el cobro de una venta; las demás, las de la API. */
+  category: string;
 };
 
 /** Todo lo que movió efectivo, del más reciente al más antiguo. */
@@ -60,6 +62,7 @@ export function cashTimeline(
       actor: movement.actorName ?? "—",
       amountMinor: movement.amountMinor,
       out: movement.type === "OUT",
+      category: movement.category ?? "MANUAL",
     })),
     ...(session.cashPayments ?? []).map((payment) => ({
       id: payment.id,
@@ -68,6 +71,7 @@ export function cashTimeline(
       actor: payment.actorName ?? "—",
       amountMinor: payment.amountMinor,
       out: false,
+      category: "SALE",
     })),
   ].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
 }

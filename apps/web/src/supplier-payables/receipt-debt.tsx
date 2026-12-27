@@ -12,6 +12,7 @@ export function ReceiptDebtFields({
   pendingEstimate,
   registered,
   reparto,
+  angosto = false,
   onChange,
 }: {
   value: ReceiptDebtDraft;
@@ -20,6 +21,8 @@ export function ReceiptDebtFields({
   registered?: boolean;
   /** Un vencimiento por plazo de los productos (SISTEMA-204). */
   reparto?: VencimientoPorPlazo[];
+  /** En el panel de Inventario: los campos, uno abajo del otro (SISTEMA-211). */
+  angosto?: boolean;
   onChange: (value: ReceiptDebtDraft) => void;
 }) {
   if (registered)
@@ -94,7 +97,9 @@ export function ReceiptDebtFields({
             <ChevronDown size={13} />
             Ajustar importe o vencimiento
           </summary>
-          <div className="mt-2 grid max-w-xl gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
+          <div
+            className={`mt-2 grid max-w-xl gap-3 rounded-lg bg-slate-50 p-3 ${angosto ? "" : "sm:grid-cols-2"}`}
+          >
             <label className="text-slate-500">
               Importe a pagar (ARS)
               <input
@@ -106,7 +111,9 @@ export function ReceiptDebtFields({
               />
             </label>
             {value.desde && (
-              <label className="flex cursor-pointer items-center gap-2 text-slate-600 sm:order-first sm:col-span-2">
+              <label
+                className={`flex cursor-pointer items-center gap-2 text-slate-600 ${angosto ? "" : "sm:order-first sm:col-span-2"}`}
+              >
                 <input
                   type="checkbox"
                   className="accent-teal-600"
@@ -132,7 +139,9 @@ export function ReceiptDebtFields({
                 </div>
               </div>
             )}
-            <p className="text-[11px] text-slate-400 sm:col-span-2">
+            <p
+              className={`text-[11px] text-slate-400 ${angosto ? "" : "sm:col-span-2"}`}
+            >
               {provisional &&
                 value.amount === undefined &&
                 "Estimado de lo pendiente. Se recalcula al indicar las cantidades recibidas. "}

@@ -4,7 +4,7 @@ La pantalla se implementa en `apps/web/src/cash-workspace.tsx`. Tiene una barra 
 
 ## Barra de estado
 
-Con más de una caja en la sucursal muestra un selector con el estado de cada una; con una sola, su nombre. Cambiar de caja descarta lo escrito en los formularios de apertura y movimiento, para no registrarlo en otra caja. Cada caja abierta del selector indica quién la abrió. La barra también muestra desde cuándo está abierta y el responsable. Un usuario sin nombre cargado se identifica por su email.
+Con más de una caja en la sucursal muestra un selector; con una sola, su nombre. Cambiar de caja descarta lo escrito en los formularios de apertura y movimiento, para no registrarlo en otra caja. El selector cerrado muestra sólo el nombre de la caja; la lista desplegada agrega el estado de cada una y quién la abrió (SISTEMA-211). La barra muestra al lado quién abrió la elegida, desde cuándo está abierta y el responsable. Un usuario sin nombre cargado se identifica por su email.
 
 Cobros pendientes está siempre a la vista, con cantidad y total. Abre el diálogo donde se asigna la caja y se incorpora el cobro a una sesión, con los cobros de la caja elegida primero.
 
@@ -48,6 +48,18 @@ Lista las cajas de las sucursales asignadas al usuario, sin cambiar de sucursal:
 ## Tamaños
 
 La caja abierta y la cerrada ocupan lo mismo, para que la pantalla no salte al cambiar de estado: las variables `--cash-metrics-height` y `--cash-row-height` de `index.css` las definen. La lista de movimientos se desplaza por dentro de su tarjeta.
+
+## Imprimir (SISTEMA-211)
+
+Pedido del usuario (27/12/2026): imprimir los movimientos de caja «con el template que ya venimos trabajando» y «que pueda filtrar por fecha y todo eso». El botón está arriba, al lado de Configurar cajas; alcanza con poder ver Caja.
+
+- **Una sola ventana** (`imprimir-caja-dialog.tsx`): los filtros a la izquierda y la hoja A4 a la derecha, que cambia al elegir. Filtra por período (los atajos de Reportes) o Desde/Hasta, caja, usuario y tipo de movimiento. Arranca en lo que se está mirando: la caja abierta desde que abrió, su último cierre si está cerrada, o las fechas y la caja del Historial.
+- **Movimientos:** fecha, concepto, usuario, ingreso, egreso y saldo. La apertura (con el fondo) y el cierre (contado, esperado y diferencia) son renglones con su fecha y su usuario. Si la caja venía de días anteriores empieza con «Saldo anterior». Con un filtro de usuario o tipo no hay columna de saldo: no sería el de la caja.
+- **Total por caja:** un interruptor (prendido al abrir) suma, al terminar cada caja y antes de pasar a la siguiente, un renglón con el total de ingresos y el de egresos. No aplica a Cierres.
+- **Cierres:** un renglón por apertura y cierre. La que sigue abierta figura, pero no suma en los totales.
+- Arriba, la caja con cuándo abrió y cerró (si es una sola sesión) y el efectivo del período por concepto. Sin leyendas ni firmas: el usuario pidió sólo los datos.
+- `GET cash/impresion?from&to` devuelve enteras las sesiones que estuvieron abiertas algún rato entre esos días, también la abierta, hasta un año. El esperado, el contado y la diferencia son los guardados al cerrar; la web (`lib/caja-para-imprimir.ts`) sólo acumula el saldo.
+- Quien no cargó su nombre figura con su correo, también en los cierres que guardaron «Usuario sin nombre configurado».
 
 ## Configurar cajas
 

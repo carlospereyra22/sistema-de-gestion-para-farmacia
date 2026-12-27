@@ -12,6 +12,9 @@ import {
   X,
 } from "lucide-react";
 import { Boton } from "./boton";
+import { useTaparDetalle } from "./lib/tapar-detalle";
+import { NotasDeLaVenta } from "./nota-credito-detalle";
+import { field } from "./supplier-payables/dialog";
 import { ProductFilterSelect } from "./product-filter-select";
 import { textoDevolucion } from "./lib/mercado-pago";
 import { useImpresionNota } from "./nota-credito-impresion";
@@ -61,32 +64,50 @@ export function NotaCreditoBoton({
   organizationId,
   branchId,
   sale,
+  puedeDevolver = true,
   onDone,
 }: {
   token: string;
   organizationId: string;
   branchId: string;
   sale: Sale;
+  /** Sin permiso para devolver, sólo se ven las que ya tiene. */
+  puedeDevolver?: boolean;
   onDone: () => void;
 }) {
-  const [abierto, setAbierto] = useState(false);
-  if (sale.status !== "COMPLETED") return null;
+  const [abierto, setAbierto] = useState<"ver" | "hacer">();
+  const notas = sale.notasCredito ?? 0;
+  if (sale.status !== "COMPLETED" || (!puedeDevolver && !notas)) return null;
   return (
     <>
       <Boton
         variante="suave"
         icono={<FileMinus2 size={15} aria-hidden />}
-        onClick={() => setAbierto(true)}
+        onClick={() => setAbierto(notas ? "ver" : "hacer")}
       >
-        Nota de crédito
+        {!notas
+          ? "Nota de crédito"
+          : notas === 1
+            ? "Ver nota de crédito"
+            : `Ver ${notas} notas de crédito`}
       </Boton>
-      {abierto && (
+      {abierto === "ver" && (
+        <NotasDeLaVenta
+          token={token}
+          organizationId={organizationId}
+          branchId={branchId}
+          saleId={sale.id}
+          onDevolverMas={puedeDevolver ? () => setAbierto("hacer") : undefined}
+          onClose={() => setAbierto(undefined)}
+        />
+      )}
+      {abierto === "hacer" && (
         <NotaCreditoDialogo
           token={token}
           organizationId={organizationId}
           branchId={branchId}
           sale={sale}
-          onClose={() => setAbierto(false)}
+          onClose={() => setAbierto(undefined)}
           onDone={onDone}
         />
       )}
@@ -130,6 +151,10 @@ function NotaCreditoDialogo({
   const [confirmado, setConfirmado] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Se abre con la venta ya cargada, para que no se vea crecer; si tarda, igual.
+  const [tardo, setTardo] = useState(false);
+  const lista = tardo || Boolean(datos) || Boolean(error);
+  useTaparDetalle(lista);
   const { imprimir, marco } = useImpresionNota({
     token,
     organizationId,
@@ -139,10 +164,14 @@ function NotaCreditoDialogo({
 
   useEffect(() => {
     const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    return () => {
-      if (element?.open) element.close();
-    };
+    if (!lista || !element) return;
+    if (!element.open) element.showModal();
+    element.focus();
+    return () => element.close();
+  }, [lista]);
+  useEffect(() => {
+    const espera = setTimeout(() => setTardo(true), 400);
+    return () => clearTimeout(espera);
   }, []);
   useEffect(() => {
     let activo = true;
@@ -245,6 +274,7 @@ function NotaCreditoDialogo({
   return createPortal(
     <dialog
       ref={dialog}
+      tabIndex={-1}
       aria-labelledby={`${id}-titulo`}
       // El selector calcula contra este cuadro si abre para arriba o abajo.
       data-product-editor-body=""
@@ -254,7 +284,7 @@ function NotaCreditoDialogo({
       }}
       // Sin scroll propio: sólo scrollea la lista, así los desplegables de
       // abajo no quedan cortados.
-      className="m-auto max-h-[92dvh] w-[min(680px,calc(100%-2rem))] overflow-visible rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl backdrop:bg-velo/40 open:flex open:flex-col"
+      className="m-auto max-h-[92dvh] w-[min(760px,calc(100%-2rem))] overflow-visible rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl outline-none backdrop:bg-velo/40 open:flex open:flex-col"
     >
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
         <div className="flex items-center gap-3">
@@ -424,7 +454,9 @@ function NotaCreditoDialogo({
           </div>
 
           <div className="shrink-0 space-y-3 px-5 pb-4 pt-4">
-            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <div
+              className={`grid gap-3 ${algunoRepone ? "sm:grid-cols-[minmax(0,1fr)_auto]" : ""}`}
+            >
               <input
                 value={motivo}
                 onChange={(event) => setMotivo(event.target.value)}
@@ -432,7 +464,7 @@ function NotaCreditoDialogo({
                 disabled={busy}
                 aria-label="Motivo"
                 placeholder="Motivo de la devolución"
-                className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50"
+                className={`${field} !text-sm`}
               />
               {algunoRepone && (
                 <div
@@ -707,6 +739,8 @@ function Hecha({
           </Boton>
         )}
         <Boton
+          // El botón que se tocó ya no está: el foco sigue acá.
+          autoFocus
           variante="primario"
           icono={<Check size={15} aria-hidden />}
           tecla="Esc"

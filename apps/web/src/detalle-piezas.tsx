@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
+import { TAPADA, TaparDetalle, useVentanaQueSeTapa } from "./lib/tapar-detalle";
+
 /**
  * Molde de las ventanas de detalle (SISTEMA-211): el de una venta del
  * historial y el de un pedido del catálogo online. Encabezado con ícono y
@@ -26,70 +28,66 @@ export function VentanaDeDetalle({
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const { tapada, tapar } = useVentanaQueSeTapa(dialog);
   useEffect(() => {
     const element = dialog.current;
-    if (element && !element.open) {
-      element.showModal();
-      // El foco va a la ventana y no a la X, que se abría con un borde negro.
-      element.focus();
-    }
-    return () => {
-      if (element?.open) element.close();
-    };
+    return () => element?.close();
   }, []);
   return (
-    <dialog
-      ref={dialog}
-      tabIndex={-1}
-      aria-labelledby={`${id}-titulo`}
-      onCancel={(event) => {
-        // El Esc de una ventana abierta encima (la nota de crédito) llega hasta
-        // acá por React: cerraba las dos.
-        if (event.target !== event.currentTarget) return;
-        event.preventDefault();
-        onClose();
-      }}
-      className="m-auto max-h-[92dvh] w-[min(860px,calc(100%-1.5rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl outline-none backdrop:bg-velo/40 open:flex open:flex-col"
-    >
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            aria-hidden
-            className="grid size-10 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535"
-          >
-            {icono}
-          </span>
-          <div className="min-w-0">
-            <h2
-              id={`${id}-titulo`}
-              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold text-slate-900"
+    <TaparDetalle.Provider value={tapar}>
+      <dialog
+        ref={dialog}
+        tabIndex={-1}
+        aria-labelledby={`${id}-titulo`}
+        onCancel={(event) => {
+          // El Esc de una ventana abierta encima (la nota de crédito) llega hasta
+          // acá por React: cerraba las dos.
+          if (event.target !== event.currentTarget) return;
+          event.preventDefault();
+          onClose();
+        }}
+        className={`m-auto max-h-[92dvh] w-[min(1080px,calc(100%-1.5rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl outline-none open:flex open:flex-col ${tapada ? TAPADA : "backdrop:bg-velo/40"}`}
+      >
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden
+              className="grid size-10 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535"
             >
-              {titulo}
-              {marcas}
-            </h2>
-            {subtitulo ? (
-              <p className="mt-0.5 text-sm text-slate-500">{subtitulo}</p>
-            ) : null}
+              {icono}
+            </span>
+            <div className="min-w-0">
+              <h2
+                id={`${id}-titulo`}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-semibold text-slate-900"
+              >
+                {titulo}
+                {marcas}
+              </h2>
+              {subtitulo ? (
+                <p className="mt-0.5 text-sm text-slate-500">{subtitulo}</p>
+              ) : null}
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar detalle"
+            className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-teal-600"
+          >
+            <X size={18} aria-hidden />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {children}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar detalle"
-          className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-teal-600"
-        >
-          <X size={18} aria-hidden />
-        </button>
-      </header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-        {children}
-      </div>
-      {pie ? (
-        <footer className="shrink-0 border-t border-slate-100 px-5 py-3">
-          {pie}
-        </footer>
-      ) : null}
-    </dialog>
+        {pie ? (
+          <footer className="shrink-0 border-t border-slate-100 px-5 py-3">
+            {pie}
+          </footer>
+        ) : null}
+      </dialog>
+    </TaparDetalle.Provider>
   );
 }
 
@@ -97,6 +95,7 @@ const TONOS_DE_MARCA = {
   verde: "bg-emerald-50 text-emerald-700",
   ambar: "bg-amber-50 text-amber-700",
   rojo: "bg-rose-50 text-rose-700",
+  gris: "bg-slate-100 text-slate-600",
 };
 
 export function Marca({
@@ -187,7 +186,7 @@ export function AvisoDeDetalle({
 }
 
 const COLUMNAS =
-  "grid grid-cols-[minmax(0,1fr)_2.5rem_7rem] items-center gap-3 px-4 sm:grid-cols-[minmax(0,1fr)_3.5rem_7rem_9rem]";
+  "grid grid-cols-[minmax(0,1fr)_2.5rem_7rem] items-center gap-3 px-4 sm:grid-cols-[minmax(0,1fr)_3.5rem_7rem_9rem] lg:grid-cols-[minmax(0,1fr)_6rem_9rem_11rem]";
 
 /** Productos con su total al pie. Los renglones van con `RenglonDeDetalle`. */
 export function ProductosDeDetalle({
@@ -315,15 +314,17 @@ export function FilaTotal({
 
 export function TotalFinal({
   vigente = true,
+  titulo = "Total",
   children,
 }: {
+  titulo?: string;
   /** Anulado o cancelado: el total queda tachado. */
   vigente?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="flex items-baseline justify-between gap-6">
-      <dt className="font-semibold text-slate-700">Total</dt>
+      <dt className="font-semibold text-slate-700">{titulo}</dt>
       <dd
         className={`text-2xl font-bold tracking-tight ${vigente ? "text-marca-535" : "text-slate-400 line-through"}`}
       >

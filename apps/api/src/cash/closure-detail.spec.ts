@@ -168,3 +168,122 @@ describe("closure detail", () => {
     },
   );
 });
+
+describe("movimientos de caja para imprimir", () => {
+  const abierta = {
+    id: "session",
+    cashRegisterId: "register",
+    openedById: "opener",
+    openedAt: new Date("2026-12-26T12:00:00Z"),
+    closedAt: null,
+    archivedAt: null,
+    openingAmountMinor: 10000n,
+    closingAmountMinor: null,
+    movements: [
+      {
+        id: "movement",
+        type: "IN",
+        amountMinor: 2000n,
+        actorId: "opener",
+        reason: "Fondo extra",
+        createdAt: new Date("2026-12-26T13:00:00Z"),
+      },
+    ],
+  };
+  function preparar() {
+    const { prisma, service } = setup();
+    const buscar = jest.fn().mockResolvedValue([abierta]);
+    Object.assign(prisma.cashSession, { findMany: buscar });
+    prisma.userOrganization.findMany.mockResolvedValue([
+      { userId: "opener", displayName: "Ana", user: { email: "a@a" } },
+    ]);
+    prisma.salePayment.findMany.mockResolvedValue([
+      {
+        id: "payment",
+        saleId: "sale",
+        cashSessionId: "session",
+        amountMinor: 4000n,
+        createdAt: new Date("2026-12-26T14:00:00Z"),
+      },
+    ]);
+    return { prisma, service, buscar };
+  }
+
+  it("trae también la caja abierta, con quién movió y sus ventas", async () => {
+    const { service, buscar } = preparar();
+    const [sesion] = await service.paraImprimir(
+      "user",
+      "org",
+      "branch",
+      "2026-12-27",
+      "2026-12-27",
+    );
+    expect(sesion).toMatchObject({
+      cashRegisterName: "Central",
+      openedBy: "Ana",
+      closedBy: null,
+      expectedAmountMinor: "16000",
+      differenceMinor: null,
+      movements: [
+        { actorName: "Ana", category: "MANUAL", amountMinor: "2000" },
+      ],
+      cashPayments: [{ id: "payment", amountMinor: "4000" }],
+    });
+    expect(() => JSON.stringify(sesion)).not.toThrow();
+    // Los días son de Argentina y entra la que se abrió antes y sigue abierta.
+    expect(buscar.mock.calls[0]![0].where).toMatchObject({
+      archivedAt: null,
+      openedAt: { lte: new Date("2026-12-28T02:59:59.999Z") },
+      OR: [
+        { closedAt: null },
+        { closedAt: { gte: new Date("2026-12-27T03:00:00.000Z") } },
+      ],
+    });
+  });
+
+  it("a quien no cargó su nombre lo muestra por su correo, también en cierres viejos", async () => {
+    const { prisma, service, buscar } = preparar();
+    buscar.mockResolvedValue([
+      {
+        ...abierta,
+        closedAt: new Date("2026-12-27T21:00:00Z"),
+        closingAmountMinor: 16000n,
+      },
+    ]);
+    prisma.userOrganization.findMany.mockResolvedValue([
+      { userId: "opener", displayName: null, user: { email: "ana@local" } },
+      { userId: "closer", displayName: null, user: { email: "juan@local" } },
+    ]);
+    prisma.auditLog.findMany.mockResolvedValue([
+      {
+        entityId: "session",
+        actorId: "closer",
+        after: {
+          openedByName: "Usuario sin nombre configurado",
+          closedByName: "Usuario sin nombre configurado",
+        },
+      },
+    ]);
+    expect(
+      await service.paraImprimir(
+        "user",
+        "org",
+        "branch",
+        "2026-12-27",
+        "2026-12-27",
+      ),
+    ).toMatchObject([{ openedBy: "ana@local", closedBy: "juan@local" }]);
+  });
+
+  it("no acepta más de un año ni a quien no puede ver la caja", async () => {
+    const { prisma, service, buscar } = preparar();
+    await expect(
+      service.paraImprimir("user", "org", "branch", "2025-01-01", "2026-12-27"),
+    ).rejects.toThrow("hasta un año");
+    prisma.userOrganization.findUnique.mockResolvedValue(null);
+    await expect(
+      service.paraImprimir("user", "org", "branch", "2026-12-27", "2026-12-27"),
+    ).rejects.toThrow();
+    expect(buscar).not.toHaveBeenCalled();
+  });
+});

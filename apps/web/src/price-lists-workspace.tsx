@@ -1580,7 +1580,7 @@ export function PriceListsWorkspace({
         <Dialogo
           titulo="Ajuste de precios"
           icono={<TrendingUp size={18} />}
-          ancho="lg"
+          ancho="detalle"
           onClose={cerrarVentana}
           pie={
             <>
@@ -1646,8 +1646,9 @@ export function PriceListsWorkspace({
               : null}
           </p>
           {/* En la PC, qué y cuánto a la izquierda y cómo queda a la derecha:
-              entra todo sin desplazar. */}
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+              entra todo sin desplazar. La vista previa llega hasta donde
+              termina la izquierda, sin un hueco abajo. */}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,378px)_minmax(0,1fr)]">
             <div className="space-y-4">
               {alcance && !sonSueltos(alcance) && (
                 <AjusteMasivoAlcance
@@ -1667,7 +1668,7 @@ export function PriceListsWorkspace({
                 onValueChange={setIncrease}
               />
             </div>
-            <div className="min-w-0">
+            <div className="flex min-w-0 flex-col">
               <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
                 <p
                   role="status"
@@ -1700,7 +1701,7 @@ export function PriceListsWorkspace({
               )}
               <div
                 aria-busy={previewLoading}
-                className={`mt-2 h-72 overflow-auto rounded-xl border border-slate-200 transition-opacity lg:h-[22rem] ${previewLoading && preview ? "opacity-60 delay-500" : ""}`}
+                className={`mt-2 h-72 overflow-auto rounded-xl border border-slate-200 transition-opacity lg:h-auto lg:min-h-72 lg:flex-[1_0_0px] ${previewLoading && preview ? "opacity-60 delay-500" : ""}`}
               >
                 <table className="w-full text-sm tabular-nums">
                   <thead className="sticky top-0 z-10 bg-niebla-973 text-xs uppercase tracking-wide text-slate-500">

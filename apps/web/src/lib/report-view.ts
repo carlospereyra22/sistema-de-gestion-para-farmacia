@@ -132,6 +132,21 @@ export function presetRange(
   }
 }
 
+/** El atajo que corresponde a esas fechas, si hay uno. */
+export function atajoDeFechas(
+  desde: string,
+  hasta: string,
+  hoy: string,
+): DatePreset {
+  return (
+    datePresets.find(({ id }) => {
+      if (id === "custom") return false;
+      const rango = presetRange(id, hoy);
+      return rango.from === desde && rango.to === hasta;
+    })?.id ?? "custom"
+  );
+}
+
 /** Validacion inmediata del rango personalizado; la API vuelve a validarlo. */
 export function customRangeError(from: string, to: string, today: string) {
   const valid = (date: string) =>

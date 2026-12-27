@@ -1,4 +1,5 @@
 import type { PlazoDeProveedor } from "@gestion/contracts";
+import { typedCostMinor } from "../lib/lot-cost";
 import { inputMinor } from "./api";
 export type ReceiptDebtDraft = {
   enabled: boolean;
@@ -138,4 +139,17 @@ export function receiptDebtBody(
         ...(reparto && reparto.length > 1 ? { dues: reparto } : {}),
       }
     : undefined;
+}
+/** Centavos como los escribe el campo del importe: 1350000 → "13500,00". */
+export const minorComoTexto = (minor: bigint) =>
+  `${minor / 100n},${String(minor % 100n).padStart(2, "0")}`;
+/** Lo que cuesta un ingreso de Inventario; 0 mientras falta un dato (SISTEMA-211). */
+export function importeDeIngreso(cantidad: string, costo: string): bigint {
+  const unidades = Number(cantidad);
+  if (!Number.isSafeInteger(unidades) || unidades <= 0) return 0n;
+  try {
+    return BigInt(unidades) * BigInt(typedCostMinor(costo));
+  } catch {
+    return 0n;
+  }
 }

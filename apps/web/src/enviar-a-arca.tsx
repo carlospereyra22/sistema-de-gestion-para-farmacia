@@ -6,6 +6,7 @@ import type {
   SaleFiscalOptions,
 } from "@gestion/contracts";
 import { Ayuda } from "./ayuda";
+import { useTaparDetalle } from "./lib/tapar-detalle";
 import { Boton } from "./boton";
 import { ConsumerFiscalFields } from "./consumer-fiscal-fields";
 import { ProductFilterSelect } from "./product-filter-select";
@@ -110,8 +111,9 @@ function ConfirmarEnvio({
   onSent: () => void;
 }) {
   const id = useId();
-  // <dialog> modal propio: queda delante del detalle de la venta.
+  // <dialog> modal propio: mientras está, el detalle no se ve.
   const dialog = useRef<HTMLDialogElement>(null);
+  useTaparDetalle();
   const pending = useRef(false);
   const [opciones, setOpciones] = useState<SaleFiscalOptions>(
     defaultSaleFiscalOptions,

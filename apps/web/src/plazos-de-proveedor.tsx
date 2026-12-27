@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { CalendarClock, Plus, Save, Trash2, X } from "lucide-react";
-import type { TipoDePlazo } from "@gestion/contracts";
+import { CalendarClock, Check, Plus, Save, Trash2, X } from "lucide-react";
+import type { PlazoDeProveedor, TipoDePlazo } from "@gestion/contracts";
 
 import { Boton } from "./boton";
 import {
@@ -36,12 +36,19 @@ export function PlazosDeProveedor({
   proveedor,
   onCerrar,
   onGuardado,
+  onListo,
 }: {
   token: string;
   organizationId: string;
-  proveedor: Party;
+  proveedor: Pick<Party, "name" | "accountTermDays" | "plazos"> &
+    Partial<Party>;
   onCerrar: () => void;
-  onGuardado: () => void;
+  onGuardado?: () => void;
+  /**
+   * Desde «Editar proveedor» (SISTEMA-211): devuelve la lista y se guarda junto
+   * con el resto de la ficha.
+   */
+  onListo?: (plazos: PlazoDeProveedor[]) => void;
 }) {
   const t = useTextosDelRubro();
   const [filas, setFilas] = useState<Fila[]>(() =>
@@ -78,14 +85,15 @@ export function PlazosDeProveedor({
       const leido = leerPlazos(filas);
       if ("error" in leido) return setError(leido.error);
       setError("");
+      if (onListo) return onListo(leido.plazos);
       try {
         await guardarPlazosDeProveedor(
           token,
           organizationId,
-          proveedor,
+          proveedor as Party,
           leido.plazos,
         );
-        onGuardado();
+        onGuardado?.();
       } catch (causa) {
         setError(
           causa instanceof Error
@@ -100,7 +108,7 @@ export function PlazosDeProveedor({
   return (
     <PayableDialog
       icono={<CalendarClock size={20} />}
-      title={`Plazos por producto · ${proveedor.name}`}
+      title={`Plazos por producto${proveedor.name ? ` · ${proveedor.name}` : ""}`}
       onClose={() => {
         if (!enviando) onCerrar();
       }}
@@ -108,6 +116,7 @@ export function PlazosDeProveedor({
       <form
         onSubmit={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           void guardar();
         }}
       >
@@ -244,10 +253,10 @@ export function PlazosDeProveedor({
           <Boton
             type="submit"
             variante="primario"
-            icono={<Save size={15} />}
+            icono={onListo ? <Check size={15} /> : <Save size={15} />}
             disabled={enviando}
           >
-            {enviando ? "Guardando…" : "Guardar plazos"}
+            {onListo ? "Listo" : enviando ? "Guardando…" : "Guardar plazos"}
           </Boton>
         </footer>
       </form>

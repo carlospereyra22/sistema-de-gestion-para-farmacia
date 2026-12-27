@@ -79,6 +79,18 @@ describe("detalle de una venta", () => {
     expect(html).toContain("Imprimir comprobante");
   });
 
+  it("con nota de crédito, el botón la abre y ya no se ofrece anular", () => {
+    expect(ver()).not.toContain("Ver nota de crédito");
+    const html = ver({ notasCredito: 1 });
+    expect(html).toContain("Ver nota de crédito");
+    expect(html).not.toContain("Anular venta");
+    expect(ver({ notasCredito: 2 })).toContain("Ver 2 notas de crédito");
+    // Verla no pide permiso para devolver.
+    expect(ver({ notasCredito: 1 }, { puedeDevolver: false })).toContain(
+      "Ver nota de crédito",
+    );
+  });
+
   it("anulada: sólo se imprime", () => {
     const html = ver({ status: "CANCELLED" });
     expect(html).toContain("Anulada");

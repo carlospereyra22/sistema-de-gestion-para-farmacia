@@ -65,6 +65,14 @@ export const FORMA_DE_PAGO = {
   MERCADO_PAGO: "Mercado Pago",
 } as const;
 
+/** Lo que se dice al terminar cada paso, al lado de los botones. */
+const LISTO: Record<DecisionPedido, string> = {
+  confirmar:
+    "Pedido confirmado: el cliente ya lo ve así. Cuando se lo entregues, volvé a abrirlo y marcalo entregado.",
+  entregar: "Pedido entregado.",
+  rechazar: "Pedido rechazado: el cliente ya lo ve así.",
+};
+
 export function EstadoPedidoEtiqueta({
   estado,
   para,
@@ -109,6 +117,9 @@ export function DetallePedidoCatalogo({
   // Rechazar pide el motivo; entregar una transferencia sin controlar,
   // confirmar que ya se cobró (SISTEMA-179).
   const [paso, setPaso] = useState<"rechazar" | "cobro">();
+  // Lo que se acaba de hacer: se avisa, y el botón que queda bajo el mouse es
+  // «Listo», no el paso siguiente (SISTEMA-211, pedido del usuario).
+  const [hecho, setHecho] = useState<DecisionPedido>();
   const [nota, setNota] = useState("");
   const [posicion, setPosicion] = useState("");
   const { enviando, unaVez } = useUnaVez();
@@ -137,6 +148,10 @@ export function DetallePedidoCatalogo({
   );
   const elegirCuenta =
     transferenciaSinControlar && faltaElegirCuenta(pedido, cuentas);
+  const decidir = async (accion: DecisionPedido, motivo?: string) => {
+    await onDecidir(accion, motivo);
+    setHecho(accion);
+  };
   const entregarCobrado = async () => {
     if (elegirCuenta && acceso)
       acceso.onActualizado(
@@ -147,7 +162,7 @@ export function DetallePedidoCatalogo({
           Number(posicion),
         ),
       );
-    await onDecidir("entregar");
+    await decidir("entregar");
   };
 
   const entregado = pedido.status === "DELIVERED";
@@ -166,7 +181,28 @@ export function DetallePedidoCatalogo({
       subtitulo={`${fechaYHora(pedido.createdAt)} · Catálogo online`}
       onClose={onClose}
       pie={
-        canManage && porResolver ? (
+        hecho && !paso ? (
+          <div className="space-y-3">
+            <AvisoDeDetalle
+              tono="bien"
+              role="status"
+              icono={<Check size={16} aria-hidden />}
+            >
+              {LISTO[hecho]}
+            </AvisoDeDetalle>
+            <div className="flex justify-end">
+              <Boton
+                // El botón que se tocó ya no está: el foco sigue acá.
+                autoFocus
+                variante="primario"
+                icono={<Check size={15} />}
+                onClick={onClose}
+              >
+                Listo
+              </Boton>
+            </div>
+          </div>
+        ) : canManage && porResolver ? (
           paso === "cobro" ? (
             <div className="space-y-3">
               <p className="text-sm text-slate-700">
@@ -238,7 +274,7 @@ export function DetallePedidoCatalogo({
                   variante="peligro"
                   icono={<Ban size={15} />}
                   disabled={enviando}
-                  onClick={() => intentar(() => onDecidir("rechazar", nota))}
+                  onClick={() => intentar(() => decidir("rechazar", nota))}
                 >
                   Rechazar pedido
                 </Boton>
@@ -265,7 +301,7 @@ export function DetallePedidoCatalogo({
                     pedido.paymentStatus === "ESPERANDO_PAGO" ||
                     pedido.paymentStatus === "REVISAR"
                   }
-                  onClick={() => intentar(() => onDecidir("confirmar"))}
+                  onClick={() => intentar(() => decidir("confirmar"))}
                 >
                   Confirmar pedido
                 </Boton>
@@ -277,7 +313,7 @@ export function DetallePedidoCatalogo({
                   onClick={() =>
                     transferenciaSinControlar
                       ? setPaso("cobro")
-                      : intentar(() => onDecidir("entregar"))
+                      : intentar(() => decidir("entregar"))
                   }
                 >
                   Marcar entregado

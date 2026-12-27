@@ -223,3 +223,15 @@ o diferencias de precio. Antes no existían (era la "etapa 4" de este documento)
 - «Usar el plazo de cada producto» se puede destildar para dejar una sola fecha.
 - La API recibe `debt.dues` (hasta 36, `{ dueOn, amountMinor }`), que tienen que sumar `debt.amountMinor`. Sin `dues` sigue como antes, con `dueOn`. También viaja en las compras hechas sin conexión.
 - Reglas en `apps/web/src/supplier-payables/receipt-debt-rules.ts` (`repartirPorPlazo`).
+
+## Deuda al recibir desde Inventario (27/12/2026, SISTEMA-211)
+
+Pedido del usuario: «si cargo un pedido que hice a un proveedor desde Inventario y con ese proveedor tengo cuenta corriente, no me lo deja en Cuentas por pagar». Hasta acá sólo lo hacía Compras.
+
+- **En pantalla**: Inventario → Recibir muestra el mismo recuadro que Compras, «Registrar deuda de esta entrega». Viene tildado si el proveedor tiene cuenta corriente, con cantidad × costo y el vencimiento según su plazo o el de ese producto. El importe y la fecha se pueden cambiar, o destildarlo si ya está pagado. Al confirmar dice cuánto quedó debiendo y lleva a Cuentas por pagar.
+- **Una deuda por ingreso**: Inventario carga de a un producto, así que una entrega de diez productos deja diez deudas. Para una sola por factura se usa Compras → Compra directa.
+- **Sin costo** (una bonificación) se recibe sin deuda.
+- **API**: `POST inventory/receipts` acepta `debt: { operationId, amountMinor, dueOn, dues? }`. El stock, la deuda y la auditoría van en una transacción: si algo falla no queda ninguno. `operationId` lo pone la PC y evita que un reintento sume o deba dos veces. Pide `PAYABLE_MANAGE` además de `INVENTORY_MANAGE`; sin ese permiso el recuadro no aparece y se recibe igual, sin deuda.
+- **Sin internet**: la deuda viaja con el ingreso y queda con la fecha en que se recibió.
+- La deuda no lleva `purchaseId` ni `receiptId`; la referencia dice «Inventario · 5 × producto». Contabilidad la toma como cualquier factura de proveedor.
+- Los ingresos anteriores a este cambio no generan deuda solos: se cargan con «Registrar deuda».

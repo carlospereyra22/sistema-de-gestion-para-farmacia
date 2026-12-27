@@ -42,6 +42,7 @@ import {
 import { fechaYHora, pesos } from "./lib/finanzas";
 import type { VentaDelHistorial } from "./lib/historial-con-pendientes";
 import { facturaRechazada, numeroDeVenta } from "./lib/numero-venta";
+import { useTaparDetalle } from "./lib/tapar-detalle";
 import { useUnaVez } from "./lib/una-vez";
 import { NotaCreditoBoton } from "./nota-credito-dialogo";
 import { ReintentarFactura } from "./reintentar-factura";
@@ -149,7 +150,8 @@ export function DetalleDeVenta({
       onClose={onClose}
       pie={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {vigente && !porEnviar && puedeAnular ? (
+          {/* Con una nota de crédito ya no se puede anular (lo rechaza la API). */}
+          {vigente && !porEnviar && puedeAnular && !sale.notasCredito ? (
             <Boton
               variante="peligro"
               icono={<Ban size={15} />}
@@ -163,15 +165,14 @@ export function DetalleDeVenta({
             <>
               {/* Devolución de toda la venta o de productos, con la plata y el
                 stock (SISTEMA-110). */}
-              {puedeDevolver ? (
-                <NotaCreditoBoton
-                  token={token}
-                  organizationId={organizationId}
-                  branchId={branchId}
-                  sale={sale}
-                  onDone={onCreditNote}
-                />
-              ) : null}
+              <NotaCreditoBoton
+                token={token}
+                organizationId={organizationId}
+                branchId={branchId}
+                sale={sale}
+                puedeDevolver={puedeDevolver}
+                onDone={onCreditNote}
+              />
               <EnviarAArca
                 token={token}
                 organizationId={organizationId}
@@ -466,6 +467,7 @@ function AnularVenta({
   // Con autoFocus el foco se pedía antes de abrirse la ventana y quedaba en la X.
   const campo = useRef<HTMLInputElement>(null);
   useEffect(() => campo.current?.focus(), []);
+  useTaparDetalle();
   const mercadoPago = cobroDeVenta(sale).partes.find(
     ({ method }) => method === "MERCADO_PAGO",
   );

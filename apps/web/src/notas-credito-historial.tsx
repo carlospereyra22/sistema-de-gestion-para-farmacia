@@ -1,37 +1,24 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
-import { createPortal } from "react-dom";
-import {
-  FileMinus2,
-  FileText,
-  Printer,
-  RotateCcw,
-  Search,
-  UserRound,
-  X,
-} from "lucide-react";
-import { Boton } from "./boton";
+import { FileText, Search, UserRound } from "lucide-react";
 import { Pagination } from "./pagination";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SelectorFecha } from "./selector-fecha";
 import { SinRespuesta } from "./sin-respuesta";
-import { useImpresionNota } from "./nota-credito-impresion";
 import {
-  enviarNotaCredito,
   listarNotasCredito,
   type FiltroNotasCredito,
   type NotaCreditoListada,
 } from "./lib/api";
 import {
   comprobanteNota,
-  estadoFiscal,
   estadoNota,
   mercaderiaNota,
-  metodoDevolucion,
   resumenDevolucion,
 } from "./lib/nota-credito";
 import { EstadoDeFila } from "./estado-de-fila";
+import { DetalleDeNota } from "./nota-credito-detalle";
 
 const POR_PAGINA = 10;
 const TONO_DE_FILA = {
@@ -331,7 +318,7 @@ export function NotasCreditoHistorial({
         onChange={setPage}
       />
       {seleccionada && (
-        <DetalleNota
+        <DetalleDeNota
           token={token}
           organizationId={organizationId}
           branchId={branchId}
@@ -341,247 +328,5 @@ export function NotasCreditoHistorial({
         />
       )}
     </>
-  );
-}
-
-function DetalleNota({
-  token,
-  organizationId,
-  branchId,
-  nota,
-  onClose,
-  onCambio,
-}: {
-  token: string;
-  organizationId: string;
-  branchId: string;
-  nota: NotaCreditoListada;
-  onClose: () => void;
-  onCambio: () => void;
-}) {
-  const id = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const pending = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const { imprimir, marco } = useImpresionNota({
-    token,
-    organizationId,
-    branchId,
-    onError: setError,
-  });
-  useEffect(() => {
-    const element = dialog.current;
-    if (element && !element.open) element.showModal();
-    return () => {
-      if (element?.open) element.close();
-    };
-  }, []);
-  const correr = async (accion: () => Promise<void>) => {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      await accion();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "No se pudo completar.",
-      );
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
-  };
-  const comprobante = comprobanteNota(nota);
-  const mercaderia = mercaderiaNota(nota);
-  const fiscal = nota.fiscal ? estadoFiscal(nota.fiscal) : null;
-  const imprimible = !nota.fiscal || nota.fiscal.status === "AUTHORIZED";
-  const dato = (titulo: string, valor: string, detalle?: string) => (
-    <div className="rounded-xl border border-slate-200 bg-white p-3">
-      <p className="text-[11px] text-slate-500">{titulo}</p>
-      <p className="mt-0.5 text-sm font-semibold text-slate-800">{valor}</p>
-      {detalle && <p className="text-xs text-slate-500">{detalle}</p>}
-    </div>
-  );
-  return createPortal(
-    <dialog
-      ref={dialog}
-      aria-labelledby={`${id}-titulo`}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!pending.current) onClose();
-      }}
-      className="m-auto max-h-[90dvh] w-[min(680px,calc(100%-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl backdrop:bg-velo/40 open:flex open:flex-col"
-    >
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-        <div className="flex items-center gap-3">
-          <span className="grid size-9 place-items-center rounded-lg bg-marca-970 text-marca-535">
-            <FileMinus2 size={18} aria-hidden />
-          </span>
-          <div>
-            <h2 id={`${id}-titulo`} className="text-base font-semibold">
-              {comprobante.texto === "Nota interna"
-                ? `Nota interna ${comprobante.codigo}`
-                : comprobante.texto}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {fechaYHora(nota.createdAt)}
-              {nota.actorName ? ` · ${nota.actorName}` : ""} · Venta{" "}
-              <span className="font-mono">
-                {nota.sale.id.slice(0, 8).toUpperCase()}
-              </span>
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={busy}
-          aria-label="Cerrar detalle de la nota"
-          className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
-        >
-          <X size={18} aria-hidden />
-        </button>
-      </header>
-
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-        <div className="grid gap-3 sm:grid-cols-3">
-          {dato("Total acreditado", pesos(nota.totalMinor))}
-          {dato(
-            "Devolución",
-            BigInt(nota.refundMinor) > 0n
-              ? pesos(nota.refundMinor)
-              : pesos(nota.accountMinor),
-            [
-              BigInt(nota.refundMinor) > 0n
-                ? metodoDevolucion(nota.refundMethod)
-                : "",
-              BigInt(nota.accountMinor) > 0n
-                ? `Cuenta corriente ${pesos(nota.accountMinor)}`
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          )}
-          {dato(
-            "Mercadería",
-            mercaderia.texto,
-            `${mercaderia.unidades} unidad${mercaderia.unidades === 1 ? "" : "es"}`,
-          )}
-        </div>
-
-        <div className="overflow-hidden rounded-xl border border-slate-200">
-          <div className="grid grid-cols-[minmax(0,1fr)_56px_120px] gap-3 border-b border-slate-100 bg-slate-50 px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-            <span>Producto</span>
-            <span className="text-center">Cant.</span>
-            <span className="text-right">Importe</span>
-          </div>
-          <ul className="max-h-[36dvh] divide-y divide-slate-100 overflow-y-auto">
-            {nota.items.map((item) => (
-              <li
-                key={item.saleItemId}
-                className="grid grid-cols-[minmax(0,1fr)_56px_120px] items-center gap-3 px-4 py-2 text-sm"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate" title={item.name}>
-                    {item.name}
-                  </span>
-                  <span className="text-xs text-slate-500">
-                    {item.restocked ? "Volvió al stock" : "Quedó apartada"}
-                  </span>
-                </span>
-                <span className="text-center tabular-nums">
-                  {item.quantity}
-                </span>
-                <span className="text-right font-semibold tabular-nums">
-                  {pesos(item.amountMinor)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="rounded-xl bg-slate-50 p-3 text-sm">
-          <p className="text-[11px] text-slate-500">Motivo</p>
-          <p className="mt-0.5 text-slate-700">{nota.reason}</p>
-        </div>
-
-        {nota.fiscal && fiscal && (
-          <div
-            className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${fiscal.tono === "bien" ? "border-emerald-100 bg-emerald-50 text-emerald-800" : fiscal.tono === "error" ? "border-rose-100 bg-rose-50 text-rose-800" : "border-amber-100 bg-amber-50 text-amber-900"}`}
-          >
-            <FileText size={16} aria-hidden className="mt-0.5 shrink-0" />
-            <div>
-              <p className="font-semibold">
-                {fiscal.texto}
-                {comprobante.prueba ? " · prueba, sin validez fiscal" : ""}
-              </p>
-              {nota.fiscal.cae && (
-                <p className="text-xs">CAE {nota.fiscal.cae}</p>
-              )}
-              {nota.fiscal.status !== "AUTHORIZED" && nota.fiscal.detail && (
-                <p className="text-xs">{nota.fiscal.detail}</p>
-              )}
-            </div>
-          </div>
-        )}
-        {error && (
-          <p
-            role="alert"
-            className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700"
-          >
-            {error}
-          </p>
-        )}
-      </div>
-
-      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
-        {nota.fiscal && nota.fiscal.status !== "AUTHORIZED" && (
-          <Boton
-            variante="suave"
-            icono={<RotateCcw size={15} aria-hidden />}
-            disabled={busy}
-            onClick={() =>
-              void correr(async () => {
-                await enviarNotaCredito(
-                  token,
-                  organizationId,
-                  branchId,
-                  nota.saleId,
-                  nota.id,
-                  nota.fiscal?.status === "REJECTED",
-                );
-                onCambio();
-              })
-            }
-          >
-            {nota.fiscal.status === "REJECTED"
-              ? "Volver a emitir"
-              : "Consultar ARCA"}
-          </Boton>
-        )}
-        <Boton
-          icono={<X size={15} aria-hidden />}
-          tecla="Esc"
-          disabled={busy}
-          onClick={onClose}
-        >
-          Cerrar
-        </Boton>
-        {imprimible && (
-          <Boton
-            variante="primario"
-            icono={<Printer size={15} aria-hidden />}
-            disabled={busy}
-            onClick={() => void correr(() => imprimir(nota))}
-          >
-            Imprimir
-          </Boton>
-        )}
-      </footer>
-      {marco}
-    </dialog>,
-    document.body,
   );
 }

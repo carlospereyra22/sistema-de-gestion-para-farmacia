@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Ban, Check, Clock, PackageCheck, X } from "lucide-react";
+import { Ban, Check, Clock, FileMinus2, PackageCheck, X } from "lucide-react";
 
 const TONOS = {
   verde: { recuadro: "bg-emerald-50 text-emerald-700", Icono: Check },
@@ -12,6 +12,19 @@ export type TonoDeEstado = keyof typeof TONOS;
 
 /** Entregado: terminó, no sólo está confirmado. */
 export const ICONO_ENTREGADO = <PackageCheck size={16} />;
+
+/**
+ * Una venta con notas de crédito: en ámbar y con su ícono, para que se
+ * distinga del resto de la lista de una mirada (SISTEMA-211).
+ */
+export const ICONO_NOTA_DE_CREDITO = <FileMinus2 size={16} />;
+export function ConNotaDeCredito({ cuantas }: { cuantas: number }) {
+  return (
+    <span className="mt-0.5 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">
+      {cuantas === 1 ? "1 nota de crédito" : `${cuantas} notas de crédito`}
+    </span>
+  );
+}
 
 /**
  * El estado en la fila de un listado (SISTEMA-211): el ícono en su recuadro de

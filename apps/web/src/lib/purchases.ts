@@ -221,3 +221,14 @@ export function purchaseLineMinor(
     return 0;
   return quantity * unitCostMinor;
 }
+
+/** Primero las del proveedor elegido, que son las que pueden haber llegado. */
+export function primeroLasDelProveedor<T extends { supplierId: string }>(
+  compras: T[],
+  proveedorId: string,
+): T[] {
+  return [
+    ...compras.filter((compra) => compra.supplierId === proveedorId),
+    ...compras.filter((compra) => compra.supplierId !== proveedorId),
+  ];
+}

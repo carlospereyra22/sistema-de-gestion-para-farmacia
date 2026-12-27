@@ -70,6 +70,16 @@ import { externalGtin } from "./lib/external-product";
 import { ProductFilterSelect } from "./product-filter-select";
 import { productoPorCodigoEn } from "./lib/equivalent-barcodes";
 import { SuppliersWorkspace } from "./suppliers-workspace";
+import { ars, dateLabel } from "./supplier-payables/api";
+import { ReceiptDebtFields } from "./supplier-payables/receipt-debt";
+import {
+  importeDeIngreso,
+  minorComoTexto,
+  receiptDebtBody,
+  repartirPorPlazo,
+  suggestedDebt,
+  type ReceiptDebtDraft,
+} from "./supplier-payables/receipt-debt-rules";
 import { CustomersWorkspace } from "./customers-workspace";
 import { InventoryPendingPurchase } from "./inventory-pending-purchase";
 import {
@@ -247,7 +257,11 @@ import { NotasCreditoHistorial } from "./notas-credito-historial";
 import { Transferencias } from "./transferencias";
 import { SelectorFecha } from "./selector-fecha";
 import { opcionesClientes } from "./lib/nota-credito";
-import { EstadoDeFila } from "./estado-de-fila";
+import {
+  ConNotaDeCredito,
+  EstadoDeFila,
+  ICONO_NOTA_DE_CREDITO,
+} from "./estado-de-fila";
 import { DetalleDeVenta } from "./venta-detalle";
 import { AhorroDeVentaDetalle } from "./sale-detail-offers";
 import { TooltipFlotante } from "./tooltip-flotante";
@@ -2865,6 +2879,9 @@ export function WorkspaceShell({
                   "INVENTORY_MANAGE",
                 )}
                 puedeCargarStock={permissionCodes.includes("INVENTORY_MANAGE")}
+                puedeCrearProveedor={permissionCodes.includes(
+                  "SUPPLIER_MANAGE",
+                )}
                 puedeCambiarPrecios={permissionCodes.includes("CATALOG_PRICE")}
                 onCreateOffer={
                   permissionCodes.includes("OFFER_MANAGE")
@@ -3042,6 +3059,16 @@ export function WorkspaceShell({
                 datoDeLaCola={datoDeLaCola}
                 onPosicionCola={moverColaDelAsistente}
                 puedeAjustar={permissionCodes.includes("INVENTORY_ADJUST")}
+                puedeRegistrarDeuda={permissionCodes.includes("PAYABLE_MANAGE")}
+                onCuentasPorPagar={
+                  puedeVer("Cuentas por pagar")
+                    ? (deudaId) => {
+                        if (deudaId)
+                          setPayableInvoice({ id: deudaId, conNota: false });
+                        setPage("Cuentas por pagar");
+                      }
+                    : undefined
+                }
                 token={accessToken!}
                 organizationId={organizationId!}
                 branchId={branchId}
@@ -4025,7 +4052,13 @@ function Inventory({
   datoDeLaCola,
   onPosicionCola,
   puedeAjustar = true,
+  puedeRegistrarDeuda = false,
+  onCuentasPorPagar,
 }: {
+  /** Dejar la deuda con el proveedor al recibir (PAYABLE_MANAGE, SISTEMA-211). */
+  puedeRegistrarDeuda?: boolean;
+  /** Con la deuda recién registrada, la abre. */
+  onCuentasPorPagar?: (deudaId?: string) => void;
   /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
   revisionDeDatos?: string;
   inicio: InicioInventario;
@@ -4479,6 +4512,29 @@ function Inventory({
         ),
       );
   }, [organizationId, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // La deuda del ingreso (SISTEMA-211): lo mismo que al recibir una compra. Se
+  // propone según la cuenta corriente y el plazo del proveedor.
+  const [deudaElegida, setDeudaElegida] = useEnPantalla<
+    ReceiptDebtDraft | undefined
+  >("inventario.recibir.deuda", undefined);
+  const claveDelIngreso = useRef(crypto.randomUUID());
+  const deudaRecibida = useRef<string>(undefined);
+  const [recibido, setRecibido] = useState("");
+  const proveedorDelIngreso = suppliers.find((s) => s.id === receiveSupplierId);
+  const deuda = deudaElegida ?? suggestedDebt(proveedorDelIngreso);
+  const importeDelIngreso = importeDeIngreso(quantity, cost);
+  const vencimientosDelIngreso = repartirPorPlazo(
+    deuda,
+    minorComoTexto(importeDelIngreso),
+    [{ productId, minor: importeDelIngreso }],
+    proveedorDelIngreso,
+    (id) => productoPorId(products, id),
+  );
+  const elegirProveedorDelIngreso = (id: string) => {
+    setReceiveSupplierId(id);
+    // Otro proveedor, otras condiciones.
+    if (id !== receiveSupplierId) setDeudaElegida(undefined);
+  };
   const focusScanner = () => {
     window.requestAnimationFrame(() => scannerInputRef.current?.focus());
   };
@@ -4565,6 +4621,7 @@ function Inventory({
     setScanError(false);
     if (inventoryMode === "receive") {
       setProductId(product.id);
+      setRecibido("");
       setScanStatus(`${product.name} seleccionado.`);
       if (!quantity) setQuantity("1");
       window.requestAnimationFrame(enfocarLoteOCantidad);
@@ -4638,7 +4695,9 @@ function Inventory({
   const receiveLot = (lot: StockLot, supplierId?: string) => {
     setInventoryMode("receive");
     setProductId(lot.productId);
-    setReceiveSupplierId(supplierId ?? inventoryDefaultAdjustSupplier(lot));
+    elegirProveedorDelIngreso(
+      supplierId ?? inventoryDefaultAdjustSupplier(lot),
+    );
     pickReceiveLot(lot);
     setScanStatus("");
     setScanError(false);
@@ -4826,16 +4885,43 @@ function Inventory({
   const { enviando, unaVez } = useUnaVez();
   const save = async () => {
     try {
-      await receiveStock(token, organizationId, branchId, {
-        productId,
-        supplierId:
-          receiveSupplierId === NO_SUPPLIER ? null : receiveSupplierId,
-        lotNumber: recibeSinLote ? LOTE_INTERNO : lotNumber,
-        quantity: Number(quantity),
-        unitCostMinor: Number(typedCostMinor(cost)),
-        expiresAt: recibeSinVencimiento ? undefined : expiresAt || undefined,
-      });
+      // Sin costo (una bonificación) no hay nada para deber.
+      const conDeuda =
+        puedeRegistrarDeuda &&
+        proveedorDelIngreso &&
+        (importeDelIngreso > 0n || deuda.amount)
+          ? receiptDebtBody(
+              deuda,
+              minorComoTexto(importeDelIngreso),
+              vencimientosDelIngreso,
+            )
+          : undefined;
+      deudaRecibida.current = await receiveStock(
+        token,
+        organizationId,
+        branchId,
+        {
+          productId,
+          supplierId:
+            receiveSupplierId === NO_SUPPLIER ? null : receiveSupplierId,
+          lotNumber: recibeSinLote ? LOTE_INTERNO : lotNumber,
+          quantity: Number(quantity),
+          unitCostMinor: Number(typedCostMinor(cost)),
+          expiresAt: recibeSinVencimiento ? undefined : expiresAt || undefined,
+          ...(conDeuda
+            ? { debt: { ...conDeuda, operationId: claveDelIngreso.current } }
+            : {}),
+        },
+      );
+      claveDelIngreso.current = crypto.randomUUID();
       clearReceiveItem();
+      // La misma entrega: sigue igual, menos el importe corregido a mano.
+      setDeudaElegida((actual) => actual && { ...actual, amount: undefined });
+      setRecibido(
+        conDeuda
+          ? `Quedó una deuda de ${ars(conDeuda.amountMinor)} con ${proveedorDelIngreso!.name}${conDeuda.dueOn ? `, vence ${dateLabel(conDeuda.dueOn)}` : ", sin vencimiento"}.`
+          : "",
+      );
       setScanStatus("Recepción registrada. Escaneá el siguiente producto.");
       done();
       avanzarCola(true);
@@ -4911,7 +4997,8 @@ function Inventory({
   };
   return (
     <div className="workspace-split grid gap-6">
-      <div className="min-w-0 self-start space-y-3">
+      {/* Los dos bloques empiezan y terminan a la misma altura (SISTEMA-211). */}
+      <div className="flex min-w-0 flex-col gap-3">
         {splitLot && splitProduct && (
           <ProductSplitDialog
             token={token}
@@ -5010,7 +5097,7 @@ function Inventory({
           </p>
         )}
       </div>
-      <div>
+      <div className="flex min-w-0 flex-col">
         {cola && renglonCola ? (
           <section
             aria-label="Lo que leyó el asistente"
@@ -5046,327 +5133,369 @@ function Inventory({
             </div>
           </section>
         ) : null}
-        <div
-          className={`mb-3 grid ${puedeAjustar ? "grid-cols-3" : "grid-cols-2"} rounded-lg border border-slate-200 bg-white p-1`}
-        >
-          {[
-            ["receive", "Recibir"],
-            ["adjust", "Ajustar"],
-            ["return", "Devolver"],
-          ]
-            .filter(([mode]) => mode !== "adjust" || puedeAjustar)
-            .map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() =>
-                  setInventoryMode(mode as "receive" | "adjust" | "return")
-                }
-                className={`rounded-md px-2 py-2 text-xs font-semibold transition ${
-                  inventoryMode === mode
-                    ? "bg-teal-700 text-white shadow-sm"
-                    : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-        </div>
-        {inventoryMode === "receive" ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void unaVez(save);
-            }}
-            className="inventory-side-form border bg-white p-5"
+        <div className="flex grow flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div
+            className={`grid ${puedeAjustar ? "grid-cols-3" : "grid-cols-2"} gap-1 border-b border-slate-100 p-2`}
           >
-            <h2 className="font-semibold">Recibir mercadería</h2>
-            <InventoryScanField
-              value={scannedCode}
-              status={scanStatus}
-              error={scanError}
-              inputRef={scannerInputRef}
-              onChange={(value) => {
-                setScannedCode(value);
-                setScanStatus("");
-                setScanError(false);
-              }}
-              onSubmit={selectScannedProduct}
-            />
-            <InventorySearchSelect
-              label="Proveedor"
-              value={receiveSupplierId}
-              options={[noSupplierOption, ...supplierOptions]}
-              placeholder="Elegí el proveedor"
-              onChange={setReceiveSupplierId}
-            />
-            <InventorySearchSelect
-              label="Producto"
-              value={productId}
-              options={productOptions}
-              onQueryChange={buscarProducto}
-              onChange={(id) => {
-                setProductId(id);
-                setScanStatus("");
-                setScanError(false);
-                if (id) window.requestAnimationFrame(enfocarLoteOCantidad);
-              }}
-            />
-            {recibeSinLote ? (
-              <p className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                {recibeSinVencimiento
-                  ? "Este producto no lleva lote ni vencimiento."
-                  : "Este producto no lleva lote."}
-              </p>
-            ) : (
-              <InventoryLotInput
-                value={lotNumber}
-                lots={receiveLots}
-                productSelected={Boolean(productId)}
-                onChange={setLotNumber}
-                onPick={pickReceiveLot}
-                inputRef={lotInputRef}
-              />
-            )}
-            <Input
-              label="Cantidad"
-              type="number"
-              value={quantity}
-              onChange={setQuantity}
-              inputRef={receiveQuantityInputRef}
-            />
-            <MoneyInput
-              label="Costo unitario"
-              value={cost}
-              onChange={setCost}
-            />
-            {costFromProduct !== null && cost && (
-              <p className="mt-1 text-xs text-slate-500">
-                {(() => {
-                  try {
-                    return typedCostMinor(cost) === costFromProduct;
-                  } catch {
-                    return false;
+            {[
+              ["receive", "Recibir"],
+              ["adjust", "Ajustar"],
+              ["return", "Devolver"],
+            ]
+              .filter(([mode]) => mode !== "adjust" || puedeAjustar)
+              .map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() =>
+                    setInventoryMode(mode as "receive" | "adjust" | "return")
                   }
-                })()
-                  ? "Costo cargado en Productos."
-                  : `Distinto del cargado en Productos (${money(costFromProduct)}): al confirmar, éste pasa a ser el costo actual.`}
-              </p>
-            )}
-            {/* Por mes y año, como en Compras: los lotes vencen a fin de mes. */}
-            {recibeSinVencimiento ? null : (
-              <div className="mt-4 block text-sm">
-                <span aria-hidden="true">Vencimiento</span>
-                <div className="mt-1">
-                  <SelectorVencimiento
-                    label="Vencimiento"
-                    value={expiresAt}
-                    onChange={setExpiresAt}
-                    className="h-10 w-full border px-3"
-                  />
-                </div>
-              </div>
-            )}
-            <InventoryFormActions
-              submitLabel="Confirmar recepción"
-              enviando={enviando}
-              canClear={Boolean(
-                receiveSupplierId ||
-                productId ||
-                scannedCode ||
-                lotNumber ||
-                quantity ||
-                cost ||
-                expiresAt,
-              )}
-              onClear={() => {
-                clearReceiveItem();
-                setReceiveSupplierId("");
-                focusScanner();
+                  className={`rounded-md px-2 py-2 text-xs font-semibold transition ${
+                    inventoryMode === mode
+                      ? "bg-teal-700 text-white shadow-sm"
+                      : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+          </div>
+          {inventoryMode === "receive" ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void unaVez(save);
               }}
-            />
-            {/* Va al final: su alto varía y no debe correr los campos. */}
-            <InventoryPendingPurchase
-              token={token}
-              organizationId={organizationId}
-              branchId={branchId}
-              productId={productId}
-              onOpen={onPurchase}
-            />
-          </form>
-        ) : null}
-        {inventoryMode === "adjust" ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void unaVez(adjust);
-            }}
-            className="inventory-side-form border bg-white p-5"
-          >
-            <h2 className="font-semibold">Ajuste de stock</h2>
-            <InventoryScanField
-              value={scannedCode}
-              status={scanStatus}
-              error={scanError}
-              inputRef={scannerInputRef}
-              onChange={(value) => {
-                setScannedCode(value);
-                setScanStatus("");
-                setScanError(false);
-              }}
-              onSubmit={selectScannedProduct}
-            />
-            <InventoryLotPicker
-              stock={stock}
-              productOptions={stockProductOptions}
-              onProductQueryChange={buscarConStock}
-              productId={adjustmentProductId}
-              lotId={adjustmentLotId}
-              lotInputRef={adjustmentLotSelectRef}
-              onProductChange={(id) => {
-                setAdjustmentProductId(id);
-                chooseAdjustmentLot("");
-              }}
-              onLotChange={(id) => {
-                chooseAdjustmentLot(id);
-                if (id)
-                  window.requestAnimationFrame(() =>
-                    adjustmentQuantityInputRef.current?.focus(),
-                  );
-              }}
-            />
-            <StockAdjustmentQuantity
-              direction={adjustmentDirection}
-              onDirectionChange={chooseAdjustmentDirection}
-              value={adjustmentQuantity}
-              onChange={setAdjustmentQuantity}
-              inputRef={adjustmentQuantityInputRef}
-            />
-            <InventorySearchSelect
-              label="Proveedor"
-              value={adjustmentSupplierId}
-              options={adjustmentSupplierOptions}
-              disabled={!adjustmentLotId}
-              placeholder={
-                adjustmentLotId ? "Elegí el proveedor" : "Elegí primero el lote"
-              }
-              onChange={setAdjustmentSupplierId}
-            />
-            {adjustmentDirection === "add" ? (
-              <StockAdjustmentCost
-                lastCostMinor={adjustmentLot?.unitCostMinor}
-                mode={adjustmentCostMode}
-                onModeChange={setAdjustmentCostMode}
-                value={adjustmentCost}
-                onChange={setAdjustmentCost}
+              className="inventory-side-form p-5"
+            >
+              <h2 className="font-semibold">Recibir mercadería</h2>
+              <InventoryScanField
+                value={scannedCode}
+                status={scanStatus}
+                error={scanError}
+                inputRef={scannerInputRef}
+                onChange={(value) => {
+                  setScannedCode(value);
+                  setScanStatus("");
+                  setScanError(false);
+                }}
+                onSubmit={selectScannedProduct}
               />
-            ) : null}
-            <Input
-              label="Motivo"
-              value={adjustmentReason}
-              onChange={setAdjustmentReason}
-            />
-            <InventoryFormActions
-              submitLabel="Registrar ajuste"
-              enviando={enviando}
-              canClear={Boolean(
-                adjustmentProductId ||
-                scannedCode ||
-                adjustmentQuantity ||
-                adjustmentReason,
+              <InventorySearchSelect
+                label="Proveedor"
+                value={receiveSupplierId}
+                options={[noSupplierOption, ...supplierOptions]}
+                placeholder="Elegí el proveedor"
+                onChange={elegirProveedorDelIngreso}
+              />
+              <InventorySearchSelect
+                label="Producto"
+                value={productId}
+                options={productOptions}
+                onQueryChange={buscarProducto}
+                onChange={(id) => {
+                  setProductId(id);
+                  setRecibido("");
+                  setScanStatus("");
+                  setScanError(false);
+                  if (id) window.requestAnimationFrame(enfocarLoteOCantidad);
+                }}
+              />
+              {recibeSinLote ? (
+                <p className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                  {recibeSinVencimiento
+                    ? "Este producto no lleva lote ni vencimiento."
+                    : "Este producto no lleva lote."}
+                </p>
+              ) : (
+                <InventoryLotInput
+                  value={lotNumber}
+                  lots={receiveLots}
+                  productSelected={Boolean(productId)}
+                  onChange={setLotNumber}
+                  onPick={pickReceiveLot}
+                  inputRef={lotInputRef}
+                />
               )}
-              onClear={() => {
-                clearAdjustForm();
-                focusScanner();
-              }}
-            />
-          </form>
-        ) : null}
-        {inventoryMode === "return" ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void unaVez(returnToSupplier);
-            }}
-            className="inventory-side-form border bg-white p-5"
-          >
-            <div>
-              <h2 className="font-semibold">Devolución a proveedor</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Da salida al lote; usalo para vencidos, daños o reclamos al
-                proveedor.
-              </p>
-            </div>
-            <InventoryScanField
-              value={scannedCode}
-              status={scanStatus}
-              error={scanError}
-              inputRef={scannerInputRef}
-              onChange={(value) => {
-                setScannedCode(value);
-                setScanStatus("");
-                setScanError(false);
-              }}
-              onSubmit={selectScannedProduct}
-            />
-            <InventoryLotPicker
-              stock={stock}
-              productOptions={stockProductOptions}
-              onProductQueryChange={buscarConStock}
-              productId={returnProductId}
-              lotId={returnLotId}
-              lotInputRef={returnLotSelectRef}
-              onProductChange={(id) => {
-                setReturnProductId(id);
-                chooseReturnLot("");
-              }}
-              onLotChange={(id) => {
-                chooseReturnLot(id);
-                if (id)
-                  window.requestAnimationFrame(() =>
-                    returnQuantityInputRef.current?.focus(),
-                  );
-              }}
-            />
-            <Input
-              label="Cantidad"
-              type="number"
-              value={returnQuantity}
-              onChange={setReturnQuantity}
-              inputRef={returnQuantityInputRef}
-            />
-            <InventorySearchSelect
-              label="Proveedor"
-              value={returnSupplierId}
-              options={returnSupplierOptions}
-              disabled={!returnLotId}
-              placeholder={
-                returnLotId ? "Elegí el proveedor" : "Elegí primero el lote"
-              }
-              onChange={setReturnSupplierId}
-            />
-            <Input
-              label="Motivo"
-              value={returnReason}
-              onChange={setReturnReason}
-            />
-            <InventoryFormActions
-              submitLabel="Confirmar devolución"
-              enviando={enviando}
-              canClear={Boolean(
-                returnProductId ||
-                scannedCode ||
-                returnQuantity ||
-                returnSupplierId ||
-                returnReason,
+              <Input
+                label="Cantidad"
+                type="number"
+                value={quantity}
+                onChange={setQuantity}
+                inputRef={receiveQuantityInputRef}
+              />
+              <MoneyInput
+                label="Costo unitario"
+                value={cost}
+                onChange={setCost}
+              />
+              {costFromProduct !== null && cost && (
+                <p className="mt-1 text-xs text-slate-500">
+                  {(() => {
+                    try {
+                      return typedCostMinor(cost) === costFromProduct;
+                    } catch {
+                      return false;
+                    }
+                  })()
+                    ? "Costo cargado en Productos."
+                    : `Distinto del cargado en Productos (${money(costFromProduct)}): al confirmar, éste pasa a ser el costo actual.`}
+                </p>
               )}
-              onClear={() => {
-                clearReturnForm();
-                focusScanner();
+              {/* Por mes y año, como en Compras: los lotes vencen a fin de mes. */}
+              {recibeSinVencimiento ? null : (
+                <div className="mt-4 block text-sm">
+                  <span aria-hidden="true">Vencimiento</span>
+                  <div className="mt-1">
+                    <SelectorVencimiento
+                      label="Vencimiento"
+                      value={expiresAt}
+                      onChange={setExpiresAt}
+                      className="h-10 w-full border px-3"
+                    />
+                  </div>
+                </div>
+              )}
+              {puedeRegistrarDeuda ? (
+                proveedorDelIngreso ? (
+                  <ReceiptDebtFields
+                    angosto
+                    value={deuda}
+                    estimated={minorComoTexto(importeDelIngreso)}
+                    reparto={vencimientosDelIngreso}
+                    onChange={setDeudaElegida}
+                  />
+                ) : (
+                  // Mismo lugar que ocupa la deuda: elegir el proveedor no corre
+                  // los botones.
+                  <p className="border-t border-slate-100 pt-3 text-xs text-slate-500">
+                    Con un proveedor elegido, podés dejar la deuda en Cuentas
+                    por pagar.
+                  </p>
+                )
+              ) : null}
+              <InventoryFormActions
+                submitLabel="Confirmar recepción"
+                enviando={enviando}
+                canClear={Boolean(
+                  receiveSupplierId ||
+                  productId ||
+                  scannedCode ||
+                  lotNumber ||
+                  quantity ||
+                  cost ||
+                  expiresAt,
+                )}
+                onClear={() => {
+                  clearReceiveItem();
+                  elegirProveedorDelIngreso("");
+                  setRecibido("");
+                  focusScanner();
+                }}
+              />
+              {/* Van al final: su alto varía y no debe correr los campos. */}
+              {recibido ? (
+                <div
+                  role="status"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
+                >
+                  <p>{recibido}</p>
+                  {onCuentasPorPagar ? (
+                    <button
+                      type="button"
+                      className="mt-1 font-medium underline"
+                      onClick={() => onCuentasPorPagar(deudaRecibida.current)}
+                    >
+                      Ver en Cuentas por pagar
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <InventoryPendingPurchase
+                token={token}
+                organizationId={organizationId}
+                branchId={branchId}
+                productId={productId}
+                supplierId={receiveSupplierId}
+                onOpen={onPurchase}
+              />
+            </form>
+          ) : null}
+          {inventoryMode === "adjust" ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void unaVez(adjust);
               }}
-            />
-          </form>
-        ) : null}
+              className="inventory-side-form p-5"
+            >
+              <h2 className="font-semibold">Ajuste de stock</h2>
+              <InventoryScanField
+                value={scannedCode}
+                status={scanStatus}
+                error={scanError}
+                inputRef={scannerInputRef}
+                onChange={(value) => {
+                  setScannedCode(value);
+                  setScanStatus("");
+                  setScanError(false);
+                }}
+                onSubmit={selectScannedProduct}
+              />
+              <InventoryLotPicker
+                stock={stock}
+                productOptions={stockProductOptions}
+                onProductQueryChange={buscarConStock}
+                productId={adjustmentProductId}
+                lotId={adjustmentLotId}
+                lotInputRef={adjustmentLotSelectRef}
+                onProductChange={(id) => {
+                  setAdjustmentProductId(id);
+                  chooseAdjustmentLot("");
+                }}
+                onLotChange={(id) => {
+                  chooseAdjustmentLot(id);
+                  if (id)
+                    window.requestAnimationFrame(() =>
+                      adjustmentQuantityInputRef.current?.focus(),
+                    );
+                }}
+              />
+              <StockAdjustmentQuantity
+                direction={adjustmentDirection}
+                onDirectionChange={chooseAdjustmentDirection}
+                value={adjustmentQuantity}
+                onChange={setAdjustmentQuantity}
+                inputRef={adjustmentQuantityInputRef}
+              />
+              <InventorySearchSelect
+                label="Proveedor"
+                value={adjustmentSupplierId}
+                options={adjustmentSupplierOptions}
+                disabled={!adjustmentLotId}
+                placeholder={
+                  adjustmentLotId
+                    ? "Elegí el proveedor"
+                    : "Elegí primero el lote"
+                }
+                onChange={setAdjustmentSupplierId}
+              />
+              {adjustmentDirection === "add" ? (
+                <StockAdjustmentCost
+                  lastCostMinor={adjustmentLot?.unitCostMinor}
+                  mode={adjustmentCostMode}
+                  onModeChange={setAdjustmentCostMode}
+                  value={adjustmentCost}
+                  onChange={setAdjustmentCost}
+                />
+              ) : null}
+              <Input
+                label="Motivo"
+                value={adjustmentReason}
+                onChange={setAdjustmentReason}
+              />
+              <InventoryFormActions
+                submitLabel="Registrar ajuste"
+                enviando={enviando}
+                canClear={Boolean(
+                  adjustmentProductId ||
+                  scannedCode ||
+                  adjustmentQuantity ||
+                  adjustmentReason,
+                )}
+                onClear={() => {
+                  clearAdjustForm();
+                  focusScanner();
+                }}
+              />
+            </form>
+          ) : null}
+          {inventoryMode === "return" ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void unaVez(returnToSupplier);
+              }}
+              className="inventory-side-form p-5"
+            >
+              <div>
+                <h2 className="font-semibold">Devolución a proveedor</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Da salida al lote; usalo para vencidos, daños o reclamos al
+                  proveedor.
+                </p>
+              </div>
+              <InventoryScanField
+                value={scannedCode}
+                status={scanStatus}
+                error={scanError}
+                inputRef={scannerInputRef}
+                onChange={(value) => {
+                  setScannedCode(value);
+                  setScanStatus("");
+                  setScanError(false);
+                }}
+                onSubmit={selectScannedProduct}
+              />
+              <InventoryLotPicker
+                stock={stock}
+                productOptions={stockProductOptions}
+                onProductQueryChange={buscarConStock}
+                productId={returnProductId}
+                lotId={returnLotId}
+                lotInputRef={returnLotSelectRef}
+                onProductChange={(id) => {
+                  setReturnProductId(id);
+                  chooseReturnLot("");
+                }}
+                onLotChange={(id) => {
+                  chooseReturnLot(id);
+                  if (id)
+                    window.requestAnimationFrame(() =>
+                      returnQuantityInputRef.current?.focus(),
+                    );
+                }}
+              />
+              <Input
+                label="Cantidad"
+                type="number"
+                value={returnQuantity}
+                onChange={setReturnQuantity}
+                inputRef={returnQuantityInputRef}
+              />
+              <InventorySearchSelect
+                label="Proveedor"
+                value={returnSupplierId}
+                options={returnSupplierOptions}
+                disabled={!returnLotId}
+                placeholder={
+                  returnLotId ? "Elegí el proveedor" : "Elegí primero el lote"
+                }
+                onChange={setReturnSupplierId}
+              />
+              <Input
+                label="Motivo"
+                value={returnReason}
+                onChange={setReturnReason}
+              />
+              <InventoryFormActions
+                submitLabel="Confirmar devolución"
+                enviando={enviando}
+                canClear={Boolean(
+                  returnProductId ||
+                  scannedCode ||
+                  returnQuantity ||
+                  returnSupplierId ||
+                  returnReason,
+                )}
+                onClear={() => {
+                  clearReturnForm();
+                  focusScanner();
+                }}
+              />
+            </form>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -10098,18 +10227,21 @@ function SalesHistory({
                         <td className="px-4 py-3">
                           <EstadoDeFila
                             tono={
-                              sale.porEnviar
-                                ? "ambar"
-                                : sale.status === "COMPLETED"
-                                  ? "verde"
-                                  : "rojo"
+                              sale.status !== "COMPLETED"
+                                ? "rojo"
+                                : sale.porEnviar || sale.notasCredito
+                                  ? "ambar"
+                                  : "verde"
+                            }
+                            icono={
+                              sale.status === "COMPLETED" && sale.notasCredito
+                                ? ICONO_NOTA_DE_CREDITO
+                                : undefined
                             }
                             detalle={
-                              sale.notasCredito
-                                ? sale.notasCredito === 1
-                                  ? "1 nota de crédito"
-                                  : `${sale.notasCredito} notas de crédito`
-                                : undefined
+                              sale.notasCredito ? (
+                                <ConNotaDeCredito cuantas={sale.notasCredito} />
+                              ) : undefined
                             }
                           >
                             {sale.porEnviar

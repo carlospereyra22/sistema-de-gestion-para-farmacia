@@ -41,6 +41,7 @@ import { DecidedWhenOccurred } from "../platform/subscription-gate";
 import type { OperacionInventarioSinConexion } from "./inventario-sin-conexion";
 import { partesPedidas } from "../catalog/catalogo-por-partes";
 import { idsDeProductos } from "../catalog/busqueda-productos";
+import { DeudaDelIngresoDto } from "../supplier-payables/supplier-payables.dto";
 
 /** Partes pedidas del stock o de los costos: "0a,1f,..." (hasta 32) (SISTEMA-77). */
 class StockPartsQuery {
@@ -59,6 +60,11 @@ class ReceiveStockDto {
   @Type(() => Number) @IsInt() @Min(1) quantity!: number;
   @Type(() => Number) @IsInt() @Min(0) unitCostMinor!: number;
   @IsOptional() @IsDateString() expiresAt?: string;
+  /** Lo que se le queda debiendo al proveedor por este ingreso (SISTEMA-211). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DeudaDelIngresoDto)
+  debt?: DeudaDelIngresoDto;
 }
 
 class AdjustStockDto {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, EllipsisVertical, X } from "lucide-react";
 
 import { CLASES_TONO, PUNTO_TONO, type Tono } from "./lib/preventa";
+import { TAPADA, TaparDetalle, useVentanaQueSeTapa } from "./lib/tapar-detalle";
 
 /**
  * Piezas visuales de la preventa (SISTEMA-108), pensadas primero para el
@@ -126,61 +127,64 @@ export function Hoja({
   ancho?: string;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = dialogo.current;
-    if (el && !el.open) el.showModal();
-  }, []);
+  // Una sola ventana a la vista: la que se abre desde ésta la tapa.
+  const { tapada, tapar } = useVentanaQueSeTapa(dialogo);
   return (
-    <dialog
-      ref={dialogo}
-      aria-label={titulo}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === dialogo.current) onClose();
-      }}
-      className={`mx-auto mb-0 mt-auto max-h-[92dvh] w-full rounded-t-3xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-velo/40 sm:m-auto sm:rounded-3xl ${ancho}`}
-    >
-      <div className="flex max-h-[calc(92dvh-2px)] flex-col">
-        {/* El encabezado de las demás ventanas (VentanaPopup), SISTEMA-124. */}
-        <header className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-          {icono ? (
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
-              {icono}
-            </span>
-          ) : null}
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg font-semibold text-slate-800">
-              {titulo}
-            </h2>
-            {subtitulo ? (
-              <p className="mt-0.5 text-sm text-slate-500">{subtitulo}</p>
+    <TaparDetalle.Provider value={tapar}>
+      <dialog
+        ref={dialogo}
+        tabIndex={-1}
+        aria-label={titulo}
+        onCancel={(event) => {
+          // El Esc de la que se abrió desde ésta llega hasta acá: cerraba las dos.
+          if (event.target !== event.currentTarget) return;
+          event.preventDefault();
+          onClose();
+        }}
+        onClick={(event) => {
+          if (event.target === dialogo.current) onClose();
+        }}
+        className={`mx-auto mb-0 mt-auto max-h-[92dvh] w-full rounded-t-3xl bg-white p-0 text-slate-900 shadow-2xl outline-none sm:m-auto sm:rounded-3xl ${tapada ? TAPADA : "backdrop:bg-velo/40"} ${ancho}`}
+      >
+        <div className="flex max-h-[calc(92dvh-2px)] flex-col">
+          {/* El encabezado de las demás ventanas (VentanaPopup), SISTEMA-124. */}
+          <header className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
+            {icono ? (
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal-50 text-teal-700">
+                {icono}
+              </span>
             ) : null}
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-lg font-semibold text-slate-800">
+                {titulo}
+              </h2>
+              {subtitulo ? (
+                <p className="mt-0.5 text-sm text-slate-500">{subtitulo}</p>
+              ) : null}
+            </div>
+            {acciones ? (
+              <div className="flex shrink-0 items-center gap-2">{acciones}</div>
+            ) : null}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar"
+              className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100"
+            >
+              <X size={18} aria-hidden />
+            </button>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {children}
           </div>
-          {acciones ? (
-            <div className="flex shrink-0 items-center gap-2">{acciones}</div>
+          {pie ? (
+            <footer className="border-t border-slate-100 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              {pie}
+            </footer>
           ) : null}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100"
-          >
-            <X size={18} aria-hidden />
-          </button>
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {children}
         </div>
-        {pie ? (
-          <footer className="border-t border-slate-100 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            {pie}
-          </footer>
-        ) : null}
-      </div>
-    </dialog>
+      </dialog>
+    </TaparDetalle.Provider>
   );
 }
 
@@ -348,6 +352,8 @@ export function PantallaCompleta({
       ref={dialogo}
       aria-label={titulo}
       onCancel={(event) => {
+        // Igual que en la hoja: el «volver» de la de arriba no cierra ésta.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         onVolver();
       }}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import { ProductFilterSelect } from "./product-filter-select";
 import { updateSupplierTerms, type Party } from "./lib/api";
@@ -17,11 +17,14 @@ export function SupplierTermsFields({
   value,
   onChange,
   enColumna = false,
+  alLadoDelPlazo,
 }: {
   value: SupplierTerms;
   onChange: (value: SupplierTerms) => void;
   /** Todo en una columna y sin línea arriba, para ponerlo al lado de otro bloque. */
   enColumna?: boolean;
+  /** El botón de los plazos por producto (SISTEMA-211). */
+  alLadoDelPlazo?: ReactNode;
 }) {
   return (
     <section
@@ -50,41 +53,45 @@ export function SupplierTermsFields({
           />
         </div>
         {value.accountEnabled && (
-          <label className="block text-sm text-slate-500">
-            Plazo de pago
-            <span className="relative mt-1 block max-w-48">
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={3650}
-                step={1}
-                className={`${field} pr-14 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
-                placeholder="Sin plazo"
-                value={value.accountTermDays ?? ""}
-                onChange={(e) =>
-                  onChange({
-                    ...value,
-                    accountTermDays:
-                      e.target.value === "" ? null : Number(e.target.value),
-                  })
-                }
-              />
-              <span className="pointer-events-none absolute right-3 top-3 text-xs text-slate-400">
-                días
+          <div className="text-sm text-slate-500">
+            <p className="mb-1">Plazo de pago</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="relative block min-w-28 max-w-48 flex-1">
+                <input
+                  aria-label="Plazo de pago"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={3650}
+                  step={1}
+                  className={`${field} pr-14 tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+                  placeholder="Sin plazo"
+                  value={value.accountTermDays ?? ""}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      accountTermDays:
+                        e.target.value === "" ? null : Number(e.target.value),
+                    })
+                  }
+                />
+                <span className="pointer-events-none absolute right-3 top-3 text-xs text-slate-400">
+                  días
+                </span>
               </span>
-            </span>
-            <span className="mt-1.5 block text-xs text-slate-400">
+              {alLadoDelPlazo}
+            </div>
+            <p className="mt-1.5 text-xs text-slate-400">
               Días corridos. Vacío: sin vencimiento · 0: mismo día.
-            </span>
-          </label>
+            </p>
+          </div>
         )}
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-slate-400">
-        {value.accountEnabled
-          ? "Se usará al proponer la deuda de cada recepción."
-          : "No se propondrá una deuda al recibir mercadería."}
-      </p>
+      {value.accountEnabled ? null : (
+        <p className="mt-3 text-xs leading-relaxed text-slate-400">
+          No se propondrá una deuda al recibir mercadería.
+        </p>
+      )}
     </section>
   );
 }

@@ -9,7 +9,7 @@ import {
   type ReactElement,
 } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, Printer } from "lucide-react";
 import { CashCloseForm } from "./cash-close-form";
 import { CashClosureDetail } from "./cash-closure-detail";
 import { CashHistory } from "./cash-history";
@@ -50,6 +50,8 @@ import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
 import { useConectividad } from "./lib/conectividad";
 import { guardarOperacionCaja } from "./lib/caja-sin-conexion";
 import { SinConexionError } from "./lib/api-fetch";
+import { ImprimirCajaDialog } from "./imprimir-caja-dialog";
+import { argentineToday } from "./lib/report-view";
 import { MoneyInput } from "./money-input";
 import { ClosureVisibility, RegisterManager } from "./record-maintenance";
 import { Espera } from "./espera";
@@ -103,6 +105,7 @@ export function CashWorkspace({
   const [tab, setTab] = useState<"session" | "history" | "all">("session");
   // Abre Configurar cajas desde la pantalla sin cajas (SISTEMA-160).
   const [pedirCaja, setPedirCaja] = useState(0);
+  const [imprimiendo, setImprimiendo] = useState(false);
   const [opening, setOpening] = useState("");
   const [cashBusy, setCashBusy] = useState(false);
   const cashPending = useRef(false);
@@ -390,6 +393,28 @@ export function CashWorkspace({
     lastClosure?.cashRegisterId === registerId
       ? lastClosure.closingAmountMinor
       : null;
+  /** Imprimir arranca en lo que se está mirando (SISTEMA-211). */
+  const paraImprimir = () => {
+    const hoy = argentineToday();
+    const dia = (instante: string) => argentineToday(new Date(instante));
+    if (tab === "history")
+      return {
+        desde: range.from || range.to || hoy,
+        hasta: range.to || hoy,
+        cajaId: historyRegisterId,
+      };
+    if (tab === "all") return { desde: hoy, hasta: hoy, cajaId: "" };
+    // La caja abierta, desde que abrió; cerrada, su último cierre.
+    if (session)
+      return { desde: dia(session.openedAt), hasta: hoy, cajaId: registerId };
+    return lastClosure?.closedAt && lastClosure.cashRegisterId === registerId
+      ? {
+          desde: dia(lastClosure.openedAt),
+          hasta: dia(lastClosure.closedAt),
+          cajaId: registerId,
+        }
+      : { desde: hoy, hasta: hoy, cajaId: registerId };
+  };
   const ownOpenNotice = ownOpenRegisterNotice(openSessions, registers);
   const noPermission = management && !management.canManage && (
     <p className="mt-3 text-xs text-slate-500">
@@ -399,20 +424,45 @@ export function CashWorkspace({
   return (
     <div className={active ? "cash-workspace" : "hidden"}>
       {active &&
-        management?.canManage &&
         toolbarTarget &&
         createPortal(
-          <RegisterManager
-            branchName={branchName}
-            token={token}
-            organizationId={organizationId}
-            branchId={branchId}
-            registers={management.registers}
-            done={() => void done()}
-            abrirAhora={pedirCaja}
-          />,
+          <>
+            {(gestionVisible?.registers ?? registers).length > 0 && (
+              <button
+                type="button"
+                aria-label="Imprimir"
+                onClick={() => setImprimiendo(true)}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-teal-800"
+              >
+                <Printer size={15} aria-hidden />
+                <span className="hidden sm:inline">Imprimir</span>
+              </button>
+            )}
+            {management?.canManage && (
+              <RegisterManager
+                branchName={branchName}
+                token={token}
+                organizationId={organizationId}
+                branchId={branchId}
+                registers={management.registers}
+                done={() => void done()}
+                abrirAhora={pedirCaja}
+              />
+            )}
+          </>,
           toolbarTarget,
         )}
+      {active && imprimiendo && (
+        <ImprimirCajaDialog
+          token={token}
+          organizationId={organizationId}
+          branchId={branchId}
+          branchName={branchName ?? ""}
+          cajas={gestionVisible?.registers ?? registers}
+          inicial={paraImprimir()}
+          onClose={() => setImprimiendo(false)}
+        />
+      )}
       <CashStatusBar
         session={session}
         leida={Boolean(leida) || registers.length > 0}

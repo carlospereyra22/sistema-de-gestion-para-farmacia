@@ -18,7 +18,11 @@ import {
   loteInternoParaIngreso,
   reglasDeLote,
 } from "./lote-interno";
-import { recibirStockEnTx, type SinConexion } from "./recibir-stock";
+import {
+  recibirStockEnTx,
+  type DeudaDelIngreso,
+  type SinConexion,
+} from "./recibir-stock";
 
 /** El cuerpo de la operación sin la referencia al lote (va por id). */
 function sinLote<T extends { lote: unknown }>(cuerpo: T): Omit<T, "lote"> {
@@ -42,6 +46,8 @@ import { Prisma } from "@prisma/client";
 
 import { PrismaService } from "../prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
+import { payableToday } from "../supplier-payables/payable-rules";
+import { SupplierPayablesService } from "../supplier-payables/supplier-payables.service";
 import {
   loadLotHistories,
   lotReturnableStock,
@@ -77,6 +83,10 @@ export class InventoryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly payables: SupplierPayablesService = new SupplierPayablesService(
+      prisma,
+      audit,
+    ),
   ) {}
 
   async editLot(
@@ -795,6 +805,7 @@ export class InventoryService {
       quantity: number;
       unitCostMinor: number;
       expiresAt?: Date;
+      debt?: DeudaDelIngreso;
     },
   ) {
     await this.assert(actorId, input.organizationId, "INVENTORY_MANAGE");
@@ -810,9 +821,113 @@ export class InventoryService {
       throw new NotFoundException(
         "El producto no está disponible en esta empresa.",
       );
-    return this.prisma.$transaction((tx) =>
-      recibirStockEnTx(tx, actorId, input),
+    return this.prisma.$transaction(
+      (tx) => this.recibirConDeudaEnTx(tx, actorId, product.name, input),
+      { timeout: 15000 },
     );
+  }
+
+  /**
+   * El ingreso y, si se pidió, lo que se le queda debiendo al proveedor en
+   * Cuentas por pagar (SISTEMA-211, pedido del usuario: «cargo un pedido desde
+   * Inventario y no me lo deja en Cuentas por pagar»). Todo o nada, y con el
+   * permiso de Cuentas por pagar, como al recibir una compra.
+   */
+  private async recibirConDeudaEnTx(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    producto: string,
+    {
+      debt,
+      ...ingreso
+    }: Parameters<typeof recibirStockEnTx>[2] & { debt?: DeudaDelIngreso },
+    sinConexion?: SinConexion,
+  ) {
+    if (!debt) return recibirStockEnTx(tx, actorId, ingreso, sinConexion);
+    const { organizationId, branchId, supplierId } = ingreso;
+    if (!supplierId)
+      throw new BadRequestException(
+        "Elegí el proveedor para registrar la deuda.",
+      );
+    // El mismo bloqueo que usa Cuentas por pagar: dos envíos iguales a la vez
+    // no suman el stock dos veces.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`payable:${organizationId}:${debt.operationId}`},0))::text`;
+    const registrada = await tx.supplierPayableInvoice.findUnique({
+      where: {
+        organizationId_operationId: {
+          organizationId,
+          operationId: debt.operationId,
+        },
+      },
+      select: {
+        id: true,
+        branchId: true,
+        supplierId: true,
+        amountMinor: true,
+      },
+    });
+    if (registrada) {
+      if (
+        registrada.branchId !== branchId ||
+        registrada.supplierId !== supplierId ||
+        registrada.amountMinor.toString() !== debt.amountMinor
+      )
+        throw new ConflictException(
+          "Este ingreso ya se registró con otros datos. Actualizá Inventario.",
+        );
+      // Un reintento: el lote de ese ingreso, sin volver a sumar.
+      const movimiento = await tx.inventoryMovement.findFirst({
+        where: {
+          organizationId,
+          branchId,
+          supplierId,
+          productId: ingreso.productId,
+          quantity: ingreso.quantity,
+          type: "PURCHASE_RECEIPT",
+        },
+        orderBy: { occurredAt: "desc" },
+        select: { lotId: true },
+      });
+      const lote = movimiento?.lotId
+        ? await tx.productLot.findUnique({ where: { id: movimiento.lotId } })
+        : null;
+      if (!lote)
+        throw new ConflictException(
+          "Este ingreso ya se registró con otros datos. Actualizá Inventario.",
+        );
+      return {
+        ...lote,
+        unitCostMinor: lote.unitCostMinor.toString(),
+        payableInvoiceId: registrada.id,
+      };
+    }
+    const lote = await recibirStockEnTx(tx, actorId, ingreso, sinConexion);
+    const deuda = await this.payables.create(
+      actorId,
+      organizationId,
+      branchId,
+      {
+        operationId: debt.operationId,
+        supplierId,
+        documentType: "OTRO",
+        pointOfSale: "",
+        documentNumber: "",
+        issuedOn: payableToday(sinConexion?.contexto.occurredAt),
+        amountMinor: debt.amountMinor,
+        dues: debt.dues?.length
+          ? debt.dues
+          : [{ dueOn: debt.dueOn, amountMinor: debt.amountMinor }],
+        reference: `Inventario · ${ingreso.quantity} × ${producto}`.slice(
+          0,
+          120,
+        ),
+      },
+      tx,
+      undefined,
+      sinConexion?.contexto,
+    );
+    // Para abrir esa deuda desde el aviso de Inventario.
+    return { ...lote, payableInvoiceId: deuda.id };
   }
 
   async adjust(
@@ -1330,9 +1445,10 @@ export class InventoryService {
                 "El producto estaba desactivado cuando llegó el ingreso: se registró igual.",
             },
           });
-        const lote = await recibirStockEnTx(
+        const lote = await this.recibirConDeudaEnTx(
           tx,
           actorId,
+          producto.name,
           {
             ...op.cuerpo,
             organizationId,

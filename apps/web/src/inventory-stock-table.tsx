@@ -110,6 +110,7 @@ export function InventoryStockTable({
       label="Existencias por producto"
       columns={columns}
       large
+      llena
       footer={footer}
     >
       {esperando && !rows.length ? (
