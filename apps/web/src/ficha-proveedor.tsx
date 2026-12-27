@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Banknote,
+  CalendarClock,
   CalendarDays,
   ChevronRight,
   FileText,
@@ -632,6 +633,14 @@ export function FichaProveedorVista({
               WhatsApp
             </a>
           ) : null}
+          {puedePlazos ? (
+            <Boton
+              icono={<CalendarClock size={15} />}
+              onClick={() => setPlazosAbiertos(true)}
+            >
+              Plazos por producto
+            </Boton>
+          ) : null}
           {puedeEditar ? (
             <Boton
               variante="suave"
@@ -691,17 +700,7 @@ export function FichaProveedorVista({
           <Dato icono={<CalendarDays size={16} />} titulo="Plazo habitual">
             <span className="font-medium text-slate-800">
               {plazoHabitual(proveedor)}
-              {puedePlazos ? (
-                <button
-                  type="button"
-                  onClick={() => setPlazosAbiertos(true)}
-                  className="mt-0.5 block whitespace-normal text-left text-xs font-medium text-teal-700 hover:underline"
-                >
-                  {plazosPropios
-                    ? `${plazosPropios} ${plazosPropios === 1 ? "plazo distinto" : "plazos distintos"} por producto`
-                    : "Agregar plazos por producto"}
-                </button>
-              ) : plazosPropios && conPlazo ? (
+              {plazosPropios && conPlazo ? (
                 <span className="mt-0.5 block whitespace-normal text-xs font-normal text-slate-500">
                   {plazosPropios}{" "}
                   {plazosPropios === 1 ? "plazo distinto" : "plazos distintos"}{" "}

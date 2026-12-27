@@ -119,6 +119,11 @@ export function recargoCombinado(primero: number, segundo: number) {
   return Math.round(((10000 + primero) * (10000 + segundo)) / 10000) - 10000;
 }
 
+// «x 100» son cien unidades; «x 100 ml», «x 30 g» y «x 3.5 g» son una medida
+// (SISTEMA-211): un jarabe «susp.oral x 100 ml» se ofrecía en blísteres.
+const UNIDADES =
+  /\bx\s*(\d{1,4})\b(?![.,]\d|\s*(?:ml|l|lts?|cc|g|grs?|mg|mcg|kg|lb|oz|ds|dosis|mm|cm|mts?|m)\b)/gi;
+
 /**
  * Cuántas unidades dice el envase que trae («comp. x 20» → 20, «blíster x 10»
  * → 10). Sin número (500 ml, jarabe) no se abre en una presentación nueva.
@@ -126,7 +131,7 @@ export function recargoCombinado(primero: number, segundo: number) {
  */
 export function unidadesDelEnvase(...textos: (string | null | undefined)[]) {
   for (const texto of textos) {
-    const numeros = [...(texto ?? "").matchAll(/\bx\s*(\d{1,4})\b/gi)];
+    const numeros = [...(texto ?? "").matchAll(UNIDADES)];
     const total = Number(numeros.at(-1)?.[1]);
     if (Number.isInteger(total) && total >= 2) return total;
   }

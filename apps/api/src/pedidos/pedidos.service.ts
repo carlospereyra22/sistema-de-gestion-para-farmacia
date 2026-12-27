@@ -6,13 +6,12 @@ import {
 
 import { CatalogoOnlineService } from "../catalogo-online/catalogo-online.service";
 import { PreventaPedidosService } from "../preventa/preventa-pedidos.service";
-import { VISIBLE_PARA_EL_LOCAL } from "../catalogo-online/reservas-stock";
+import { escaparLike } from "../catalog/busqueda-productos";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   ESTADOS_POR_GRUPO,
   grupoUsaFechas,
-  mezclarPedidos,
-  resumirPedidos,
+  paginaDePedidos,
   vistaUnificadaDisponible,
   type GrupoPedidos,
   type OrigenPedido,
@@ -25,10 +24,30 @@ export type FiltroPedidosUnificados = {
   hasta?: string;
   /** Preventista: sólo tiene sentido para los pedidos de preventa. */
   vendedorId?: string;
+  /** Cliente o número de pedido. */
+  buscar?: string;
+  /** Página de la lista (SISTEMA-211); sin ella, los últimos 300. */
+  pagina?: number;
+  porPagina?: number;
 };
 
-/** Tope de la lista unida (cada módulo ya limita la suya). */
+/** Tope para quien no pide páginas (la web anterior a SISTEMA-211). */
 const LIMITE = 300;
+/**
+ * Hasta cuántos clientes o números se miran por búsqueda: con una letra sola
+ * coinciden casi todos y la base no recibe listas sin fin.
+ */
+const LIMITE_DE_BUSQUEDA = 5_000;
+
+type PedidoDelCatalogo = Awaited<
+  ReturnType<CatalogoOnlineService["pedidos"]>
+>["items"][number];
+type PedidoDePreventa = Awaited<
+  ReturnType<PreventaPedidosService["listar"]>
+>["items"][number];
+
+/** Un origen que no se trae. */
+const NINGUNO = { filas: [], total: 0, vivos: 0, totalMinor: 0n };
 
 const SIN_PERMISO =
   "No tenés permiso para esta operación. Pedíselo al dueño de la empresa.";
@@ -123,46 +142,139 @@ export class PedidosService {
       verCatalogo && filtro.origen !== "preventa" && !filtro.vendedorId;
     const traerPreventa = verPreventa && filtro.origen !== "catalogo";
 
-    const [catalogo, preventa, porAtenderPreventa] = await Promise.all([
+    const pagina = filtro.pagina ?? 1;
+    const porPagina = filtro.pagina ? (filtro.porPagina ?? 10) : LIMITE;
+    const tope = pagina * porPagina;
+    const busqueda = await this.buscados(organizationId, filtro.buscar);
+
+    const [catalogo, preventa, local, porAtenderPreventa] = await Promise.all([
       traerCatalogo
-        ? this.catalogo.pedidos(actorId, organizationId, {
-            estados: estados?.catalogo,
-            ...fechas,
-          })
-        : null,
+        ? this.catalogo.indiceDePedidos(
+            actorId,
+            organizationId,
+            {
+              estados: estados?.catalogo,
+              ...fechas,
+              busqueda: busqueda && {
+                clientes: busqueda.clientes,
+                pedidos: busqueda.catalogo,
+              },
+            },
+            tope,
+          )
+        : NINGUNO,
       traerPreventa
-        ? this.preventa.listar(actorId, organizationId, {
-            estados: estados?.preventa,
-            vendedorId: filtro.vendedorId,
-            ...fechas,
-          })
-        : null,
+        ? this.preventa.indice(
+            actorId,
+            organizationId,
+            {
+              estados: estados?.preventa,
+              vendedorId: filtro.vendedorId,
+              ...fechas,
+              busqueda: busqueda && {
+                clientes: busqueda.clientes,
+                pedidos: busqueda.preventa,
+              },
+            },
+            tope,
+          )
+        : NINGUNO,
+      verCatalogo
+        ? this.catalogo.pendientesDelLocal(actorId, organizationId)
+        : { recibidos: 0, descuentaStock: false },
       verPreventa ? this.preventa.pendientes(actorId, organizationId) : 0,
     ]);
-    const porAtenderCatalogo = verCatalogo
-      ? (catalogo?.recibidos ??
-        (await this.prisma.catalogOrder.count({
-          where: {
-            organizationId,
-            status: "RECEIVED",
-            ...VISIBLE_PARA_EL_LOCAL,
-          },
-        })))
-      : 0;
-    const items = mezclarPedidos(
-      catalogo?.items ?? [],
-      preventa?.items ?? [],
-      LIMITE,
+
+    // Con sus renglones, sólo los de la página.
+    const enPagina = paginaDePedidos(
+      catalogo.filas,
+      preventa.filas,
+      pagina,
+      porPagina,
     );
+    const ids = (origen: OrigenPedido) =>
+      enPagina.filter((fila) => fila.origen === origen).map(({ id }) => id);
+    const [delCatalogo, dePreventa] = await Promise.all([
+      ids("catalogo").length
+        ? this.catalogo
+            .pedidos(actorId, organizationId, { ids: ids("catalogo") })
+            .then(({ items }) => new Map(items.map((p) => [p.id, p] as const)))
+        : undefined,
+      ids("preventa").length
+        ? this.preventa
+            .listar(actorId, organizationId, { ids: ids("preventa") })
+            .then(({ items }) => new Map(items.map((p) => [p.id, p] as const)))
+        : undefined,
+    ]);
+    // En el orden de la página, cada uno con sus renglones.
+    const items: (
+      | { origen: "catalogo"; pedido: PedidoDelCatalogo }
+      | { origen: "preventa"; pedido: PedidoDePreventa }
+    )[] = [];
+    for (const { origen, id } of enPagina)
+      if (origen === "catalogo") {
+        const pedido = delCatalogo?.get(id);
+        if (pedido) items.push({ origen, pedido });
+      } else {
+        const pedido = dePreventa?.get(id);
+        if (pedido) items.push({ origen, pedido });
+      }
     return {
       origenes: { catalogo: verCatalogo, preventa: verPreventa },
       porAtender: {
-        catalogo: porAtenderCatalogo,
+        catalogo: local.recibidos,
         preventa: porAtenderPreventa,
       },
-      descuentaStock: catalogo?.descuentaStock ?? false,
-      resumen: resumirPedidos(items),
+      descuentaStock: local.descuentaStock,
+      total: catalogo.total + preventa.total,
+      // De todo el filtro, no sólo de la página: sin cancelados ni rechazados.
+      resumen: {
+        cantidad: catalogo.vivos + preventa.vivos,
+        totalMinor: (catalogo.totalMinor + preventa.totalMinor).toString(),
+      },
       items,
+    };
+  }
+
+  /**
+   * Lo que se buscó (SISTEMA-211): clientes por nombre, sin importar tildes, y
+   * pedidos por número como se ve en la pantalla (`000128`, `P-00512`). Se
+   * busca en la base: la pantalla sólo tiene una página.
+   */
+  private async buscados(organizationId: string, buscar?: string) {
+    const texto = buscar?.trim();
+    if (!texto) return undefined;
+    const patron = `%${escaparLike(texto)}%`;
+    const conNumero = /\d/.test(texto);
+    const [clientes, catalogo, preventa] = await Promise.all([
+      this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT c.id FROM "Customer" c
+        WHERE c."organizationId" = ${organizationId}::uuid
+          AND texto_busqueda(c.name) LIKE texto_busqueda(${patron})
+          AND (EXISTS (SELECT 1 FROM "CatalogOrder" o WHERE o."customerId" = c.id)
+            OR EXISTS (SELECT 1 FROM "PreventaOrder" o WHERE o."customerId" = c.id))
+        LIMIT ${LIMITE_DE_BUSQUEDA}`,
+      conNumero
+        ? this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "CatalogOrder"
+        WHERE "organizationId" = ${organizationId}::uuid
+          AND lpad(number::text, greatest(6, length(number::text)), '0') LIKE ${patron}
+        ORDER BY number DESC LIMIT ${LIMITE_DE_BUSQUEDA}`
+        : [],
+      conNumero
+        ? this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "PreventaOrder"
+        WHERE "organizationId" = ${organizationId}::uuid
+          AND 'p-' || lpad(number::text, greatest(5, length(number::text)), '0')
+            LIKE lower(${patron})
+        ORDER BY number DESC LIMIT ${LIMITE_DE_BUSQUEDA}`
+        : [],
+    ]);
+    const ids = (filas: { id: string }[]) => filas.map(({ id }) => id);
+    return {
+      clientes: ids(clientes),
+      catalogo: ids(catalogo),
+      preventa: ids(preventa),
     };
   }
 

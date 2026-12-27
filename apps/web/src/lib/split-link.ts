@@ -9,9 +9,14 @@ type Producto = Pick<
   "id" | "name" | "presentation" | "laboratory" | "active"
 >;
 
+// «x 100» son cien unidades; «x 100 ml», «x 30 g» y «x 3.5 g» son una medida
+// (SISTEMA-211): un jarabe «susp.oral x 100 ml» se ofrecía en blísteres.
+const UNIDADES =
+  /x\s*(\d{1,4})\b(?![.,]\d|\s*(?:ml|l|lts?|cc|g|grs?|mg|mcg|kg|lb|oz|ds|dosis|mm|cm|mts?|m)\b)/gi;
+
 /** Unidades del envase según su texto: "comp.rec.x 100" -> 100. */
 export function presentationUnits(text: string | null | undefined) {
-  const matches = [...(text ?? "").matchAll(/x\s*(\d{1,4})\b/gi)];
+  const matches = [...(text ?? "").matchAll(UNIDADES)];
   const units = Number(matches.at(-1)?.[1]);
   return Number.isInteger(units) && units > 0 ? units : null;
 }

@@ -5,6 +5,9 @@ import type {
   SaleFiscalCapabilities,
   SaleFiscalOptions,
 } from "@gestion/contracts";
+import { Ayuda } from "./ayuda";
+import { useTaparDetalle } from "./lib/tapar-detalle";
+import { Boton } from "./boton";
 import { ConsumerFiscalFields } from "./consumer-fiscal-fields";
 import { ProductFilterSelect } from "./product-filter-select";
 import { invoiceInternalSale, type Sale } from "./lib/api";
@@ -55,18 +58,20 @@ export function EnviarAArca({
     return null;
   const motivo = motivoParaNoEnviarAArca(sale, capabilities, Date.now());
   return (
-    <div>
-      <button
-        type="button"
-        disabled={Boolean(motivo)}
-        title={motivo ?? "Emitir la factura C de esta venta"}
-        onClick={() => setAbierto(true)}
-        className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <Send size={16} aria-hidden="true" />
-        Enviar a ARCA
-      </button>
-      {motivo && <p className="mt-1 text-xs text-slate-500">{motivo}</p>}
+    <>
+      <span className="inline-flex items-center gap-1.5">
+        <Boton
+          icono={<Send size={15} />}
+          disabled={Boolean(motivo)}
+          onClick={() => setAbierto(true)}
+        >
+          Enviar a ARCA
+        </Boton>
+        {/* Por qué está apagado, sin un párrafo fijo en cada venta. */}
+        {motivo ? (
+          <Ayuda titulo="Por qué no se puede enviar">{motivo}</Ayuda>
+        ) : null}
+      </span>
       {abierto && capabilities && (
         <ConfirmarEnvio
           token={token}
@@ -82,7 +87,7 @@ export function EnviarAArca({
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -106,8 +111,9 @@ function ConfirmarEnvio({
   onSent: () => void;
 }) {
   const id = useId();
-  // <dialog> modal propio: queda delante del detalle de la venta.
+  // <dialog> modal propio: mientras está, el detalle no se ve.
   const dialog = useRef<HTMLDialogElement>(null);
+  useTaparDetalle();
   const pending = useRef(false);
   const [opciones, setOpciones] = useState<SaleFiscalOptions>(
     defaultSaleFiscalOptions,
@@ -229,22 +235,22 @@ function ConfirmarEnvio({
         </p>
       )}
       <footer className="mt-5 flex justify-end gap-2">
-        <button
-          type="button"
+        <Boton
+          icono={<X size={15} />}
+          tecla="Esc"
           onClick={onClose}
           disabled={busy}
-          className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
         >
           Cancelar
-        </button>
-        <button
-          type="button"
+        </Boton>
+        <Boton
+          variante="primario"
+          icono={<Send size={15} />}
           onClick={() => void enviar()}
           disabled={busy}
-          className="rounded-lg bg-teal-700 px-4 py-2 text-sm text-white disabled:opacity-50"
         >
           {busy ? "Enviando…" : "Sí, enviar a ARCA"}
-        </button>
+        </Boton>
       </footer>
     </dialog>,
     document.body,

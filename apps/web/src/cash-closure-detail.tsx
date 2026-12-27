@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { apiBaseUrl, type CashClosure } from "./lib/api";
 import { CashDialog } from "./cash-dialog";
 import { Espera } from "./espera";
+import { cashTimeline } from "./lib/cash-session-view";
 
 export type ClosureDetail = Omit<CashClosure, "movements"> & {
   snapshotAvailable: boolean;
@@ -16,6 +17,7 @@ export type ClosureDetail = Omit<CashClosure, "movements"> & {
     saleId: string;
     amountMinor: string;
     createdAt: string;
+    actorName?: string | null;
   }[];
 };
 const money = (value: string) =>
@@ -25,24 +27,8 @@ const money = (value: string) =>
   });
 
 export function CashClosureContent({ detail }: { detail: ClosureDetail }) {
-  const entries = [
-    ...detail.movements.map((movement) => ({
-      id: movement.id,
-      date: movement.createdAt,
-      label: movement.reason,
-      actor: movement.actorName,
-      amount: movement.amountMinor,
-      out: movement.type === "OUT",
-    })),
-    ...detail.cashPayments.map((payment) => ({
-      id: payment.id,
-      date: payment.createdAt,
-      label: `Venta · ${payment.saleId.slice(0, 8)}`,
-      actor: "—",
-      amount: payment.amountMinor,
-      out: false,
-    })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  // Los mismos conceptos que Últimos movimientos, del primero al último.
+  const entries = cashTimeline(detail).reverse();
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -143,7 +129,7 @@ export function CashClosureContent({ detail }: { detail: ClosureDetail }) {
                   className={`whitespace-nowrap p-3 text-right font-medium ${entry.out ? "text-amber-700" : "text-teal-700"}`}
                 >
                   {entry.out ? "− " : "+ "}
-                  {money(entry.amount)}
+                  {money(entry.amountMinor)}
                 </td>
               </tr>
             ))}

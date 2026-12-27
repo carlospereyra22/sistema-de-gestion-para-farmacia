@@ -147,6 +147,7 @@ import {
 } from "./lib/catalog-additional-filters";
 import { ProductSinLoteSwitches } from "./product-sin-lote-switch";
 import { ProductStockInicial } from "./product-stock-inicial";
+import { TAPADA, TaparDetalle, useTapas } from "./lib/tapar-detalle";
 import {
   armarStockInicial,
   avisoYaTieneStock,
@@ -438,9 +439,12 @@ export function Products({
   canSeeCosts = true,
   puedeCambiarMinimos = false,
   puedeCargarStock = false,
+  puedeCrearProveedor = false,
   puedeCambiarPrecios = false,
   onCreateOffer,
 }: {
+  /** «Crear proveedor» en Stock inicial (SISTEMA-211). */
+  puedeCrearProveedor?: boolean;
   /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
   revisionDeDatos?: string;
   /** Desde Imprimir se pueden cambiar los mínimos de stock (SISTEMA-178). */
@@ -685,6 +689,8 @@ export function Products({
   );
   const [formOpen, setFormOpen] = useState(false);
   const productEditorDialog = useRef<HTMLDialogElement>(null);
+  // Al crear un proveedor desde acá, esa ventana ocupa el lugar de ésta.
+  const { tapada: productoTapado, tapar: taparProducto } = useTapas();
   useEffect(() => {
     if (!formOpen) return;
     const dialog = productEditorDialog.current;
@@ -3061,334 +3067,369 @@ export function Products({
           />
         )}
         {formOpen ? (
-          <dialog
-            ref={productEditorDialog}
-            data-product-editor
-            aria-labelledby="product-editor-title"
-            onCancel={(event) => {
-              if (event.target !== event.currentTarget) return;
-              event.preventDefault();
-              if (
-                !productSaveLock.current &&
-                !optionCreateLock.current &&
-                !imageBusy
-              )
-                clearForm();
-            }}
-            className={`m-auto ${conTalles ? "w-[min(1180px,calc(100vw-2rem))]" : "w-[min(960px,calc(100vw-2rem))]"} max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-velo/35`}
-            onPointerDown={(event) => {
-              backdropPress.current =
-                event.target === event.currentTarget && event.button === 0;
-            }}
-            onPointerCancel={() => {
-              backdropPress.current = false;
-            }}
-            onClick={(event) => {
-              const startedOutside = backdropPress.current;
-              backdropPress.current = false;
-              if (
-                canDismissProductBackdrop(
-                  startedOutside,
-                  event.target === event.currentTarget,
-                  productSaveLock.current ||
-                    optionCreateLock.current ||
-                    imageBusy ||
-                    Boolean(
-                      document.querySelector(
-                        'dialog[open]:not([data-product-editor]), [aria-modal="true"]:not([data-product-editor])',
-                      ),
-                    ),
+          <TaparDetalle.Provider value={taparProducto}>
+            <dialog
+              ref={productEditorDialog}
+              data-product-editor
+              aria-labelledby="product-editor-title"
+              onCancel={(event) => {
+                if (event.target !== event.currentTarget) return;
+                event.preventDefault();
+                if (
+                  !productSaveLock.current &&
+                  !optionCreateLock.current &&
+                  !imageBusy
                 )
-              )
-                clearForm();
-            }}
-          >
-            <form
-              onSubmit={(event) => void save(event)}
-              className="flex max-h-[calc(100dvh-2rem-2px)] w-full flex-col bg-white"
+                  clearForm();
+              }}
+              className={`m-auto ${conTalles ? "w-[min(1180px,calc(100vw-2rem))]" : "w-[min(960px,calc(100vw-2rem))]"} max-h-[calc(100dvh-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl outline-none ${productoTapado ? TAPADA : "backdrop:bg-velo/35"}`}
+              onPointerDown={(event) => {
+                backdropPress.current =
+                  event.target === event.currentTarget && event.button === 0;
+              }}
+              onPointerCancel={() => {
+                backdropPress.current = false;
+              }}
+              onClick={(event) => {
+                const startedOutside = backdropPress.current;
+                backdropPress.current = false;
+                if (
+                  canDismissProductBackdrop(
+                    startedOutside,
+                    event.target === event.currentTarget,
+                    productSaveLock.current ||
+                      optionCreateLock.current ||
+                      imageBusy ||
+                      Boolean(
+                        document.querySelector(
+                          'dialog[open]:not([data-product-editor]), [aria-modal="true"]:not([data-product-editor])',
+                        ),
+                      ),
+                  )
+                )
+                  clearForm();
+              }}
             >
-              <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-7 sm:py-5">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-                  <Package size={22} aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2
-                      id="product-editor-title"
-                      className="text-lg font-semibold tracking-tight text-slate-800"
-                    >
-                      {editingProduct ? "Editar producto" : "Nuevo producto"}
-                    </h2>
-                    {!conTalles && (
-                      <ProductInternalBarcode
-                        key={editingProduct?.id ?? "new"}
-                        token={token}
-                        organizationId={organizationId}
-                        productId={editingProduct?.id}
-                        draftName={name}
-                        draftSaleUnit={saleUnit}
-                        datosGuardados={
-                          editingProduct && {
-                            presentacion: editingProduct.presentation ?? "",
-                            marca:
-                              editingProduct.laboratory?.name ??
-                              editingProduct.brand ??
-                              "",
-                            precioMinor:
-                              editingProduct.prices[0]?.amountMinor ?? null,
-                          }
-                        }
-                        tieneCodigo={editingProduct?.barcodes.some(({ code }) =>
-                          /^SG\d{12}$/.test(code),
-                        )}
-                        datosDelFormulario={{
-                          presentacion: presentation,
-                          marca:
-                            options?.laboratories.find(
-                              ({ id }) => id === laboratoryId,
-                            )?.name ?? "",
-                          precioMinor:
-                            importeACentavos(price)?.toString() ?? null,
-                        }}
-                        pending={generateInternalBarcode}
-                        propuesta={codigoPropuesto}
-                        onPendingChange={(pendiente, propuesta) => {
-                          setGenerateInternalBarcode(pendiente);
-                          setCodigoPropuesto(propuesta);
-                        }}
-                      />
-                    )}
-                  </div>
-                  <p className="mt-1 hidden text-sm text-slate-500 sm:block">
-                    {initialProduct
-                      ? "Los datos del producto se comparten entre todas las listas. El precio de venta de acá es el Precio general; el de otras listas se cambia en la columna Nuevo precio."
-                      : conMedicamentos
-                        ? "Completá los datos comerciales y farmacéuticos del catálogo."
-                        : "Completá los datos del producto."}
-                  </p>
-                </div>
-                {(conMedicamentos || isMedication) && (
-                  <label className="flex shrink-0 cursor-pointer flex-col items-end gap-1 pt-0.5 sm:flex-row sm:items-center sm:gap-2 sm:pt-1.5">
-                    <span className="text-[11px] font-medium text-slate-600 sm:text-xs">
-                      {conMedicamentos
-                        ? "Es medicamento"
-                        : "Con PVP de la base"}
-                    </span>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-label={
-                        conMedicamentos
-                          ? "Es medicamento"
-                          : "Con PVP de la base"
-                      }
-                      checked={isMedication}
-                      disabled={productSaving || optionCreating}
-                      className="peer sr-only"
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setMedicationMode(checked ? "medicine" : "other");
-                        setIsMedication(checked);
-                        if (!editingProduct && !saleUnitEdited.current)
-                          setSaleUnit(checked ? unidadDeLaBase : "UNIT");
-                        referenceRequest.current?.abort();
-                        setReferenceLoading(false);
-                        if (!checked) {
-                          if (
-                            fractionEnabled &&
-                            fractionLinked &&
-                            fractionReferenceMinor != null
-                          )
-                            setFractionBase(
-                              String(Number(fractionReferenceMinor) / 100),
-                            );
-                          setSelectedReference(undefined);
-                          scannedMedicine.current = null;
-                          setPrescriptionRequired(false);
-                          setReferenceResults([]);
-                          setAlfaReferenceResults([]);
-                          setReferenceSearchDone(false);
-                          setSuggestedLaboratoryName("");
-                        }
-                      }}
-                    />
-                    <span
-                      aria-hidden
-                      style={{
-                        backgroundColor: isMedication
-                          ? "var(--color-marca-535)"
-                          : "var(--color-slate-300)",
-                      }}
-                      className="relative h-6 w-11 shrink-0 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-535 peer-checked:before:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 peer-focus-visible:ring-offset-2"
-                    />
-                  </label>
-                )}
-                <button
-                  type="button"
-                  onClick={() => clearForm()}
-                  aria-label="Cerrar"
-                  disabled={productSaving || imageBusy || optionCreating}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-xl leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                >
-                  <X size={18} aria-hidden="true" />
-                </button>
-              </div>
-              <div
-                data-product-editor-body
-                className="relative min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-slate-50/30 px-4 py-5 sm:px-7 sm:py-6"
+              <form
+                onSubmit={(event) => void save(event)}
+                className="flex max-h-[calc(100dvh-2rem-2px)] w-full flex-col bg-white"
               >
-                {!isMedication && editingProduct?.externalReferenceSource && (
-                  <p className="px-1 text-xs text-slate-500">
-                    Al guardar se quitará la vinculación medicinal y se
-                    conservará el precio actual.
-                  </p>
-                )}
-                {/* Siempre arriba y visible: aparecer sólo con Es medicamento
-                    movía el resto del formulario. */}
-                <ProductFormSection
-                  key={retailLinkSearchRevision}
-                  title={
-                    editingProduct?.externalReferenceName
-                      ? "Cambiar vinculación"
-                      : "Buscar producto"
-                  }
-                  defaultOpen={!editingProduct || retailLinkSearchRevision > 0}
-                  status={
-                    <ProductSyncStatus
-                      showSource
-                      product={editingProduct}
-                      pendingName={selectedReference?.name}
-                      pendingSource={selectedReference?.source}
-                    />
-                  }
-                >
-                  {/* Los resultados se muestran como desplegable sobre el
-                      formulario, sin empujar el resto de los campos. */}
-                  <div
-                    ref={referenceSearchBox}
-                    className="relative"
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape" && searchOpen) {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        setSearchOpen(false);
-                      }
-                    }}
-                  >
-                    {importedBarcode && (
-                      <div
-                        className="mt-3 rounded-lg border border-teal-200 bg-teal-50/60 px-3 py-2.5 text-xs leading-5 text-slate-700"
-                        role="status"
+                <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-7 sm:py-5">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+                    <Package size={22} aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2
+                        id="product-editor-title"
+                        className="text-lg font-semibold tracking-tight text-slate-800"
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="font-semibold text-teal-800">
-                              Asociar envase importado
-                            </span>
-                            <span className="rounded bg-white px-1.5 py-0.5 font-mono text-slate-800 ring-1 ring-teal-200">
-                              {importedBarcode}
-                            </span>
-                            <span aria-hidden="true" className="text-teal-700">
-                              →
-                            </span>
-                            {importLinkTarget ? (
-                              <span className="rounded bg-white px-1.5 py-0.5 ring-1 ring-teal-200">
-                                <strong>{importLinkTarget.name}</strong>
-                                {importLinkTarget.presentation &&
-                                  ` ${importLinkTarget.presentation}`}
-                                {primaryBarcodeOf(importLinkTarget) && (
-                                  <span className="font-mono text-slate-500">
-                                    {" "}
-                                    · {primaryBarcodeOf(importLinkTarget)}
-                                  </span>
-                                )}
-                              </span>
-                            ) : selectedReference ? (
-                              <span className="rounded bg-white px-1.5 py-0.5 ring-1 ring-teal-200">
-                                <strong>{selectedReference.name}</strong>
-                                {selectedReference.presentation &&
-                                  ` ${selectedReference.presentation}`}
-                                {barcode.trim() && (
-                                  <span className="font-mono text-slate-500">
-                                    {" "}
-                                    · {barcode.trim()}
-                                  </span>
-                                )}
-                              </span>
-                            ) : (
-                              <span className="text-slate-500">
-                                buscá abajo el medicamento nacional por nombre o
-                                por código
-                              </span>
-                            )}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setImportedBarcode("");
-                              setImportTarget(undefined);
-                            }}
-                            disabled={productSaving}
-                            aria-label="Cancelar la asociación del envase importado"
-                            className="grid size-6 shrink-0 place-items-center rounded text-teal-700 hover:bg-teal-100"
-                          >
-                            <X size={14} aria-hidden="true" />
-                          </button>
-                        </div>
-                        {importLinkTarget ? (
-                          <p className="mt-1 text-[11px] text-slate-500">
-                            Ya está en tu catálogo: abajo ves sus datos. Al
-                            apretar <strong>Guardar y asociar código</strong> el
-                            envase importado queda como código equivalente de “
-                            {importLinkTarget.name}”; no se crea otro producto.
-                          </p>
-                        ) : (
-                          selectedReference && (
-                            <p className="mt-1 text-[11px] text-slate-500">
-                              Al guardar se crea el producto con el código
-                              nacional y este envase importado como código
-                              equivalente.
-                            </p>
-                          )
-                        )}
-                      </div>
-                    )}
-                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex">
+                        {editingProduct ? "Editar producto" : "Nuevo producto"}
+                      </h2>
+                      {!conTalles && (
+                        <ProductInternalBarcode
+                          key={editingProduct?.id ?? "new"}
+                          token={token}
+                          organizationId={organizationId}
+                          productId={editingProduct?.id}
+                          draftName={name}
+                          draftSaleUnit={saleUnit}
+                          datosGuardados={
+                            editingProduct && {
+                              presentacion: editingProduct.presentation ?? "",
+                              marca:
+                                editingProduct.laboratory?.name ??
+                                editingProduct.brand ??
+                                "",
+                              precioMinor:
+                                editingProduct.prices[0]?.amountMinor ?? null,
+                            }
+                          }
+                          tieneCodigo={editingProduct?.barcodes.some(
+                            ({ code }) => /^SG\d{12}$/.test(code),
+                          )}
+                          datosDelFormulario={{
+                            presentacion: presentation,
+                            marca:
+                              options?.laboratories.find(
+                                ({ id }) => id === laboratoryId,
+                              )?.name ?? "",
+                            precioMinor:
+                              importeACentavos(price)?.toString() ?? null,
+                          }}
+                          pending={generateInternalBarcode}
+                          propuesta={codigoPropuesto}
+                          onPendingChange={(pendiente, propuesta) => {
+                            setGenerateInternalBarcode(pendiente);
+                            setCodigoPropuesto(propuesta);
+                          }}
+                        />
+                      )}
+                    </div>
+                    <p className="mt-1 hidden text-sm text-slate-500 sm:block">
+                      {initialProduct
+                        ? "Los datos del producto se comparten entre todas las listas. El precio de venta de acá es el Precio general; el de otras listas se cambia en la columna Nuevo precio."
+                        : conMedicamentos
+                          ? "Completá los datos comerciales y farmacéuticos del catálogo."
+                          : "Completá los datos del producto."}
+                    </p>
+                  </div>
+                  {(conMedicamentos || isMedication) && (
+                    <label className="flex shrink-0 cursor-pointer flex-col items-end gap-1 pt-0.5 sm:flex-row sm:items-center sm:gap-2 sm:pt-1.5">
+                      <span className="text-[11px] font-medium text-slate-600 sm:text-xs">
+                        {conMedicamentos
+                          ? "Es medicamento"
+                          : "Con PVP de la base"}
+                      </span>
                       <input
-                        ref={productSearchInput}
-                        value={referenceQuery}
-                        onFocus={() => setSearchOpen(true)}
+                        type="checkbox"
+                        role="switch"
+                        aria-label={
+                          conMedicamentos
+                            ? "Es medicamento"
+                            : "Con PVP de la base"
+                        }
+                        checked={isMedication}
+                        disabled={productSaving || optionCreating}
+                        className="peer sr-only"
                         onChange={(event) => {
+                          const checked = event.target.checked;
+                          setMedicationMode(checked ? "medicine" : "other");
+                          setIsMedication(checked);
+                          if (!editingProduct && !saleUnitEdited.current)
+                            setSaleUnit(checked ? unidadDeLaBase : "UNIT");
                           referenceRequest.current?.abort();
                           setReferenceLoading(false);
-                          setAlfaReferenceResults([]);
-                          setReferenceQuery(event.target.value);
-                          setReferenceSearchDone(false);
-                          setReferenceResults([]);
-                          setReferenceError("");
-                          setRetailLinkHint("");
-                          const value = event.target.value;
-                          setSearchOpen(true);
-                          // Sólo números: es un código (se busca solo al
-                          // completar un EAN-13/14; 8 o 12 dígitos, con Enter).
-                          // Asociando un importado, un código busca el
-                          // nacional (catálogo y padrón) sin reiniciar.
-                          if (importedBarcode) {
-                            scheduleReferenceSearch(referenceSource, value);
-                            return;
+                          if (!checked) {
+                            if (
+                              fractionEnabled &&
+                              fractionLinked &&
+                              fractionReferenceMinor != null
+                            )
+                              setFractionBase(
+                                String(Number(fractionReferenceMinor) / 100),
+                              );
+                            setSelectedReference(undefined);
+                            scannedMedicine.current = null;
+                            setPrescriptionRequired(false);
+                            setReferenceResults([]);
+                            setAlfaReferenceResults([]);
+                            setReferenceSearchDone(false);
+                            setSuggestedLaboratoryName("");
                           }
-                          if (/^\d+$/.test(value.trim())) {
-                            cancelReferenceSearch();
-                            if (value.trim().length >= 13)
-                              startCodeSearch(value);
-                            return;
-                          }
-                          setSearchCode("");
-                          scheduleReferenceSearch(referenceSource, value);
                         }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
+                      />
+                      <span
+                        aria-hidden
+                        style={{
+                          backgroundColor: isMedication
+                            ? "var(--color-marca-535)"
+                            : "var(--color-slate-300)",
+                        }}
+                        className="relative h-6 w-11 shrink-0 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-535 peer-checked:before:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 peer-focus-visible:ring-offset-2"
+                      />
+                    </label>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => clearForm()}
+                    aria-label="Cerrar"
+                    disabled={productSaving || imageBusy || optionCreating}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-xl leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    <X size={18} aria-hidden="true" />
+                  </button>
+                </div>
+                <div
+                  data-product-editor-body
+                  className="relative min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-slate-50/30 px-4 py-5 sm:px-7 sm:py-6"
+                >
+                  {!isMedication && editingProduct?.externalReferenceSource && (
+                    <p className="px-1 text-xs text-slate-500">
+                      Al guardar se quitará la vinculación medicinal y se
+                      conservará el precio actual.
+                    </p>
+                  )}
+                  {/* Siempre arriba y visible: aparecer sólo con Es medicamento
+                    movía el resto del formulario. */}
+                  <ProductFormSection
+                    key={retailLinkSearchRevision}
+                    title={
+                      editingProduct?.externalReferenceName
+                        ? "Cambiar vinculación"
+                        : "Buscar producto"
+                    }
+                    defaultOpen={
+                      !editingProduct || retailLinkSearchRevision > 0
+                    }
+                    status={
+                      <ProductSyncStatus
+                        showSource
+                        product={editingProduct}
+                        pendingName={selectedReference?.name}
+                        pendingSource={selectedReference?.source}
+                      />
+                    }
+                  >
+                    {/* Los resultados se muestran como desplegable sobre el
+                      formulario, sin empujar el resto de los campos. */}
+                    <div
+                      ref={referenceSearchBox}
+                      className="relative"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape" && searchOpen) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setSearchOpen(false);
+                        }
+                      }}
+                    >
+                      {importedBarcode && (
+                        <div
+                          className="mt-3 rounded-lg border border-teal-200 bg-teal-50/60 px-3 py-2.5 text-xs leading-5 text-slate-700"
+                          role="status"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="font-semibold text-teal-800">
+                                Asociar envase importado
+                              </span>
+                              <span className="rounded bg-white px-1.5 py-0.5 font-mono text-slate-800 ring-1 ring-teal-200">
+                                {importedBarcode}
+                              </span>
+                              <span
+                                aria-hidden="true"
+                                className="text-teal-700"
+                              >
+                                →
+                              </span>
+                              {importLinkTarget ? (
+                                <span className="rounded bg-white px-1.5 py-0.5 ring-1 ring-teal-200">
+                                  <strong>{importLinkTarget.name}</strong>
+                                  {importLinkTarget.presentation &&
+                                    ` ${importLinkTarget.presentation}`}
+                                  {primaryBarcodeOf(importLinkTarget) && (
+                                    <span className="font-mono text-slate-500">
+                                      {" "}
+                                      · {primaryBarcodeOf(importLinkTarget)}
+                                    </span>
+                                  )}
+                                </span>
+                              ) : selectedReference ? (
+                                <span className="rounded bg-white px-1.5 py-0.5 ring-1 ring-teal-200">
+                                  <strong>{selectedReference.name}</strong>
+                                  {selectedReference.presentation &&
+                                    ` ${selectedReference.presentation}`}
+                                  {barcode.trim() && (
+                                    <span className="font-mono text-slate-500">
+                                      {" "}
+                                      · {barcode.trim()}
+                                    </span>
+                                  )}
+                                </span>
+                              ) : (
+                                <span className="text-slate-500">
+                                  buscá abajo el medicamento nacional por nombre
+                                  o por código
+                                </span>
+                              )}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setImportedBarcode("");
+                                setImportTarget(undefined);
+                              }}
+                              disabled={productSaving}
+                              aria-label="Cancelar la asociación del envase importado"
+                              className="grid size-6 shrink-0 place-items-center rounded text-teal-700 hover:bg-teal-100"
+                            >
+                              <X size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+                          {importLinkTarget ? (
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              Ya está en tu catálogo: abajo ves sus datos. Al
+                              apretar <strong>Guardar y asociar código</strong>{" "}
+                              el envase importado queda como código equivalente
+                              de “{importLinkTarget.name}”; no se crea otro
+                              producto.
+                            </p>
+                          ) : (
+                            selectedReference && (
+                              <p className="mt-1 text-[11px] text-slate-500">
+                                Al guardar se crea el producto con el código
+                                nacional y este envase importado como código
+                                equivalente.
+                              </p>
+                            )
+                          )}
+                        </div>
+                      )}
+                      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex">
+                        <input
+                          ref={productSearchInput}
+                          value={referenceQuery}
+                          onFocus={() => setSearchOpen(true)}
+                          onChange={(event) => {
+                            referenceRequest.current?.abort();
+                            setReferenceLoading(false);
+                            setAlfaReferenceResults([]);
+                            setReferenceQuery(event.target.value);
+                            setReferenceSearchDone(false);
+                            setReferenceResults([]);
+                            setReferenceError("");
+                            setRetailLinkHint("");
+                            const value = event.target.value;
+                            setSearchOpen(true);
+                            // Sólo números: es un código (se busca solo al
+                            // completar un EAN-13/14; 8 o 12 dígitos, con Enter).
+                            // Asociando un importado, un código busca el
+                            // nacional (catálogo y padrón) sin reiniciar.
+                            if (importedBarcode) {
+                              scheduleReferenceSearch(referenceSource, value);
+                              return;
+                            }
+                            if (/^\d+$/.test(value.trim())) {
+                              cancelReferenceSearch();
+                              if (value.trim().length >= 13)
+                                startCodeSearch(value);
+                              return;
+                            }
+                            setSearchCode("");
+                            scheduleReferenceSearch(referenceSource, value);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              setSearchOpen(true);
+                              if (
+                                !importedBarcode &&
+                                /^\d+$/.test(referenceQuery.trim())
+                              )
+                                startCodeSearch(referenceQuery);
+                              else void searchReferences(referenceSource);
+                            }
+                          }}
+                          inputMode="search"
+                          autoComplete="off"
+                          aria-label="Buscar producto por nombre o código de barras"
+                          placeholder={
+                            importedBarcode
+                              ? t("Buscá el medicamento nacional por nombre…")
+                              : referenceSource === "alfabeta"
+                                ? t("Ej. Actron 400…")
+                                : conMedicamentos
+                                  ? "Nombre, laboratorio, droga o código de barras…"
+                                  : conBase
+                                    ? "Nombre, marca o código de barras…"
+                                    : "Nombre o código de barras…"
+                          }
+                          className="col-span-2 h-10 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 !text-sm placeholder:text-slate-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
                             setSearchOpen(true);
                             if (
                               !importedBarcode &&
@@ -3396,938 +3437,940 @@ export function Products({
                             )
                               startCodeSearch(referenceQuery);
                             else void searchReferences(referenceSource);
-                          }
-                        }}
-                        inputMode="search"
-                        autoComplete="off"
-                        aria-label="Buscar producto por nombre o código de barras"
-                        placeholder={
-                          importedBarcode
-                            ? t("Buscá el medicamento nacional por nombre…")
-                            : referenceSource === "alfabeta"
-                              ? t("Ej. Actron 400…")
-                              : conMedicamentos
-                                ? "Nombre, laboratorio, droga o código de barras…"
-                                : conBase
-                                  ? "Nombre, marca o código de barras…"
-                                  : "Nombre o código de barras…"
-                        }
-                        className="col-span-2 h-10 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 !text-sm placeholder:text-slate-400"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchOpen(true);
-                          if (
-                            !importedBarcode &&
-                            /^\d+$/.test(referenceQuery.trim())
-                          )
-                            startCodeSearch(referenceQuery);
-                          else void searchReferences(referenceSource);
-                        }}
-                        disabled={referenceLoading}
-                        aria-busy={referenceLoading}
-                        className="h-10 rounded-md border border-teal-600 bg-white px-4 text-sm font-semibold text-teal-800 hover:bg-teal-50"
-                      >
-                        {/* Fijo: busca solo al escribir, y con «Buscando…» el
+                          }}
+                          disabled={referenceLoading}
+                          aria-busy={referenceLoading}
+                          className="h-10 rounded-md border border-teal-600 bg-white px-4 text-sm font-semibold text-teal-800 hover:bg-teal-50"
+                        >
+                          {/* Fijo: busca solo al escribir, y con «Buscando…» el
                             campo cambiaba de ancho (SISTEMA-194). Lo avisa la
                             lista de abajo. */}
-                        Buscar
-                      </button>
-                      {conBase && (
-                        <ProductReferenceSource
-                          value={referenceSource}
-                          onChange={(source) => {
-                            referenceRequest.current?.abort();
-                            setReferenceSource(source);
-                            setReferenceResults([]);
-                            setAlfaReferenceResults([]);
-                            setReferenceSearchDone(false);
-                            setReferenceLoading(false);
-                            setReferenceError("");
-                            setRetailLinkHint("");
-                            scheduleReferenceSearch(source, referenceQuery);
+                          Buscar
+                        </button>
+                        {conBase && (
+                          <ProductReferenceSource
+                            value={referenceSource}
+                            onChange={(source) => {
+                              referenceRequest.current?.abort();
+                              setReferenceSource(source);
+                              setReferenceResults([]);
+                              setAlfaReferenceResults([]);
+                              setReferenceSearchDone(false);
+                              setReferenceLoading(false);
+                              setReferenceError("");
+                              setRetailLinkHint("");
+                              scheduleReferenceSearch(source, referenceQuery);
+                            }}
+                          />
+                        )}
+                      </div>
+                      {openedFromScan && (
+                        <p
+                          className="mt-1 flex items-start gap-1 text-[11px] leading-4 text-teal-700"
+                          role="status"
+                        >
+                          <Check
+                            size={12}
+                            className="mt-0.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {openedFromScan}
+                        </p>
+                      )}
+                      <ExternalProductLookup
+                        searchInput={productSearchInput}
+                        medicationMode={conBase ? medicationMode : "other"}
+                        onKindConfirmed={(value) => {
+                          setMedicationMode(value ? "medicine" : "other");
+                          setIsMedication(value);
+                          if (!editingProduct && !saleUnitEdited.current)
+                            setSaleUnit(value ? unidadDeLaBase : "UNIT");
+                        }}
+                        knownMedication={
+                          externalGtin(searchCode)
+                            ? productoPorCodigoEn(catalogoConocido, searchCode)
+                                ?.isMedication
+                            : undefined
+                        }
+                        onKindDetected={(value) => {
+                          setIsMedication(value);
+                          if (!saleUnitEdited.current)
+                            setSaleUnit(value ? unidadDeLaBase : "UNIT");
+                        }}
+                        token={token}
+                        organizationId={organizationId}
+                        code={searchCode}
+                        onImported={
+                          searchedOwner ? undefined : startImportedLink
+                        }
+                        catalogOwner={searchedOwner?.name}
+                        allowAutomatic={
+                          medicineNameIsFree(name, initialNewProduct?.name) &&
+                          !presentation &&
+                          !selectedReference &&
+                          !activeIngredient &&
+                          !laboratoryId &&
+                          !suggestedLaboratoryName &&
+                          !fractionEnabled &&
+                          !saleUnitEdited.current &&
+                          Boolean(options)
+                        }
+                        onMedication={(reference) => {
+                          scannedMedicine.current = reference;
+                          externalFilled.current = null;
+                          applyReference(reference, true);
+                          void completarDesdeLaBase(reference);
+                        }}
+                        onRetailMedicine={applyRetailMedicine}
+                        onCode={startCodeSearch}
+                        disabled={productSaving || imageBusy || optionCreating}
+                        onApply={async (candidate) => {
+                          if (
+                            optionCreateLock.current ||
+                            productSaveLock.current
+                          )
+                            return false;
+                          optionCreateLock.current = true;
+                          setOptionCreating(true);
+                          try {
+                            const classification = !categoryId
+                              ? await resolveExternalCategory(
+                                  token,
+                                  organizationId,
+                                  candidate,
+                                )
+                              : null;
+                            if (classification?.categoryId)
+                              setOptions(
+                                await getCatalogOptions(token, organizationId),
+                              );
+                            if (!brand && candidate.brand)
+                              externalBrand.current = candidate.brand;
+                            // Sin medicamentos, la marca ocupa el lugar del laboratorio.
+                            if (
+                              !conMedicamentos &&
+                              !editingProduct &&
+                              !laboratoryId &&
+                              candidate.brand
+                            )
+                              setSuggestedLaboratoryName(candidate.brand);
+                            setBrand(
+                              (current) => current || candidate.brand || "",
+                            );
+                            const fields = externalProductFields(
+                              candidate,
+                              options?.categories ?? [],
+                              { includeImage: !fotosDelProducto },
+                            );
+                            fields.categoryId =
+                              classification?.categoryId ?? "";
+                            const unit = externalSaleUnit(candidate);
+                            if (
+                              unit &&
+                              !saleUnitEdited.current &&
+                              !fractionEnabled &&
+                              !selectedReference
+                            ) {
+                              suggestedSaleUnit.current = unit;
+                              setSaleUnit(unit);
+                            }
+                            externalFilled.current = {
+                              name: name
+                                ? (externalFilled.current?.name ?? "")
+                                : fields.name,
+                              presentation: presentation
+                                ? (externalFilled.current?.presentation ?? "")
+                                : fields.presentation,
+                              categoryId: categoryId
+                                ? (externalFilled.current?.categoryId ?? "")
+                                : fields.categoryId,
+                              description: description
+                                ? (externalFilled.current?.description ?? "")
+                                : fields.description,
+                            };
+                            setName((value) => value || fields.name);
+                            setPresentation(
+                              (value) => value || fields.presentation,
+                            );
+                            setCategoryId(
+                              (value) => value || fields.categoryId,
+                            );
+                            setDescription(
+                              (value) => value || fields.description,
+                            );
+                            if (
+                              !fotosDelProducto &&
+                              candidate.image?.data_url
+                            ) {
+                              externalImage.current = candidate.image.data_url;
+                              setFotosDelProducto({
+                                lista: [{ dataUrl: candidate.image.data_url }],
+                                todas: true,
+                              });
+                            }
+                            return true;
+                          } finally {
+                            optionCreateLock.current = false;
+                            setOptionCreating(false);
+                          }
+                        }}
+                      />
+                      {searchOpen &&
+                      (referenceSearchDone || importCatalogMatches.length) ? (
+                        <div className="absolute inset-x-0 top-full z-30 mt-0.5 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+                          {importCatalogMatches.length > 0 && (
+                            <div className="mb-2">
+                              <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                {importedBarcode
+                                  ? "En tu catálogo · se asocia al guardar"
+                                  : "En tu catálogo · abrir para modificar"}
+                              </p>
+                              <div className="space-y-1">
+                                {importCatalogMatches.map((product) => (
+                                  <button
+                                    key={product.id}
+                                    type="button"
+                                    disabled={productSaving}
+                                    onClick={() => {
+                                      setSearchOpen(false);
+                                      if (importedBarcode)
+                                        openImportTarget(product);
+                                      else openCatalogProduct(product);
+                                    }}
+                                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-teal-200 bg-teal-50/40 px-3 py-2 text-left hover:border-teal-400 hover:bg-teal-50"
+                                  >
+                                    <span className="min-w-0">
+                                      <span className="block truncate text-sm font-semibold text-slate-800">
+                                        {product.name}
+                                      </span>
+                                      <span className="block truncate text-xs text-slate-500">
+                                        {[
+                                          product.presentation,
+                                          primaryBarcodeOf(product),
+                                        ]
+                                          .filter(Boolean)
+                                          .join(" · ")}
+                                      </span>
+                                    </span>
+                                    <span className="shrink-0 text-xs font-semibold text-teal-800">
+                                      {importedBarcode ? "Elegir" : "Abrir"}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                              {referenceSearchDone && (
+                                <p className="mt-2 px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                  Fuente externa · completa un producto nuevo
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          {!referenceSearchDone ? null : referenceQuery.trim()
+                              .length < 2 ? (
+                            <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600">
+                              Ingresá al menos dos caracteres para buscar.
+                            </p>
+                          ) : referenceError ? (
+                            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
+                              {referenceError}
+                            </p>
+                          ) : referenceLoading ? (
+                            <p className="aparece-si-tarda rounded-lg bg-white px-3 py-2 text-xs text-slate-600">
+                              Consultando referencias de medicamentos...
+                            </p>
+                          ) : alfaReferenceResults.length ? (
+                            <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
+                              {alfaReferenceResults.map((item) => (
+                                <div
+                                  key={item.id}
+                                  className="overflow-hidden rounded-lg border border-slate-200 bg-white"
+                                >
+                                  <AlfaBetaMedicineCard
+                                    compact
+                                    item={item}
+                                    token={token}
+                                    organizationId={organizationId}
+                                    onSelect={pickReference}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          ) : referenceResults.length ? (
+                            <div className="max-h-44 space-y-2 overflow-y-auto pr-1">
+                              {referenceResults.map((reference) => (
+                                <div
+                                  key={`${reference.source}-${reference.name}-${reference.presentation}-${reference.laboratory}-${reference.barcode}`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => pickReference(reference)}
+                                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-left hover:border-teal-300 hover:bg-teal-50/40"
+                                  >
+                                    <span className="min-w-0">
+                                      <span className="block truncate text-sm font-semibold text-slate-800">
+                                        {reference.name}
+                                      </span>
+                                      <span className="block truncate text-xs text-slate-500">
+                                        {[
+                                          reference.presentation,
+                                          reference.laboratory,
+                                          reference.activeIngredient,
+                                        ]
+                                          .filter(Boolean)
+                                          .join(" · ") ||
+                                          "Sin detalle adicional"}
+                                      </span>
+                                    </span>
+                                    <span className="shrink-0 text-right text-xs text-teal-800">
+                                      <span className="block font-semibold">
+                                        {reference.priceMinor !== null
+                                          ? money(reference.priceMinor)
+                                          : "Sin precio"}
+                                      </span>
+                                      <span className="block text-[10px] text-slate-500">
+                                        {detalleDeFeb(reference) ??
+                                          (reference.source === "official"
+                                            ? "Padrón oficial"
+                                            : medicineSources[
+                                                reference.source
+                                              ])}
+                                      </span>
+                                      <span className="hidden text-[10px] text-slate-500">
+                                        Catálogo interno
+                                      </span>
+                                    </span>
+                                  </button>
+                                  <MedicineReferenceNote
+                                    reference={reference}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <>
+                              <p className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs leading-5 text-slate-600">
+                                No encontramos coincidencias en la fuente
+                                consultada.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                    {retailLinkHint && !importedBarcode && (
+                      <p
+                        className="mt-2 text-xs leading-5 text-slate-600"
+                        role="status"
+                      >
+                        {retailLinkHint}
+                      </p>
+                    )}
+                  </ProductFormSection>
+                  <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
+                        <Package
+                          size={17}
+                          className="text-teal-700"
+                          aria-hidden
+                        />
+                        Datos del producto
+                      </h3>
+                      {puedeTenerTalles && (
+                        <InterruptorDeModelo
+                          etiqueta="Tiene talles o colores"
+                          checked={tieneTalles}
+                          disabled={productSaving || optionCreating}
+                          onChange={(prendido) => {
+                            setTieneTalles(prendido);
+                            // No van con talles y se revisan al guardar. Lo
+                            // demás queda escrito, por si lo vuelve a apagar.
+                            if (!prendido) return;
+                            const costoMinor = importeACentavos(manualCost);
+                            const precioMinor = importeACentavos(price);
+                            setTallesNuevos((antes) => ({
+                              ...antes,
+                              comun: {
+                                costo:
+                                  antes.comun.costo ||
+                                  (costoMinor
+                                    ? aTextoDeImporte(costoMinor)
+                                    : ""),
+                                precio:
+                                  antes.comun.precio ||
+                                  (precioMinor
+                                    ? aTextoDeImporte(precioMinor)
+                                    : ""),
+                              },
+                            }));
+                            setFractionEnabled(false);
+                            setSplitEnabled(false);
                           }}
                         />
                       )}
                     </div>
-                    {openedFromScan && (
-                      <p
-                        className="mt-1 flex items-start gap-1 text-[11px] leading-4 text-teal-700"
-                        role="status"
-                      >
-                        <Check
-                          size={12}
-                          className="mt-0.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        {openedFromScan}
-                      </p>
+                    {editingProduct?.modeloId && (
+                      <AvisoDeModelo
+                        modelo={editingProduct.modelo?.nombre ?? "un modelo"}
+                        onVer={() => setModeloAbierto(editingProduct.modeloId!)}
+                      />
                     )}
-                    <ExternalProductLookup
-                      searchInput={productSearchInput}
-                      medicationMode={conBase ? medicationMode : "other"}
-                      onKindConfirmed={(value) => {
-                        setMedicationMode(value ? "medicine" : "other");
-                        setIsMedication(value);
-                        if (!editingProduct && !saleUnitEdited.current)
-                          setSaleUnit(value ? unidadDeLaBase : "UNIT");
-                      }}
-                      knownMedication={
-                        externalGtin(searchCode)
-                          ? productoPorCodigoEn(catalogoConocido, searchCode)
-                              ?.isMedication
-                          : undefined
-                      }
-                      onKindDetected={(value) => {
-                        setIsMedication(value);
-                        if (!saleUnitEdited.current)
-                          setSaleUnit(value ? unidadDeLaBase : "UNIT");
-                      }}
+                    <ProductFormImage
                       token={token}
                       organizationId={organizationId}
-                      code={searchCode}
-                      onImported={searchedOwner ? undefined : startImportedLink}
-                      catalogOwner={searchedOwner?.name}
-                      allowAutomatic={
-                        medicineNameIsFree(name, initialNewProduct?.name) &&
-                        !presentation &&
-                        !selectedReference &&
-                        !activeIngredient &&
-                        !laboratoryId &&
-                        !suggestedLaboratoryName &&
-                        !fractionEnabled &&
-                        !saleUnitEdited.current &&
-                        Boolean(options)
-                      }
-                      onMedication={(reference) => {
-                        scannedMedicine.current = reference;
-                        externalFilled.current = null;
-                        applyReference(reference, true);
-                        void completarDesdeLaBase(reference);
+                      productId={editingProduct?.id}
+                      version={editingProduct?.image?.updatedAt}
+                      name={name || "Nuevo producto"}
+                      value={fotosDelProducto}
+                      onChange={(value) => {
+                        externalImage.current = null;
+                        setFotosDelProducto(value);
                       }}
-                      onRetailMedicine={applyRetailMedicine}
-                      onCode={startCodeSearch}
+                      onBusy={setImageBusy}
                       disabled={productSaving || imageBusy || optionCreating}
-                      onApply={async (candidate) => {
-                        if (optionCreateLock.current || productSaveLock.current)
-                          return false;
-                        optionCreateLock.current = true;
-                        setOptionCreating(true);
-                        try {
-                          const classification = !categoryId
-                            ? await resolveExternalCategory(
-                                token,
-                                organizationId,
-                                candidate,
-                              )
-                            : null;
-                          if (classification?.categoryId)
-                            setOptions(
-                              await getCatalogOptions(token, organizationId),
-                            );
-                          if (!brand && candidate.brand)
-                            externalBrand.current = candidate.brand;
-                          // Sin medicamentos, la marca ocupa el lugar del laboratorio.
-                          if (
-                            !conMedicamentos &&
-                            !editingProduct &&
-                            !laboratoryId &&
-                            candidate.brand
-                          )
-                            setSuggestedLaboratoryName(candidate.brand);
-                          setBrand(
-                            (current) => current || candidate.brand || "",
-                          );
-                          const fields = externalProductFields(
-                            candidate,
-                            options?.categories ?? [],
-                            { includeImage: !fotosDelProducto },
-                          );
-                          fields.categoryId = classification?.categoryId ?? "";
-                          const unit = externalSaleUnit(candidate);
-                          if (
-                            unit &&
-                            !saleUnitEdited.current &&
-                            !fractionEnabled &&
-                            !selectedReference
-                          ) {
-                            suggestedSaleUnit.current = unit;
-                            setSaleUnit(unit);
-                          }
-                          externalFilled.current = {
-                            name: name
-                              ? (externalFilled.current?.name ?? "")
-                              : fields.name,
-                            presentation: presentation
-                              ? (externalFilled.current?.presentation ?? "")
-                              : fields.presentation,
-                            categoryId: categoryId
-                              ? (externalFilled.current?.categoryId ?? "")
-                              : fields.categoryId,
-                            description: description
-                              ? (externalFilled.current?.description ?? "")
-                              : fields.description,
-                          };
-                          setName((value) => value || fields.name);
-                          setPresentation(
-                            (value) => value || fields.presentation,
-                          );
-                          setCategoryId((value) => value || fields.categoryId);
-                          setDescription(
-                            (value) => value || fields.description,
-                          );
-                          if (!fotosDelProducto && candidate.image?.data_url) {
-                            externalImage.current = candidate.image.data_url;
-                            setFotosDelProducto({
-                              lista: [{ dataUrl: candidate.image.data_url }],
-                              todas: true,
-                            });
-                          }
-                          return true;
-                        } finally {
-                          optionCreateLock.current = false;
-                          setOptionCreating(false);
-                        }
-                      }}
                     />
-                    {searchOpen &&
-                    (referenceSearchDone || importCatalogMatches.length) ? (
-                      <div className="absolute inset-x-0 top-full z-30 mt-0.5 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-                        {importCatalogMatches.length > 0 && (
-                          <div className="mb-2">
-                            <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                              {importedBarcode
-                                ? "En tu catálogo · se asocia al guardar"
-                                : "En tu catálogo · abrir para modificar"}
-                            </p>
-                            <div className="space-y-1">
-                              {importCatalogMatches.map((product) => (
-                                <button
-                                  key={product.id}
-                                  type="button"
-                                  disabled={productSaving}
-                                  onClick={() => {
-                                    setSearchOpen(false);
-                                    if (importedBarcode)
-                                      openImportTarget(product);
-                                    else openCatalogProduct(product);
-                                  }}
-                                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-teal-200 bg-teal-50/40 px-3 py-2 text-left hover:border-teal-400 hover:bg-teal-50"
-                                >
-                                  <span className="min-w-0">
-                                    <span className="block truncate text-sm font-semibold text-slate-800">
-                                      {product.name}
-                                    </span>
-                                    <span className="block truncate text-xs text-slate-500">
-                                      {[
-                                        product.presentation,
-                                        primaryBarcodeOf(product),
-                                      ]
-                                        .filter(Boolean)
-                                        .join(" · ")}
-                                    </span>
-                                  </span>
-                                  <span className="shrink-0 text-xs font-semibold text-teal-800">
-                                    {importedBarcode ? "Elegir" : "Abrir"}
-                                  </span>
-                                </button>
-                              ))}
-                            </div>
-                            {referenceSearchDone && (
-                              <p className="mt-2 px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                                Fuente externa · completa un producto nuevo
-                              </p>
-                            )}
-                          </div>
-                        )}
-                        {!referenceSearchDone ? null : referenceQuery.trim()
-                            .length < 2 ? (
-                          <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600">
-                            Ingresá al menos dos caracteres para buscar.
-                          </p>
-                        ) : referenceError ? (
-                          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900">
-                            {referenceError}
-                          </p>
-                        ) : referenceLoading ? (
-                          <p className="aparece-si-tarda rounded-lg bg-white px-3 py-2 text-xs text-slate-600">
-                            Consultando referencias de medicamentos...
-                          </p>
-                        ) : alfaReferenceResults.length ? (
-                          <div className="max-h-44 space-y-1 overflow-y-auto pr-1">
-                            {alfaReferenceResults.map((item) => (
-                              <div
-                                key={item.id}
-                                className="overflow-hidden rounded-lg border border-slate-200 bg-white"
-                              >
-                                <AlfaBetaMedicineCard
-                                  compact
-                                  item={item}
-                                  token={token}
-                                  organizationId={organizationId}
-                                  onSelect={pickReference}
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        ) : referenceResults.length ? (
-                          <div className="max-h-44 space-y-2 overflow-y-auto pr-1">
-                            {referenceResults.map((reference) => (
-                              <div
-                                key={`${reference.source}-${reference.name}-${reference.presentation}-${reference.laboratory}-${reference.barcode}`}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => pickReference(reference)}
-                                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-left hover:border-teal-300 hover:bg-teal-50/40"
-                                >
-                                  <span className="min-w-0">
-                                    <span className="block truncate text-sm font-semibold text-slate-800">
-                                      {reference.name}
-                                    </span>
-                                    <span className="block truncate text-xs text-slate-500">
-                                      {[
-                                        reference.presentation,
-                                        reference.laboratory,
-                                        reference.activeIngredient,
-                                      ]
-                                        .filter(Boolean)
-                                        .join(" · ") || "Sin detalle adicional"}
-                                    </span>
-                                  </span>
-                                  <span className="shrink-0 text-right text-xs text-teal-800">
-                                    <span className="block font-semibold">
-                                      {reference.priceMinor !== null
-                                        ? money(reference.priceMinor)
-                                        : "Sin precio"}
-                                    </span>
-                                    <span className="block text-[10px] text-slate-500">
-                                      {detalleDeFeb(reference) ??
-                                        (reference.source === "official"
-                                          ? "Padrón oficial"
-                                          : medicineSources[reference.source])}
-                                    </span>
-                                    <span className="hidden text-[10px] text-slate-500">
-                                      Catálogo interno
-                                    </span>
-                                  </span>
-                                </button>
-                                <MedicineReferenceNote reference={reference} />
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <>
-                            <p className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs leading-5 text-slate-600">
-                              No encontramos coincidencias en la fuente
-                              consultada.
-                            </p>
-                          </>
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                  {retailLinkHint && !importedBarcode && (
-                    <p
-                      className="mt-2 text-xs leading-5 text-slate-600"
-                      role="status"
-                    >
-                      {retailLinkHint}
-                    </p>
-                  )}
-                </ProductFormSection>
-                <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
-                      <Package
-                        size={17}
-                        className="text-teal-700"
-                        aria-hidden
-                      />
-                      Datos del producto
-                    </h3>
-                    {puedeTenerTalles && (
-                      <InterruptorDeModelo
-                        etiqueta="Tiene talles o colores"
-                        checked={tieneTalles}
-                        disabled={productSaving || optionCreating}
-                        onChange={(prendido) => {
-                          setTieneTalles(prendido);
-                          // No van con talles y se revisan al guardar. Lo
-                          // demás queda escrito, por si lo vuelve a apagar.
-                          if (!prendido) return;
-                          const costoMinor = importeACentavos(manualCost);
-                          const precioMinor = importeACentavos(price);
-                          setTallesNuevos((antes) => ({
-                            ...antes,
-                            comun: {
-                              costo:
-                                antes.comun.costo ||
-                                (costoMinor ? aTextoDeImporte(costoMinor) : ""),
-                              precio:
-                                antes.comun.precio ||
-                                (precioMinor
-                                  ? aTextoDeImporte(precioMinor)
-                                  : ""),
-                            },
-                          }));
-                          setFractionEnabled(false);
-                          setSplitEnabled(false);
-                        }}
-                      />
-                    )}
-                  </div>
-                  {editingProduct?.modeloId && (
-                    <AvisoDeModelo
-                      modelo={editingProduct.modelo?.nombre ?? "un modelo"}
-                      onVer={() => setModeloAbierto(editingProduct.modeloId!)}
-                    />
-                  )}
-                  <ProductFormImage
-                    token={token}
-                    organizationId={organizationId}
-                    productId={editingProduct?.id}
-                    version={editingProduct?.image?.updatedAt}
-                    name={name || "Nuevo producto"}
-                    value={fotosDelProducto}
-                    onChange={(value) => {
-                      externalImage.current = null;
-                      setFotosDelProducto(value);
-                    }}
-                    onBusy={setImageBusy}
-                    disabled={productSaving || imageBusy || optionCreating}
-                  />
-                  <div className="mt-1 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-                    <Input
-                      label="Nombre del producto *"
-                      disabled={Boolean(editingProduct?.modeloId)}
-                      value={name}
-                      onChange={setName}
-                      placeholder={
-                        conTalles ? "Ej. Body manga larga" : t("Ej. Actron 600")
-                      }
-                      labelClassName={`mt-3 text-xs font-semibold text-slate-600 ${conTalles ? "sm:col-span-2" : ""}`}
-                      className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
-                    />
-                    {/* Código guardado del producto: se corrige a mano y nunca
-                        busca ni cambia de producto (eso lo hace el buscador). */}
-                    {!conTalles && (
+                    <div className="mt-1 grid gap-x-6 gap-y-2 sm:grid-cols-2">
                       <Input
-                        label="Código de barras"
-                        value={barcode}
-                        onChange={(value) => {
-                          clearMismatchedReference(value);
-                          setBarcode(value);
-                        }}
-                        placeholder="Ej. 7791234567890"
-                        required={false}
-                        labelClassName="mt-3 text-xs font-semibold text-slate-600"
+                        label="Nombre del producto *"
+                        disabled={Boolean(editingProduct?.modeloId)}
+                        value={name}
+                        onChange={setName}
+                        placeholder={
+                          conTalles
+                            ? "Ej. Body manga larga"
+                            : t("Ej. Actron 600")
+                        }
+                        labelClassName={`mt-3 text-xs font-semibold text-slate-600 ${conTalles ? "sm:col-span-2" : ""}`}
                         className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
                       />
-                    )}
-                    {referenceBarcodeWarning && (
-                      <p
-                        className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
-                        role="alert"
-                      >
-                        {referenceBarcodeWarning}
-                      </p>
-                    )}
-                    {editingProduct ? (
-                      <ProductEquivalentBarcodes
-                        key={editingProduct.id}
-                        token={token}
-                        organizationId={organizationId}
-                        branchId={branchId}
-                        productId={editingProduct.id}
-                        initialCodes={equivalentBarcodes(editingProduct)}
-                        primaryCode={barcode}
-                        disabled={productSaving}
-                        onChanged={done}
-                        pendingCodes={
-                          importedBarcode &&
-                          importTarget?.id === editingProduct.id
-                            ? [importedBarcode]
-                            : []
-                        }
-                        onRemovePending={() => {
-                          setImportedBarcode("");
-                          setImportTarget(undefined);
-                        }}
-                      />
-                    ) : (
-                      !importedBarcode &&
-                      !conTalles && (
-                        <ProductEquivalentBarcodes
-                          key={`nuevo-${newFormRevision}`}
-                          token={token}
-                          organizationId={organizationId}
-                          initialCodes={pendingEquivalents}
-                          primaryCode={barcode}
-                          disabled={productSaving}
-                          onPendingChange={setPendingEquivalents}
-                        />
-                      )
-                    )}
-                  </div>
-                  <div
-                    className={`mt-1 grid gap-x-6 gap-y-2 ${isMedication ? "sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]" : conMedicamentos ? "sm:grid-cols-[minmax(0,1fr)_10rem]" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem]"}`}
-                  >
-                    <CatalogOptionSelect
-                      label="Categoría"
-                      emptyLabel="Sin categoría"
-                      value={categoryId}
-                      options={options?.categories ?? []}
-                      disabled={!options || productSaving || optionCreating}
-                      onChange={setCategoryId}
-                      allowParent
-                      onCreate={(name, parentId) =>
-                        createProductOption("categories", name, parentId)
-                      }
-                    />
-                    {!isMedication && externalFilled.current && !categoryId && (
-                      <p
-                        className="order-last text-xs text-amber-700 sm:col-span-full"
-                        role="status"
-                      >
-                        Elegí una categoría: la ficha encontrada no tiene una
-                        coincidencia clara con tus categorías actuales.
-                      </p>
-                    )}
-                    {isMedication && (
-                      <ProductGenericSwitch
-                        checked={isGeneric}
-                        disabled={productSaving || optionCreating}
-                        onChange={setIsGeneric}
-                      />
-                    )}
-                    {(isMedication || !conMedicamentos) && (
-                      <CatalogOptionSelect
-                        label={t("Laboratorio")}
-                        emptyLabel={
-                          suggestedLaboratoryName || t("Sin laboratorio")
-                        }
-                        value={laboratoryId}
-                        options={options?.laboratories ?? []}
-                        disabled={!options || productSaving || optionCreating}
-                        onChange={(id) => {
-                          setLaboratoryId(id);
-                          setSuggestedLaboratoryName("");
-                        }}
-                        onCreate={(name) =>
-                          createProductOption("laboratories", name)
-                        }
-                      />
-                    )}
-                    {!isMedication && !conTalles && (
-                      <ProductSinLoteSwitches
-                        sinLote={sinLote}
-                        sinVencimiento={sinVencimiento}
-                        disabled={productSaving || optionCreating}
-                        onSinLote={setSinLote}
-                        onSinVencimiento={setSinVencimiento}
-                      />
-                    )}
-                  </div>
-                </section>
-                {!conTalles && (
-                  <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-                    <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
-                      <CreditCard
-                        size={17}
-                        className="text-teal-700"
-                        aria-hidden
-                      />
-                      Precio y venta
-                    </h3>
-                    {(() => {
-                      const fractionProps = {
-                        enabled: fractionEnabled,
-                        linked: fractionLinked,
-                        base: fractionLinked
-                          ? fractionReferenceMinor === null
-                            ? ""
-                            : String(Number(fractionReferenceMinor) / 100)
-                          : fractionBase,
-                        divisor: fractionDivisor,
-                        markup: fractionMarkup,
-                        result: fractionResult,
-                        disabled: !!initialProduct,
-                        onEnabled: (enabled: boolean) => {
-                          const draft = toggleFractionalPrice({
-                            enabled,
-                            linked: fractionLinked,
-                            box: saleUnit === "BOX",
-                            referenceMinor: fractionReferenceMinor,
-                            price,
-                            base: fractionBase,
-                          });
-                          setFractionBase(draft.base);
-                          setPrice(draft.price);
-                          setFractionEnabled(enabled);
-                        },
-                        onBase: setFractionBase,
-                        onDivisor: setFractionDivisor,
-                        onMarkup: setFractionMarkup,
-                      };
-                      const splitProps = {
-                        enabled: splitEnabled,
-                        product: {
-                          id: editingProduct?.id ?? "",
-                          name,
-                          presentation,
-                          laboratory: laboratoryId
-                            ? { id: laboratoryId, name: "" }
-                            : null,
-                          active: true,
-                        },
-                        products: catalogoConocido,
-                        ...(conocidos.enLinea
-                          ? { onBuscar: buscarConocidos }
-                          : {}),
-                        targetId: splitTargetId,
-                        factor: splitFactor,
-                        disabled: !!initialProduct,
-                        onEnabled: setSplitEnabled,
-                        onTarget: setSplitTargetId,
-                        onFactor: setSplitFactor,
-                      };
-                      // Las dos opciones lado a lado; sus campos, debajo.
-                      return (
-                        <div className="mt-3 space-y-3">
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <FractionalPriceToggle {...fractionProps} />
-                            <SplitLinkToggle {...splitProps} />
-                          </div>
-                          <FractionalPriceOptions {...fractionProps} />
-                          <SplitLinkOptions {...splitProps} />
-                        </div>
-                      );
-                    })()}
-                    <div className="mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                      {conPvpALaVista ? (
-                        <PrecioConPvp
-                          pvpMinor={BigInt(referencePriceMinor!)}
-                          precio={price}
-                          onPrecio={cambiarPrecio}
-                          fijo={priceManual}
-                          onFijo={setPriceManual}
-                          sinActualizacion={priceFrozen}
-                        />
-                      ) : (
+                      {/* Código guardado del producto: se corrige a mano y nunca
+                        busca ni cambia de producto (eso lo hace el buscador). */}
+                      {!conTalles && (
                         <Input
-                          label="Precio de venta"
-                          prefix="$"
-                          disabled={fractionEnabled}
-                          type="number"
-                          value={
-                            fractionEnabled
-                              ? fractionResult === null
-                                ? ""
-                                : (Number(fractionResult) / 100).toFixed(2)
-                              : price
-                          }
-                          onChange={cambiarPrecio}
-                          placeholder="Ej. 9900"
-                          labelClassName="mt-0 text-xs font-semibold text-slate-600"
+                          label="Código de barras"
+                          value={barcode}
+                          onChange={(value) => {
+                            clearMismatchedReference(value);
+                            setBarcode(value);
+                          }}
+                          placeholder="Ej. 7791234567890"
+                          required={false}
+                          labelClassName="mt-3 text-xs font-semibold text-slate-600"
                           className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
                         />
                       )}
-                      {canSeeCosts && (
-                        <ProductoCosto
-                          precioMinor={
-                            fractionEnabled
-                              ? fractionResult === null
-                                ? null
-                                : BigInt(fractionResult)
-                              : importeACentavos(price)
-                          }
-                          costoUltimaCompra={
-                            editingProduct
-                              ? (lastCosts.get(editingProduct.id) ?? null)
-                              : null
-                          }
-                          costoManual={manualCost}
-                          onCostoManual={setManualCost}
-                          onPrecio={cambiarPrecio}
-                          margenEditable={!fractionEnabled}
-                        />
+                      {referenceBarcodeWarning && (
+                        <p
+                          className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
+                          role="alert"
+                        >
+                          {referenceBarcodeWarning}
+                        </p>
                       )}
-                      <div className="mt-0 block text-xs font-semibold text-slate-600">
-                        <span className="mb-1 block">Se vende por</span>
-                        <ProductFilterSelect
-                          label="Se vende por"
-                          value={saleUnit}
-                          compact
-                          icon={<Package size={16} />}
-                          options={
-                            isMedication
-                              ? [
-                                  { value: "BOX", label: "Caja" },
-                                  { value: "BLISTER", label: "Blíster" },
-                                  { value: "UNIT", label: "Unidad" },
-                                ]
-                              : [
-                                  {
-                                    value: "UNIT",
-                                    label: "Unidad / envase completo",
-                                  },
-                                  {
-                                    value: "BOX",
-                                    label: "Caja / pack completo",
-                                  },
-                                  ...(saleUnit === "BLISTER"
-                                    ? [
-                                        {
-                                          value: "BLISTER",
-                                          label: "Blíster (unidad guardada)",
-                                        },
-                                      ]
-                                    : []),
-                                ]
+                      {editingProduct ? (
+                        <ProductEquivalentBarcodes
+                          key={editingProduct.id}
+                          token={token}
+                          organizationId={organizationId}
+                          branchId={branchId}
+                          productId={editingProduct.id}
+                          initialCodes={equivalentBarcodes(editingProduct)}
+                          primaryCode={barcode}
+                          disabled={productSaving}
+                          onChanged={done}
+                          pendingCodes={
+                            importedBarcode &&
+                            importTarget?.id === editingProduct.id
+                              ? [importedBarcode]
+                              : []
                           }
-                          onChange={(value) => {
-                            saleUnitEdited.current = true;
-                            setSaleUnit(value as SaleUnit);
+                          onRemovePending={() => {
+                            setImportedBarcode("");
+                            setImportTarget(undefined);
                           }}
                         />
-                        <span className="mt-1 block text-[11px] font-normal text-slate-500">
-                          {saleUnit === "UNIT"
-                            ? "Un artículo o envase completo: frasco, pote, pomo…"
-                            : "Cómo se descuenta del stock al vender."}
-                        </span>
-                      </div>
-                      <ProductoIva iva={ivaElegido} onIva={setVatRate} />
+                      ) : (
+                        !importedBarcode &&
+                        !conTalles && (
+                          <ProductEquivalentBarcodes
+                            key={`nuevo-${newFormRevision}`}
+                            token={token}
+                            organizationId={organizationId}
+                            initialCodes={pendingEquivalents}
+                            primaryCode={barcode}
+                            disabled={productSaving}
+                            onPendingChange={setPendingEquivalents}
+                          />
+                        )
+                      )}
+                    </div>
+                    <div
+                      className={`mt-1 grid gap-x-6 gap-y-2 ${isMedication ? "sm:grid-cols-[minmax(0,1fr)_6rem_minmax(0,1fr)]" : conMedicamentos ? "sm:grid-cols-[minmax(0,1fr)_10rem]" : "sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem]"}`}
+                    >
+                      <CatalogOptionSelect
+                        label="Categoría"
+                        emptyLabel="Sin categoría"
+                        value={categoryId}
+                        options={options?.categories ?? []}
+                        disabled={!options || productSaving || optionCreating}
+                        onChange={setCategoryId}
+                        allowParent
+                        onCreate={(name, parentId) =>
+                          createProductOption("categories", name, parentId)
+                        }
+                      />
+                      {!isMedication &&
+                        externalFilled.current &&
+                        !categoryId && (
+                          <p
+                            className="order-last text-xs text-amber-700 sm:col-span-full"
+                            role="status"
+                          >
+                            Elegí una categoría: la ficha encontrada no tiene
+                            una coincidencia clara con tus categorías actuales.
+                          </p>
+                        )}
                       {isMedication && (
-                        <label className="mt-0 block text-xs font-semibold text-slate-600">
-                          Requiere receta
-                          <span className="mt-1 flex h-10 items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3 text-sm font-normal text-slate-700 transition hover:border-marca-686">
-                            {prescriptionRequired
-                              ? "Sí, requiere receta"
-                              : "No requiere receta"}
-                            <input
-                              type="checkbox"
-                              checked={prescriptionRequired}
-                              onChange={(event) =>
-                                setPrescriptionRequired(event.target.checked)
-                              }
-                              className="peer sr-only"
-                            />
-                            <span
-                              aria-hidden="true"
-                              className="relative h-6 w-11 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:h-4 before:w-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-550 peer-checked:before:translate-x-5"
-                            />
+                        <ProductGenericSwitch
+                          checked={isGeneric}
+                          disabled={productSaving || optionCreating}
+                          onChange={setIsGeneric}
+                        />
+                      )}
+                      {(isMedication || !conMedicamentos) && (
+                        <CatalogOptionSelect
+                          label={t("Laboratorio")}
+                          emptyLabel={
+                            suggestedLaboratoryName || t("Sin laboratorio")
+                          }
+                          value={laboratoryId}
+                          options={options?.laboratories ?? []}
+                          disabled={!options || productSaving || optionCreating}
+                          onChange={(id) => {
+                            setLaboratoryId(id);
+                            setSuggestedLaboratoryName("");
+                          }}
+                          onCreate={(name) =>
+                            createProductOption("laboratories", name)
+                          }
+                        />
+                      )}
+                      {!isMedication && !conTalles && (
+                        <ProductSinLoteSwitches
+                          sinLote={sinLote}
+                          sinVencimiento={sinVencimiento}
+                          disabled={productSaving || optionCreating}
+                          onSinLote={setSinLote}
+                          onSinVencimiento={setSinVencimiento}
+                        />
+                      )}
+                    </div>
+                  </section>
+                  {!conTalles && (
+                    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                      <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
+                        <CreditCard
+                          size={17}
+                          className="text-teal-700"
+                          aria-hidden
+                        />
+                        Precio y venta
+                      </h3>
+                      {(() => {
+                        const fractionProps = {
+                          enabled: fractionEnabled,
+                          linked: fractionLinked,
+                          base: fractionLinked
+                            ? fractionReferenceMinor === null
+                              ? ""
+                              : String(Number(fractionReferenceMinor) / 100)
+                            : fractionBase,
+                          divisor: fractionDivisor,
+                          markup: fractionMarkup,
+                          result: fractionResult,
+                          disabled: !!initialProduct,
+                          onEnabled: (enabled: boolean) => {
+                            const draft = toggleFractionalPrice({
+                              enabled,
+                              linked: fractionLinked,
+                              box: saleUnit === "BOX",
+                              referenceMinor: fractionReferenceMinor,
+                              price,
+                              base: fractionBase,
+                            });
+                            setFractionBase(draft.base);
+                            setPrice(draft.price);
+                            setFractionEnabled(enabled);
+                          },
+                          onBase: setFractionBase,
+                          onDivisor: setFractionDivisor,
+                          onMarkup: setFractionMarkup,
+                        };
+                        const splitProps = {
+                          enabled: splitEnabled,
+                          product: {
+                            id: editingProduct?.id ?? "",
+                            name,
+                            presentation,
+                            laboratory: laboratoryId
+                              ? { id: laboratoryId, name: "" }
+                              : null,
+                            active: true,
+                          },
+                          products: catalogoConocido,
+                          ...(conocidos.enLinea
+                            ? { onBuscar: buscarConocidos }
+                            : {}),
+                          targetId: splitTargetId,
+                          factor: splitFactor,
+                          disabled: !!initialProduct,
+                          onEnabled: setSplitEnabled,
+                          onTarget: setSplitTargetId,
+                          onFactor: setSplitFactor,
+                        };
+                        // Las dos opciones lado a lado; sus campos, debajo.
+                        return (
+                          <div className="mt-3 space-y-3">
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <FractionalPriceToggle {...fractionProps} />
+                              <SplitLinkToggle {...splitProps} />
+                            </div>
+                            <FractionalPriceOptions {...fractionProps} />
+                            <SplitLinkOptions {...splitProps} />
+                          </div>
+                        );
+                      })()}
+                      <div className="mt-3 grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {conPvpALaVista ? (
+                          <PrecioConPvp
+                            pvpMinor={BigInt(referencePriceMinor!)}
+                            precio={price}
+                            onPrecio={cambiarPrecio}
+                            fijo={priceManual}
+                            onFijo={setPriceManual}
+                            sinActualizacion={priceFrozen}
+                          />
+                        ) : (
+                          <Input
+                            label="Precio de venta"
+                            prefix="$"
+                            disabled={fractionEnabled}
+                            type="number"
+                            value={
+                              fractionEnabled
+                                ? fractionResult === null
+                                  ? ""
+                                  : (Number(fractionResult) / 100).toFixed(2)
+                                : price
+                            }
+                            onChange={cambiarPrecio}
+                            placeholder="Ej. 9900"
+                            labelClassName="mt-0 text-xs font-semibold text-slate-600"
+                            className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
+                          />
+                        )}
+                        {canSeeCosts && (
+                          <ProductoCosto
+                            precioMinor={
+                              fractionEnabled
+                                ? fractionResult === null
+                                  ? null
+                                  : BigInt(fractionResult)
+                                : importeACentavos(price)
+                            }
+                            costoUltimaCompra={
+                              editingProduct
+                                ? (lastCosts.get(editingProduct.id) ?? null)
+                                : null
+                            }
+                            costoManual={manualCost}
+                            onCostoManual={setManualCost}
+                            onPrecio={cambiarPrecio}
+                            margenEditable={!fractionEnabled}
+                          />
+                        )}
+                        <div className="mt-0 block text-xs font-semibold text-slate-600">
+                          <span className="mb-1 block">Se vende por</span>
+                          <ProductFilterSelect
+                            label="Se vende por"
+                            value={saleUnit}
+                            compact
+                            icon={<Package size={16} />}
+                            options={
+                              isMedication
+                                ? [
+                                    { value: "BOX", label: "Caja" },
+                                    { value: "BLISTER", label: "Blíster" },
+                                    { value: "UNIT", label: "Unidad" },
+                                  ]
+                                : [
+                                    {
+                                      value: "UNIT",
+                                      label: "Unidad / envase completo",
+                                    },
+                                    {
+                                      value: "BOX",
+                                      label: "Caja / pack completo",
+                                    },
+                                    ...(saleUnit === "BLISTER"
+                                      ? [
+                                          {
+                                            value: "BLISTER",
+                                            label: "Blíster (unidad guardada)",
+                                          },
+                                        ]
+                                      : []),
+                                  ]
+                            }
+                            onChange={(value) => {
+                              saleUnitEdited.current = true;
+                              setSaleUnit(value as SaleUnit);
+                            }}
+                          />
+                          <span className="mt-1 block text-[11px] font-normal text-slate-500">
+                            {saleUnit === "UNIT"
+                              ? "Un artículo o envase completo: frasco, pote, pomo…"
+                              : "Cómo se descuenta del stock al vender."}
                           </span>
-                        </label>
-                      )}
-                      <div className="hidden rounded-md border border-marca-908 bg-marca-971 p-3 text-xs leading-5 text-slate-600">
-                        Se crea activo. Podés desactivarlo después sin perder
-                        historial.
+                        </div>
+                        <ProductoIva iva={ivaElegido} onIva={setVatRate} />
+                        {isMedication && (
+                          <label className="mt-0 block text-xs font-semibold text-slate-600">
+                            Requiere receta
+                            <span className="mt-1 flex h-10 items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3 text-sm font-normal text-slate-700 transition hover:border-marca-686">
+                              {prescriptionRequired
+                                ? "Sí, requiere receta"
+                                : "No requiere receta"}
+                              <input
+                                type="checkbox"
+                                checked={prescriptionRequired}
+                                onChange={(event) =>
+                                  setPrescriptionRequired(event.target.checked)
+                                }
+                                className="peer sr-only"
+                              />
+                              <span
+                                aria-hidden="true"
+                                className="relative h-6 w-11 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:h-4 before:w-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-550 peer-checked:before:translate-x-5"
+                              />
+                            </span>
+                          </label>
+                        )}
+                        <div className="hidden rounded-md border border-marca-908 bg-marca-971 p-3 text-xs leading-5 text-slate-600">
+                          Se crea activo. Podés desactivarlo después sin perder
+                          historial.
+                        </div>
                       </div>
-                    </div>
-                  </section>
-                )}
-                {conTalles && (
-                  <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-                    <h3 className="mb-4 flex items-center gap-2.5 text-sm font-semibold text-slate-700">
-                      <Shirt size={17} className="text-teal-700" aria-hidden />
-                      Talles y colores
-                    </h3>
-                    <TallesYColores
-                      valor={tallesNuevos}
-                      onChange={setTallesNuevos}
-                      pedirCodigos={(cantidad, signal) =>
-                        pedirCodigosInternos(
-                          token,
-                          organizationId,
-                          cantidad,
-                          signal,
-                        )
-                      }
-                      onCodigos={(codigos) =>
-                        setTallesNuevos((antes) =>
-                          conPropuestas(antes, codigos),
-                        )
-                      }
-                      iva={ivaElegido}
-                      onIva={setVatRate}
-                      conCosto={canSeeCosts}
-                      fotosComunes={fotosDelProducto?.lista}
-                      sucursal={branchName}
-                      costo={
-                        !canSeeCosts && (
-                          <MoneyInput
-                            label="Costo de cada unidad"
-                            labelClassName="mt-3 block w-56 text-sm text-slate-600"
-                            value={costoDeTalles}
-                            onChange={setCostoDeTalles}
-                          />
-                        )
-                      }
-                    />
-                  </section>
-                )}
-                {conStockInicial && !conTalles && (
-                  <ProductStockInicial
-                    key={editingProduct?.id ?? newFormRevision}
-                    {...(editingProduct
-                      ? {
-                          titulo: "Cargar stock",
-                          ayuda: `Sin stock en ${branchName}`,
-                        }
-                      : {})}
-                    token={token}
-                    organizationId={organizationId}
-                    sucursal={branchName}
-                    valor={stockInicial}
-                    onChange={setStockInicial}
-                    reglas={reglasDelNuevo}
-                    pideCosto={pideCostoDelStock}
-                    costo={
-                      importeACentavos(manualCost) === null
-                        ? null
-                        : money(String(importeACentavos(manualCost)))
-                    }
-                  />
-                )}
-                <DescripcionDelCatalogo
-                  valor={descripcionCatalogo}
-                  onCambiar={setDescripcionCatalogo}
-                />
-                <div className={conTalles ? "hidden" : "space-y-4"}>
-                  <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-                    <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
-                      <HeartPulse
-                        size={17}
-                        className="text-teal-700"
-                        aria-hidden
-                      />
-                      {isMedication
-                        ? "Detalles farmacéuticos"
-                        : "Presentación del producto"}
-                    </h3>
-                    <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-                      {isMedication && (
-                        <>
-                          <Input
-                            label="Principio activo"
-                            value={activeIngredient}
-                            onChange={setActiveIngredient}
-                            placeholder="Ej. Ibuprofeno"
-                            required={false}
-                            labelClassName="mt-3 text-xs font-semibold text-slate-600"
-                            className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
-                          />
-                          <Input
-                            label="Forma farmacéutica"
-                            value={pharmaceuticalForm}
-                            onChange={setPharmaceuticalForm}
-                            placeholder="Ej. Comprimidos"
-                            required={false}
-                            labelClassName="mt-3 text-xs font-semibold text-slate-600"
-                            className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
-                          />
-                          <Input
-                            label="Concentración"
-                            value={concentration}
-                            onChange={setConcentration}
-                            placeholder="Ej. 600 mg"
-                            required={false}
-                            labelClassName="mt-3 text-xs font-semibold text-slate-600"
-                            className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
-                          />
-                        </>
-                      )}
-                      <Input
-                        label="Presentación"
-                        value={presentation}
-                        onChange={setPresentation}
-                        placeholder={
-                          conMedicamentos
-                            ? "Ej. Caja x 20 comprimidos · Frasco 250 ml"
-                            : "Ej. Paquete x 30 · Frasco 250 ml"
-                        }
-                        required={false}
-                        labelClassName="mt-3 text-xs font-semibold text-slate-600"
-                        className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
-                      />
-                    </div>
-                  </section>
-                  {isMedication && (
-                    <FichaMedicamento
-                      token={token}
-                      organizationId={organizationId}
-                      productoId={editingProduct?.id}
-                      nombre={name}
-                      principioActivo={activeIngredient}
-                      presentacion={presentation}
-                      concentracion={concentration}
-                      forma={pharmaceuticalForm}
-                      laboratorio={
-                        options?.laboratories.find(
-                          (item) => item.id === laboratoryId,
-                        )?.name ?? suggestedLaboratoryName
-                      }
-                      codigos={[
-                        barcode,
-                        ...(editingProduct?.barcodes.map((item) => item.code) ??
-                          []),
-                      ]}
-                      nota={description}
-                      onNota={setDescription}
-                    />
+                    </section>
                   )}
-                  {isMedication && editingProduct && (
-                    <EquivalentesSeccion
+                  {conTalles && (
+                    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                      <h3 className="mb-4 flex items-center gap-2.5 text-sm font-semibold text-slate-700">
+                        <Shirt
+                          size={17}
+                          className="text-teal-700"
+                          aria-hidden
+                        />
+                        Talles y colores
+                      </h3>
+                      <TallesYColores
+                        valor={tallesNuevos}
+                        onChange={setTallesNuevos}
+                        pedirCodigos={(cantidad, signal) =>
+                          pedirCodigosInternos(
+                            token,
+                            organizationId,
+                            cantidad,
+                            signal,
+                          )
+                        }
+                        onCodigos={(codigos) =>
+                          setTallesNuevos((antes) =>
+                            conPropuestas(antes, codigos),
+                          )
+                        }
+                        iva={ivaElegido}
+                        onIva={setVatRate}
+                        conCosto={canSeeCosts}
+                        fotosComunes={fotosDelProducto?.lista}
+                        sucursal={branchName}
+                        costo={
+                          !canSeeCosts && (
+                            <MoneyInput
+                              label="Costo de cada unidad"
+                              labelClassName="mt-3 block w-56 text-sm text-slate-600"
+                              value={costoDeTalles}
+                              onChange={setCostoDeTalles}
+                            />
+                          )
+                        }
+                      />
+                    </section>
+                  )}
+                  {conStockInicial && !conTalles && (
+                    <ProductStockInicial
+                      key={editingProduct?.id ?? newFormRevision}
+                      {...(editingProduct
+                        ? {
+                            titulo: "Cargar stock",
+                            ayuda: `Sin stock en ${branchName}`,
+                          }
+                        : {})}
                       token={token}
                       organizationId={organizationId}
                       branchId={branchId}
-                      consulta={consultaEquivalentes(editingProduct)}
+                      puedeCrearProveedor={puedeCrearProveedor}
+                      sucursal={branchName}
+                      valor={stockInicial}
+                      onChange={setStockInicial}
+                      reglas={reglasDelNuevo}
+                      pideCosto={pideCostoDelStock}
+                      costo={
+                        importeACentavos(manualCost) === null
+                          ? null
+                          : money(String(importeACentavos(manualCost)))
+                      }
                     />
                   )}
-                  {/* Observaciones (SISTEMA-103): se guardan en la base (marca,
+                  <DescripcionDelCatalogo
+                    valor={descripcionCatalogo}
+                    onCambiar={setDescripcionCatalogo}
+                  />
+                  <div className={conTalles ? "hidden" : "space-y-4"}>
+                    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                      <h3 className="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
+                        <HeartPulse
+                          size={17}
+                          className="text-teal-700"
+                          aria-hidden
+                        />
+                        {isMedication
+                          ? "Detalles farmacéuticos"
+                          : "Presentación del producto"}
+                      </h3>
+                      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                        {isMedication && (
+                          <>
+                            <Input
+                              label="Principio activo"
+                              value={activeIngredient}
+                              onChange={setActiveIngredient}
+                              placeholder="Ej. Ibuprofeno"
+                              required={false}
+                              labelClassName="mt-3 text-xs font-semibold text-slate-600"
+                              className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
+                            />
+                            <Input
+                              label="Forma farmacéutica"
+                              value={pharmaceuticalForm}
+                              onChange={setPharmaceuticalForm}
+                              placeholder="Ej. Comprimidos"
+                              required={false}
+                              labelClassName="mt-3 text-xs font-semibold text-slate-600"
+                              className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
+                            />
+                            <Input
+                              label="Concentración"
+                              value={concentration}
+                              onChange={setConcentration}
+                              placeholder="Ej. 600 mg"
+                              required={false}
+                              labelClassName="mt-3 text-xs font-semibold text-slate-600"
+                              className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
+                            />
+                          </>
+                        )}
+                        <Input
+                          label="Presentación"
+                          value={presentation}
+                          onChange={setPresentation}
+                          placeholder={
+                            conMedicamentos
+                              ? "Ej. Caja x 20 comprimidos · Frasco 250 ml"
+                              : "Ej. Paquete x 30 · Frasco 250 ml"
+                          }
+                          required={false}
+                          labelClassName="mt-3 text-xs font-semibold text-slate-600"
+                          className="h-10 rounded-md border-slate-300 !text-sm placeholder:text-slate-400"
+                        />
+                      </div>
+                    </section>
+                    {isMedication && (
+                      <FichaMedicamento
+                        token={token}
+                        organizationId={organizationId}
+                        productoId={editingProduct?.id}
+                        nombre={name}
+                        principioActivo={activeIngredient}
+                        presentacion={presentation}
+                        concentracion={concentration}
+                        forma={pharmaceuticalForm}
+                        laboratorio={
+                          options?.laboratories.find(
+                            (item) => item.id === laboratoryId,
+                          )?.name ?? suggestedLaboratoryName
+                        }
+                        codigos={[
+                          barcode,
+                          ...(editingProduct?.barcodes.map(
+                            (item) => item.code,
+                          ) ?? []),
+                        ]}
+                        nota={description}
+                        onNota={setDescription}
+                      />
+                    )}
+                    {isMedication && editingProduct && (
+                      <EquivalentesSeccion
+                        token={token}
+                        organizationId={organizationId}
+                        branchId={branchId}
+                        consulta={consultaEquivalentes(editingProduct)}
+                      />
+                    )}
+                    {/* Observaciones (SISTEMA-103): se guardan en la base (marca,
                       categoría y fuente de la referencia) pero no se muestran
                       en el editor; el formulario las conserva sin cambios. */}
+                  </div>
                 </div>
-              </div>
-              <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 bg-white px-5 py-4 sm:px-7">
-                <button
-                  type="button"
-                  onClick={() => clearForm()}
-                  className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-200 px-4 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:opacity-50"
-                  disabled={productSaving || imageBusy || optionCreating}
-                >
-                  Cancelar
-                </button>
-                <button
-                  disabled={imageBusy || productSaving || optionCreating}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-teal-700 px-5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
-                >
-                  <Save size={16} aria-hidden />
-                  {editingProduct && importLinkTarget
-                    ? "Guardar y asociar código"
-                    : editingProduct
-                      ? textoDeGuardar(
-                          conStockInicial ? stockInicial.cantidad : "",
-                          "Guardar cambios",
-                        )
-                      : textoDeGuardar(
-                          conTalles
-                            ? String(
-                                unidadesDe(
-                                  combinacionesNuevas(tallesNuevos),
-                                  tallesNuevos,
-                                ) || "",
-                              )
-                            : conStockInicial
-                              ? stockInicial.cantidad
-                              : "",
-                        )}
-                </button>
-              </div>
-            </form>
-          </dialog>
+                <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 bg-white px-5 py-4 sm:px-7">
+                  <button
+                    type="button"
+                    onClick={() => clearForm()}
+                    className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-200 px-4 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:opacity-50"
+                    disabled={productSaving || imageBusy || optionCreating}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    disabled={imageBusy || productSaving || optionCreating}
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-teal-700 px-5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
+                  >
+                    <Save size={16} aria-hidden />
+                    {editingProduct && importLinkTarget
+                      ? "Guardar y asociar código"
+                      : editingProduct
+                        ? textoDeGuardar(
+                            conStockInicial ? stockInicial.cantidad : "",
+                            "Guardar cambios",
+                          )
+                        : textoDeGuardar(
+                            conTalles
+                              ? String(
+                                  unidadesDe(
+                                    combinacionesNuevas(tallesNuevos),
+                                    tallesNuevos,
+                                  ) || "",
+                                )
+                              : conStockInicial
+                                ? stockInicial.cantidad
+                                : "",
+                          )}
+                  </button>
+                </div>
+              </form>
+            </dialog>
+          </TaparDetalle.Provider>
         ) : null}
       </div>
     );

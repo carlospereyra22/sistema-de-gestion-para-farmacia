@@ -7,8 +7,10 @@ hace en un solo paso, devolución de plata incluida.
 
 ## Dónde se hace
 
-Ventas → Historial → detalle de la venta → **Nota de crédito**. El diálogo
-sirve sólo para hacerla:
+Ventas → Historial → detalle de la venta → **Nota de crédito**. Si la venta ya
+tiene, el botón dice **Ver nota de crédito** (o «Ver 2 notas de crédito») y abre
+la que existe; desde ahí, **Devolver otro producto** hace una más, si queda algo sin
+devolver (SISTEMA-211). El diálogo para hacerla:
 
 - Lista los productos con lo que queda sin devolver. Se tilda cada producto
   (o "Toda la venta") y, si quedan varias unidades, se ajusta con − / +.
@@ -35,13 +37,14 @@ Ventas → Historial tiene dos secciones, como Administración: **Ventas** y
 tipo, código de la nota o de la venta), tabla y paginación que ventas. Tocando
 una fila se ve el detalle (productos, devolución, mercadería, motivo, estado en
 ARCA) con **Imprimir** y, si ARCA no la autorizó, **Consultar ARCA** o **Volver
-a emitir**. En la tabla de ventas, las que tienen nota dicen "Con nota de
-crédito".
+a emitir**. En la tabla de ventas, las que tienen nota
+dicen "1 nota de crédito", en ámbar, debajo del estado.
 
 Los dos historiales filtran por **cliente** (uno puntual o "Público general";
 `customerId` = uuid o `SIN_CLIENTE`).
 
-La anulación sigue aparte ("Anular la venta"), para ventas sin devoluciones.
+La anulación sigue aparte ("Anular venta"), para ventas sin devoluciones: si la
+venta tiene una nota, el botón no aparece, porque la API la rechaza.
 El botón "Devolver" anterior (devolución sin plata ni stock) se quitó.
 
 ## Qué pasa al confirmar

@@ -155,7 +155,10 @@ function Pestana({
   );
 }
 
-/** Ventana del sistema: velo, bordes redondeados y título con ícono teal. */
+/**
+ * Ventana del sistema: velo, bordes redondeados y título con ícono teal. Si no
+ * entra en la pantalla se recorre, y los botones quedan siempre a la vista.
+ */
 export function Dialogo({
   titulo,
   icono,
@@ -167,7 +170,7 @@ export function Dialogo({
   titulo: string;
   icono: ReactNode;
   /** `xl`: alto fijo; el pie queda siempre a la vista y se recorre lo del medio. */
-  ancho?: "sm" | "md" | "lg" | "xl";
+  ancho?: "sm" | "md" | "lg" | "detalle" | "xl";
   onClose: () => void;
   children: ReactNode;
   pie?: ReactNode;
@@ -183,6 +186,8 @@ export function Dialogo({
     sm: "w-[min(440px,calc(100vw-2rem))]",
     md: "w-[min(600px,calc(100vw-2rem))]",
     lg: "w-[min(900px,calc(100vw-2rem))]",
+    // El mismo que `VentanaDeDetalle` (SISTEMA-211).
+    detalle: "w-[min(1080px,calc(100vw-2rem))]",
     xl: "w-[min(1200px,calc(100vw-2rem))] max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:rounded-none",
   };
   const grande = ancho === "xl";
@@ -216,7 +221,7 @@ export function Dialogo({
       {grande ? <div className="min-h-0 flex-1">{children}</div> : children}
       {pie ? (
         <footer
-          className={`${grande ? "mt-4 shrink-0" : "mt-5"} flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4`}
+          className={`${grande ? "mt-4 shrink-0" : "mt-5 bg-white sm:sticky sm:-bottom-5 sm:z-10 sm:-mx-5 sm:-mb-5 sm:px-5 sm:pb-5"} flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4`}
         >
           {pie}
         </footer>

@@ -22,7 +22,8 @@ export function ProductFilterSelect({
 }: {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  /** `detalle`: se ve sólo en la lista, para elegir (el estado de una caja). */
+  options: { value: string; label: string; detalle?: string }[];
   icon: ReactNode;
   onChange: (value: string) => void;
   compact?: boolean;
@@ -235,7 +236,14 @@ export function ProductFilterSelect({
                 onClick={() => choose(index)}
                 className={`flex cursor-pointer items-center justify-between gap-3 break-words rounded-lg px-3 py-2.5 text-sm ${index === active ? "bg-teal-50 text-teal-800" : "text-slate-600"} ${option.value === value ? "font-semibold" : ""}`}
               >
-                {option.label}
+                <span className="min-w-0">
+                  {option.label}
+                  {option.detalle ? (
+                    <span className="block text-xs font-normal text-slate-500">
+                      {option.detalle}
+                    </span>
+                  ) : null}
+                </span>
                 {option.value === value && (
                   <Check size={15} className="shrink-0 text-teal-600" />
                 )}

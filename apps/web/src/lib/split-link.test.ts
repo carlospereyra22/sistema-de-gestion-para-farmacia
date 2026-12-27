@@ -24,6 +24,8 @@ describe("sugerencia para abrir cajas", () => {
     expect(presentationUnits("blíster comp.rec.x 10")).toBe(10);
     expect(presentationUnits("20 mg comp.rec.x 14")).toBe(14);
     expect(presentationUnits("susp.oral")).toBeNull();
+    // Una medida no son unidades (SISTEMA-211).
+    expect(presentationUnits("susp.oral x 100 ml")).toBeNull();
   });
 
   it("toma el nombre sin la presentación", () => {

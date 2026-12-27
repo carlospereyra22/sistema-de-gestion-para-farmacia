@@ -96,3 +96,28 @@ export class NewPayableDto {
   @Type(() => DueDto)
   dues!: DueDto[];
 }
+
+class ReceiptDueDto {
+  @IsString() @Matches(/^\d{1,14}$/) amountMinor!: string;
+  @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) dueOn!: string;
+}
+/** La deuda que se registra al recibir mercadería, en Compras o en Inventario. */
+export class ReceiptDebtDto {
+  @IsString() @Matches(/^\d{1,14}$/) amountMinor!: string;
+  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) dueOn!: string | null;
+  /** Un vencimiento por plazo de los productos (SISTEMA-204). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(36)
+  @ValidateNested({ each: true })
+  @Type(() => ReceiptDueDto)
+  dues?: ReceiptDueDto[];
+}
+/**
+ * Ingreso cargado desde Inventario (SISTEMA-211): no hay compra que lo
+ * identifique, así que la clave viene en la deuda.
+ */
+export class DeudaDelIngresoDto extends ReceiptDebtDto {
+  @IsUUID() operationId!: string;
+}

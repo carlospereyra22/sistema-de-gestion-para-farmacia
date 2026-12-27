@@ -7,7 +7,7 @@ import {
   pestanasVisibles,
   sitioDelCatalogo,
 } from "./lib/catalogo-online";
-import { EstadoPedidoEtiqueta } from "./catalogo-pedidos";
+import { EstadoPedidoEtiqueta } from "./catalogo-pedido-detalle";
 
 describe("catálogo online: pantallas", () => {
   it("la etiqueta dice el estado según quién mira", () => {

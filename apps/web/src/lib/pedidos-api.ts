@@ -23,6 +23,9 @@ export type ListaPedidosUnificados = {
   /** Lo que falta atender de cada lado, sin filtros. */
   porAtender: { catalogo: number; preventa: number };
   descuentaStock: boolean;
+  /** Cuántos hay con el filtro, en todas las páginas (SISTEMA-211). */
+  total: number;
+  /** De todo el filtro, sin cancelados ni rechazados. */
   resumen: { cantidad: number; totalMinor: string };
   items: PedidoUnificado[];
 };
@@ -33,7 +36,12 @@ export type FiltroPedidosUnificados = {
   desde?: string;
   hasta?: string;
   vendedor?: string;
+  /** Cliente o número de pedido: lo busca la API en todos. */
+  buscar?: string;
+  pagina: number;
 };
+
+export const PEDIDOS_UNIFICADOS_POR_PAGINA = 10;
 
 async function error(response: Response, fallback: string): Promise<Error> {
   try {
@@ -58,12 +66,13 @@ export async function getPedidosUnificados(
   organizationId: string,
   filtro: FiltroPedidosUnificados,
 ): Promise<ListaPedidosUnificados> {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({
+    porPagina: String(PEDIDOS_UNIFICADOS_POR_PAGINA),
+  });
   for (const [clave, valor] of Object.entries(filtro))
-    if (valor) params.set(clave, valor);
-  const consulta = params.toString();
+    if (valor) params.set(clave, String(valor));
   const response = await apiFetch(
-    `${base}/organizations/${organizationId}/pedidos${consulta ? `?${consulta}` : ""}`,
+    `${base}/organizations/${organizationId}/pedidos?${params}`,
     { headers: cabeceras(token) },
   );
   if (!response.ok)

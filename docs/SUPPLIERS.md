@@ -33,11 +33,11 @@ Al crear o editar un proveedor se elige si tiene compra mínima y, si tiene, el 
 
 ## Plazos por producto (26/12/2026, SISTEMA-204)
 
-En la ficha, debajo de Plazo habitual, «Agregar plazos por producto» abre la lista de excepciones: un producto, un laboratorio o una categoría, con sus días. Manda la más puntual (producto, laboratorio, categoría) y después el habitual, que tiene que estar cargado. Hasta 500 excepciones y 35 plazos distintos por proveedor.
+En la ficha, «Plazos por producto», al lado de «Editar proveedor», abre la lista de excepciones. También está en la ventana de editar o de alta, al lado de los días, y ahí se guarda junto con el proveedor (SISTEMA-211): un producto, un laboratorio o una categoría, con sus días. Manda la más puntual (producto, laboratorio, categoría) y después el habitual, que tiene que estar cargado. Hasta 500 excepciones y 35 plazos distintos por proveedor.
 
 - `PUT /organizations/:id/suppliers/:supplierId/plazos` con `{ plazos: [{ tipo, id, dias }], expectedUpdatedAt }` reemplaza la lista entera. Pide `SUPPLIER_MANAGE`; si el proveedor cambió mientras tanto, lo rechaza. Auditoría `SUPPLIER_PRODUCT_TERMS_UPDATED`.
 - El listado de proveedores devuelve `plazos`, y cada categoría trae las subcategorías que la heredan, así la PC los aplica también sin conexión. Editarlos pide conexión.
-- Se usan al recibir una compra (ver `SUPPLIER_PAYABLES.md`). «Registrar deuda» a mano no tiene productos y sigue con el plazo habitual.
+- Se usan al recibir una compra o un ingreso de Inventario (ver `SUPPLIER_PAYABLES.md`). «Registrar deuda» a mano no tiene productos y sigue con el plazo habitual.
 - Código: `apps/api/src/parties/plazos-proveedor.ts` y `apps/web/src/plazos-de-proveedor.tsx`.
 
 ## Sin conexión (10/11/2026, SISTEMA-73)

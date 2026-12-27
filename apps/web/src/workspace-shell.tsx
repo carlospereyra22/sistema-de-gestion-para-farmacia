@@ -70,6 +70,16 @@ import { externalGtin } from "./lib/external-product";
 import { ProductFilterSelect } from "./product-filter-select";
 import { productoPorCodigoEn } from "./lib/equivalent-barcodes";
 import { SuppliersWorkspace } from "./suppliers-workspace";
+import { ars, dateLabel } from "./supplier-payables/api";
+import { ReceiptDebtFields } from "./supplier-payables/receipt-debt";
+import {
+  importeDeIngreso,
+  minorComoTexto,
+  receiptDebtBody,
+  repartirPorPlazo,
+  suggestedDebt,
+  type ReceiptDebtDraft,
+} from "./supplier-payables/receipt-debt-rules";
 import { CustomersWorkspace } from "./customers-workspace";
 import { InventoryPendingPurchase } from "./inventory-pending-purchase";
 import {
@@ -204,7 +214,6 @@ import type {
   ThermalTicket,
 } from "@gestion/contracts";
 import { SaleInvoiceDialog } from "./sale-invoice-dialog";
-import { EnviarAArca } from "./enviar-a-arca";
 import {
   historialConPendientes,
   type VentaDelHistorial,
@@ -244,21 +253,20 @@ import {
 } from "./lib/venta-sin-conexion";
 import { VENTAS_SINCRONIZADAS } from "./lib/sincronizacion-ventas";
 import { useSincronizarVentas } from "./lib/use-sincronizar-ventas";
-import { NotaCreditoBoton } from "./nota-credito-dialogo";
 import { NotasCreditoHistorial } from "./notas-credito-historial";
 import { Transferencias } from "./transferencias";
 import { SelectorFecha } from "./selector-fecha";
 import { opcionesClientes } from "./lib/nota-credito";
-import { SaleDetailTotal, SalePaymentSummary } from "./sale-detail-summary";
 import {
-  AhorroDeVentaDetalle,
-  DescuentoDeRenglonDetalle,
-  OfertasDeVentaDetalle,
-} from "./sale-detail-offers";
+  ConNotaDeCredito,
+  EstadoDeFila,
+  ICONO_NOTA_DE_CREDITO,
+} from "./estado-de-fila";
+import { DetalleDeVenta } from "./venta-detalle";
+import { AhorroDeVentaDetalle } from "./sale-detail-offers";
 import { TooltipFlotante } from "./tooltip-flotante";
 import { Pagination } from "./pagination";
 import { getSaleTicket } from "./lib/api";
-import { ReintentarFactura } from "./reintentar-factura";
 import { useSearchParams } from "react-router-dom";
 import {
   readWorkspaceLocation,
@@ -395,14 +403,9 @@ import { ConexionChip } from "./conexion-chip";
 import {
   facturaEnEspera,
   facturaEsperaCaja,
-  facturaRechazada,
   numeroDeVenta,
 } from "./lib/numero-venta";
-import {
-  descuentosDeRenglon,
-  descuentosDeVenta,
-  ofertasDeProducto,
-} from "./lib/descuentos-venta";
+import { descuentosDeVenta } from "./lib/descuentos-venta";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
 import { crearCola, type Cola } from "./lib/cola-de-copias";
 import { useConectividad } from "./lib/conectividad";
@@ -466,6 +469,7 @@ import type {
   ReactElement,
 } from "react";
 import {
+  ArrowLeft,
   ArrowLeftRight,
   Gift,
   SkipForward,
@@ -495,11 +499,9 @@ import {
   BadgePercent,
   Store,
   Route,
-  RotateCcw,
   Inbox,
   MessagesSquare,
   Smartphone,
-  Info,
   Trash2,
   Users,
   Building2,
@@ -614,18 +616,6 @@ const origenAhorro = (descuento: {
     : descuento.ofertasMinor
       ? "Oferta"
       : "Descuento";
-// Desglose del total en el detalle de una venta (SISTEMA-104): solo si tuvo
-// ofertas o descuento.
-const desgloseVenta = (sale: Sale) => {
-  const descuento = descuentosDeVenta(sale.items);
-  return {
-    subtotal: money(descuento.subtotalMinor),
-    ofertas: descuento.ofertasMinor ? money(descuento.ofertasMinor) : undefined,
-    descuento: descuento.descuentoMinor
-      ? money(descuento.descuentoMinor)
-      : undefined,
-  };
-};
 // Sin busqueda se muestra todo el catalogo; el tope evita renderizar miles de filas.
 const SALE_CATALOG_ROW_LIMIT = 200;
 /** Cada cuánto se revisa el historial mientras una factura espera a ARCA. */
@@ -2728,7 +2718,7 @@ export function WorkspaceShell({
             </nav>
           </NavigationRail>
           <section
-            className={`workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-3 ${view === "Transferencias" ? "flex flex-col" : ""}`}
+            className={`workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-3 ${view === "Transferencias" || view === "Catálogo online" || view === "Pedidos" ? "flex flex-col" : ""}`}
           >
             {accessToken &&
             organizationId &&
@@ -2889,6 +2879,9 @@ export function WorkspaceShell({
                   "INVENTORY_MANAGE",
                 )}
                 puedeCargarStock={permissionCodes.includes("INVENTORY_MANAGE")}
+                puedeCrearProveedor={permissionCodes.includes(
+                  "SUPPLIER_MANAGE",
+                )}
                 puedeCambiarPrecios={permissionCodes.includes("CATALOG_PRICE")}
                 onCreateOffer={
                   permissionCodes.includes("OFFER_MANAGE")
@@ -3066,6 +3059,16 @@ export function WorkspaceShell({
                 datoDeLaCola={datoDeLaCola}
                 onPosicionCola={moverColaDelAsistente}
                 puedeAjustar={permissionCodes.includes("INVENTORY_ADJUST")}
+                puedeRegistrarDeuda={permissionCodes.includes("PAYABLE_MANAGE")}
+                onCuentasPorPagar={
+                  puedeVer("Cuentas por pagar")
+                    ? (deudaId) => {
+                        if (deudaId)
+                          setPayableInvoice({ id: deudaId, conNota: false });
+                        setPage("Cuentas por pagar");
+                      }
+                    : undefined
+                }
                 token={accessToken!}
                 organizationId={organizationId!}
                 branchId={branchId}
@@ -4049,7 +4052,13 @@ function Inventory({
   datoDeLaCola,
   onPosicionCola,
   puedeAjustar = true,
+  puedeRegistrarDeuda = false,
+  onCuentasPorPagar,
 }: {
+  /** Dejar la deuda con el proveedor al recibir (PAYABLE_MANAGE, SISTEMA-211). */
+  puedeRegistrarDeuda?: boolean;
+  /** Con la deuda recién registrada, la abre. */
+  onCuentasPorPagar?: (deudaId?: string) => void;
   /** Cambia cuando la copia de la PC trae otro catálogo o stock (SISTEMA-180). */
   revisionDeDatos?: string;
   inicio: InicioInventario;
@@ -4503,6 +4512,29 @@ function Inventory({
         ),
       );
   }, [organizationId, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  // La deuda del ingreso (SISTEMA-211): lo mismo que al recibir una compra. Se
+  // propone según la cuenta corriente y el plazo del proveedor.
+  const [deudaElegida, setDeudaElegida] = useEnPantalla<
+    ReceiptDebtDraft | undefined
+  >("inventario.recibir.deuda", undefined);
+  const claveDelIngreso = useRef(crypto.randomUUID());
+  const deudaRecibida = useRef<string>(undefined);
+  const [recibido, setRecibido] = useState("");
+  const proveedorDelIngreso = suppliers.find((s) => s.id === receiveSupplierId);
+  const deuda = deudaElegida ?? suggestedDebt(proveedorDelIngreso);
+  const importeDelIngreso = importeDeIngreso(quantity, cost);
+  const vencimientosDelIngreso = repartirPorPlazo(
+    deuda,
+    minorComoTexto(importeDelIngreso),
+    [{ productId, minor: importeDelIngreso }],
+    proveedorDelIngreso,
+    (id) => productoPorId(products, id),
+  );
+  const elegirProveedorDelIngreso = (id: string) => {
+    setReceiveSupplierId(id);
+    // Otro proveedor, otras condiciones.
+    if (id !== receiveSupplierId) setDeudaElegida(undefined);
+  };
   const focusScanner = () => {
     window.requestAnimationFrame(() => scannerInputRef.current?.focus());
   };
@@ -4589,6 +4621,7 @@ function Inventory({
     setScanError(false);
     if (inventoryMode === "receive") {
       setProductId(product.id);
+      setRecibido("");
       setScanStatus(`${product.name} seleccionado.`);
       if (!quantity) setQuantity("1");
       window.requestAnimationFrame(enfocarLoteOCantidad);
@@ -4662,7 +4695,9 @@ function Inventory({
   const receiveLot = (lot: StockLot, supplierId?: string) => {
     setInventoryMode("receive");
     setProductId(lot.productId);
-    setReceiveSupplierId(supplierId ?? inventoryDefaultAdjustSupplier(lot));
+    elegirProveedorDelIngreso(
+      supplierId ?? inventoryDefaultAdjustSupplier(lot),
+    );
     pickReceiveLot(lot);
     setScanStatus("");
     setScanError(false);
@@ -4850,16 +4885,43 @@ function Inventory({
   const { enviando, unaVez } = useUnaVez();
   const save = async () => {
     try {
-      await receiveStock(token, organizationId, branchId, {
-        productId,
-        supplierId:
-          receiveSupplierId === NO_SUPPLIER ? null : receiveSupplierId,
-        lotNumber: recibeSinLote ? LOTE_INTERNO : lotNumber,
-        quantity: Number(quantity),
-        unitCostMinor: Number(typedCostMinor(cost)),
-        expiresAt: recibeSinVencimiento ? undefined : expiresAt || undefined,
-      });
+      // Sin costo (una bonificación) no hay nada para deber.
+      const conDeuda =
+        puedeRegistrarDeuda &&
+        proveedorDelIngreso &&
+        (importeDelIngreso > 0n || deuda.amount)
+          ? receiptDebtBody(
+              deuda,
+              minorComoTexto(importeDelIngreso),
+              vencimientosDelIngreso,
+            )
+          : undefined;
+      deudaRecibida.current = await receiveStock(
+        token,
+        organizationId,
+        branchId,
+        {
+          productId,
+          supplierId:
+            receiveSupplierId === NO_SUPPLIER ? null : receiveSupplierId,
+          lotNumber: recibeSinLote ? LOTE_INTERNO : lotNumber,
+          quantity: Number(quantity),
+          unitCostMinor: Number(typedCostMinor(cost)),
+          expiresAt: recibeSinVencimiento ? undefined : expiresAt || undefined,
+          ...(conDeuda
+            ? { debt: { ...conDeuda, operationId: claveDelIngreso.current } }
+            : {}),
+        },
+      );
+      claveDelIngreso.current = crypto.randomUUID();
       clearReceiveItem();
+      // La misma entrega: sigue igual, menos el importe corregido a mano.
+      setDeudaElegida((actual) => actual && { ...actual, amount: undefined });
+      setRecibido(
+        conDeuda
+          ? `Quedó una deuda de ${ars(conDeuda.amountMinor)} con ${proveedorDelIngreso!.name}${conDeuda.dueOn ? `, vence ${dateLabel(conDeuda.dueOn)}` : ", sin vencimiento"}.`
+          : "",
+      );
       setScanStatus("Recepción registrada. Escaneá el siguiente producto.");
       done();
       avanzarCola(true);
@@ -4935,7 +4997,8 @@ function Inventory({
   };
   return (
     <div className="workspace-split grid gap-6">
-      <div className="min-w-0 self-start space-y-3">
+      {/* Los dos bloques empiezan y terminan a la misma altura (SISTEMA-211). */}
+      <div className="flex min-w-0 flex-col gap-3">
         {splitLot && splitProduct && (
           <ProductSplitDialog
             token={token}
@@ -5034,7 +5097,7 @@ function Inventory({
           </p>
         )}
       </div>
-      <div>
+      <div className="flex min-w-0 flex-col">
         {cola && renglonCola ? (
           <section
             aria-label="Lo que leyó el asistente"
@@ -5070,327 +5133,369 @@ function Inventory({
             </div>
           </section>
         ) : null}
-        <div
-          className={`mb-3 grid ${puedeAjustar ? "grid-cols-3" : "grid-cols-2"} rounded-lg border border-slate-200 bg-white p-1`}
-        >
-          {[
-            ["receive", "Recibir"],
-            ["adjust", "Ajustar"],
-            ["return", "Devolver"],
-          ]
-            .filter(([mode]) => mode !== "adjust" || puedeAjustar)
-            .map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() =>
-                  setInventoryMode(mode as "receive" | "adjust" | "return")
-                }
-                className={`rounded-md px-2 py-2 text-xs font-semibold transition ${
-                  inventoryMode === mode
-                    ? "bg-teal-700 text-white shadow-sm"
-                    : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-        </div>
-        {inventoryMode === "receive" ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void unaVez(save);
-            }}
-            className="inventory-side-form border bg-white p-5"
+        <div className="flex grow flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div
+            className={`grid ${puedeAjustar ? "grid-cols-3" : "grid-cols-2"} gap-1 border-b border-slate-100 p-2`}
           >
-            <h2 className="font-semibold">Recibir mercadería</h2>
-            <InventoryScanField
-              value={scannedCode}
-              status={scanStatus}
-              error={scanError}
-              inputRef={scannerInputRef}
-              onChange={(value) => {
-                setScannedCode(value);
-                setScanStatus("");
-                setScanError(false);
-              }}
-              onSubmit={selectScannedProduct}
-            />
-            <InventorySearchSelect
-              label="Proveedor"
-              value={receiveSupplierId}
-              options={[noSupplierOption, ...supplierOptions]}
-              placeholder="Elegí el proveedor"
-              onChange={setReceiveSupplierId}
-            />
-            <InventorySearchSelect
-              label="Producto"
-              value={productId}
-              options={productOptions}
-              onQueryChange={buscarProducto}
-              onChange={(id) => {
-                setProductId(id);
-                setScanStatus("");
-                setScanError(false);
-                if (id) window.requestAnimationFrame(enfocarLoteOCantidad);
-              }}
-            />
-            {recibeSinLote ? (
-              <p className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                {recibeSinVencimiento
-                  ? "Este producto no lleva lote ni vencimiento."
-                  : "Este producto no lleva lote."}
-              </p>
-            ) : (
-              <InventoryLotInput
-                value={lotNumber}
-                lots={receiveLots}
-                productSelected={Boolean(productId)}
-                onChange={setLotNumber}
-                onPick={pickReceiveLot}
-                inputRef={lotInputRef}
-              />
-            )}
-            <Input
-              label="Cantidad"
-              type="number"
-              value={quantity}
-              onChange={setQuantity}
-              inputRef={receiveQuantityInputRef}
-            />
-            <MoneyInput
-              label="Costo unitario"
-              value={cost}
-              onChange={setCost}
-            />
-            {costFromProduct !== null && cost && (
-              <p className="mt-1 text-xs text-slate-500">
-                {(() => {
-                  try {
-                    return typedCostMinor(cost) === costFromProduct;
-                  } catch {
-                    return false;
+            {[
+              ["receive", "Recibir"],
+              ["adjust", "Ajustar"],
+              ["return", "Devolver"],
+            ]
+              .filter(([mode]) => mode !== "adjust" || puedeAjustar)
+              .map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() =>
+                    setInventoryMode(mode as "receive" | "adjust" | "return")
                   }
-                })()
-                  ? "Costo cargado en Productos."
-                  : `Distinto del cargado en Productos (${money(costFromProduct)}): al confirmar, éste pasa a ser el costo actual.`}
-              </p>
-            )}
-            {/* Por mes y año, como en Compras: los lotes vencen a fin de mes. */}
-            {recibeSinVencimiento ? null : (
-              <div className="mt-4 block text-sm">
-                <span aria-hidden="true">Vencimiento</span>
-                <div className="mt-1">
-                  <SelectorVencimiento
-                    label="Vencimiento"
-                    value={expiresAt}
-                    onChange={setExpiresAt}
-                    className="h-10 w-full border px-3"
-                  />
-                </div>
-              </div>
-            )}
-            <InventoryFormActions
-              submitLabel="Confirmar recepción"
-              enviando={enviando}
-              canClear={Boolean(
-                receiveSupplierId ||
-                productId ||
-                scannedCode ||
-                lotNumber ||
-                quantity ||
-                cost ||
-                expiresAt,
-              )}
-              onClear={() => {
-                clearReceiveItem();
-                setReceiveSupplierId("");
-                focusScanner();
+                  className={`rounded-md px-2 py-2 text-xs font-semibold transition ${
+                    inventoryMode === mode
+                      ? "bg-teal-700 text-white shadow-sm"
+                      : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+          </div>
+          {inventoryMode === "receive" ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void unaVez(save);
               }}
-            />
-            {/* Va al final: su alto varía y no debe correr los campos. */}
-            <InventoryPendingPurchase
-              token={token}
-              organizationId={organizationId}
-              branchId={branchId}
-              productId={productId}
-              onOpen={onPurchase}
-            />
-          </form>
-        ) : null}
-        {inventoryMode === "adjust" ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void unaVez(adjust);
-            }}
-            className="inventory-side-form border bg-white p-5"
-          >
-            <h2 className="font-semibold">Ajuste de stock</h2>
-            <InventoryScanField
-              value={scannedCode}
-              status={scanStatus}
-              error={scanError}
-              inputRef={scannerInputRef}
-              onChange={(value) => {
-                setScannedCode(value);
-                setScanStatus("");
-                setScanError(false);
-              }}
-              onSubmit={selectScannedProduct}
-            />
-            <InventoryLotPicker
-              stock={stock}
-              productOptions={stockProductOptions}
-              onProductQueryChange={buscarConStock}
-              productId={adjustmentProductId}
-              lotId={adjustmentLotId}
-              lotInputRef={adjustmentLotSelectRef}
-              onProductChange={(id) => {
-                setAdjustmentProductId(id);
-                chooseAdjustmentLot("");
-              }}
-              onLotChange={(id) => {
-                chooseAdjustmentLot(id);
-                if (id)
-                  window.requestAnimationFrame(() =>
-                    adjustmentQuantityInputRef.current?.focus(),
-                  );
-              }}
-            />
-            <StockAdjustmentQuantity
-              direction={adjustmentDirection}
-              onDirectionChange={chooseAdjustmentDirection}
-              value={adjustmentQuantity}
-              onChange={setAdjustmentQuantity}
-              inputRef={adjustmentQuantityInputRef}
-            />
-            <InventorySearchSelect
-              label="Proveedor"
-              value={adjustmentSupplierId}
-              options={adjustmentSupplierOptions}
-              disabled={!adjustmentLotId}
-              placeholder={
-                adjustmentLotId ? "Elegí el proveedor" : "Elegí primero el lote"
-              }
-              onChange={setAdjustmentSupplierId}
-            />
-            {adjustmentDirection === "add" ? (
-              <StockAdjustmentCost
-                lastCostMinor={adjustmentLot?.unitCostMinor}
-                mode={adjustmentCostMode}
-                onModeChange={setAdjustmentCostMode}
-                value={adjustmentCost}
-                onChange={setAdjustmentCost}
+              className="inventory-side-form p-5"
+            >
+              <h2 className="font-semibold">Recibir mercadería</h2>
+              <InventoryScanField
+                value={scannedCode}
+                status={scanStatus}
+                error={scanError}
+                inputRef={scannerInputRef}
+                onChange={(value) => {
+                  setScannedCode(value);
+                  setScanStatus("");
+                  setScanError(false);
+                }}
+                onSubmit={selectScannedProduct}
               />
-            ) : null}
-            <Input
-              label="Motivo"
-              value={adjustmentReason}
-              onChange={setAdjustmentReason}
-            />
-            <InventoryFormActions
-              submitLabel="Registrar ajuste"
-              enviando={enviando}
-              canClear={Boolean(
-                adjustmentProductId ||
-                scannedCode ||
-                adjustmentQuantity ||
-                adjustmentReason,
+              <InventorySearchSelect
+                label="Proveedor"
+                value={receiveSupplierId}
+                options={[noSupplierOption, ...supplierOptions]}
+                placeholder="Elegí el proveedor"
+                onChange={elegirProveedorDelIngreso}
+              />
+              <InventorySearchSelect
+                label="Producto"
+                value={productId}
+                options={productOptions}
+                onQueryChange={buscarProducto}
+                onChange={(id) => {
+                  setProductId(id);
+                  setRecibido("");
+                  setScanStatus("");
+                  setScanError(false);
+                  if (id) window.requestAnimationFrame(enfocarLoteOCantidad);
+                }}
+              />
+              {recibeSinLote ? (
+                <p className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                  {recibeSinVencimiento
+                    ? "Este producto no lleva lote ni vencimiento."
+                    : "Este producto no lleva lote."}
+                </p>
+              ) : (
+                <InventoryLotInput
+                  value={lotNumber}
+                  lots={receiveLots}
+                  productSelected={Boolean(productId)}
+                  onChange={setLotNumber}
+                  onPick={pickReceiveLot}
+                  inputRef={lotInputRef}
+                />
               )}
-              onClear={() => {
-                clearAdjustForm();
-                focusScanner();
-              }}
-            />
-          </form>
-        ) : null}
-        {inventoryMode === "return" ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void unaVez(returnToSupplier);
-            }}
-            className="inventory-side-form border bg-white p-5"
-          >
-            <div>
-              <h2 className="font-semibold">Devolución a proveedor</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Da salida al lote; usalo para vencidos, daños o reclamos al
-                proveedor.
-              </p>
-            </div>
-            <InventoryScanField
-              value={scannedCode}
-              status={scanStatus}
-              error={scanError}
-              inputRef={scannerInputRef}
-              onChange={(value) => {
-                setScannedCode(value);
-                setScanStatus("");
-                setScanError(false);
-              }}
-              onSubmit={selectScannedProduct}
-            />
-            <InventoryLotPicker
-              stock={stock}
-              productOptions={stockProductOptions}
-              onProductQueryChange={buscarConStock}
-              productId={returnProductId}
-              lotId={returnLotId}
-              lotInputRef={returnLotSelectRef}
-              onProductChange={(id) => {
-                setReturnProductId(id);
-                chooseReturnLot("");
-              }}
-              onLotChange={(id) => {
-                chooseReturnLot(id);
-                if (id)
-                  window.requestAnimationFrame(() =>
-                    returnQuantityInputRef.current?.focus(),
-                  );
-              }}
-            />
-            <Input
-              label="Cantidad"
-              type="number"
-              value={returnQuantity}
-              onChange={setReturnQuantity}
-              inputRef={returnQuantityInputRef}
-            />
-            <InventorySearchSelect
-              label="Proveedor"
-              value={returnSupplierId}
-              options={returnSupplierOptions}
-              disabled={!returnLotId}
-              placeholder={
-                returnLotId ? "Elegí el proveedor" : "Elegí primero el lote"
-              }
-              onChange={setReturnSupplierId}
-            />
-            <Input
-              label="Motivo"
-              value={returnReason}
-              onChange={setReturnReason}
-            />
-            <InventoryFormActions
-              submitLabel="Confirmar devolución"
-              enviando={enviando}
-              canClear={Boolean(
-                returnProductId ||
-                scannedCode ||
-                returnQuantity ||
-                returnSupplierId ||
-                returnReason,
+              <Input
+                label="Cantidad"
+                type="number"
+                value={quantity}
+                onChange={setQuantity}
+                inputRef={receiveQuantityInputRef}
+              />
+              <MoneyInput
+                label="Costo unitario"
+                value={cost}
+                onChange={setCost}
+              />
+              {costFromProduct !== null && cost && (
+                <p className="mt-1 text-xs text-slate-500">
+                  {(() => {
+                    try {
+                      return typedCostMinor(cost) === costFromProduct;
+                    } catch {
+                      return false;
+                    }
+                  })()
+                    ? "Costo cargado en Productos."
+                    : `Distinto del cargado en Productos (${money(costFromProduct)}): al confirmar, éste pasa a ser el costo actual.`}
+                </p>
               )}
-              onClear={() => {
-                clearReturnForm();
-                focusScanner();
+              {/* Por mes y año, como en Compras: los lotes vencen a fin de mes. */}
+              {recibeSinVencimiento ? null : (
+                <div className="mt-4 block text-sm">
+                  <span aria-hidden="true">Vencimiento</span>
+                  <div className="mt-1">
+                    <SelectorVencimiento
+                      label="Vencimiento"
+                      value={expiresAt}
+                      onChange={setExpiresAt}
+                      className="h-10 w-full border px-3"
+                    />
+                  </div>
+                </div>
+              )}
+              {puedeRegistrarDeuda ? (
+                proveedorDelIngreso ? (
+                  <ReceiptDebtFields
+                    angosto
+                    value={deuda}
+                    estimated={minorComoTexto(importeDelIngreso)}
+                    reparto={vencimientosDelIngreso}
+                    onChange={setDeudaElegida}
+                  />
+                ) : (
+                  // Mismo lugar que ocupa la deuda: elegir el proveedor no corre
+                  // los botones.
+                  <p className="border-t border-slate-100 pt-3 text-xs text-slate-500">
+                    Con un proveedor elegido, podés dejar la deuda en Cuentas
+                    por pagar.
+                  </p>
+                )
+              ) : null}
+              <InventoryFormActions
+                submitLabel="Confirmar recepción"
+                enviando={enviando}
+                canClear={Boolean(
+                  receiveSupplierId ||
+                  productId ||
+                  scannedCode ||
+                  lotNumber ||
+                  quantity ||
+                  cost ||
+                  expiresAt,
+                )}
+                onClear={() => {
+                  clearReceiveItem();
+                  elegirProveedorDelIngreso("");
+                  setRecibido("");
+                  focusScanner();
+                }}
+              />
+              {/* Van al final: su alto varía y no debe correr los campos. */}
+              {recibido ? (
+                <div
+                  role="status"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
+                >
+                  <p>{recibido}</p>
+                  {onCuentasPorPagar ? (
+                    <button
+                      type="button"
+                      className="mt-1 font-medium underline"
+                      onClick={() => onCuentasPorPagar(deudaRecibida.current)}
+                    >
+                      Ver en Cuentas por pagar
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <InventoryPendingPurchase
+                token={token}
+                organizationId={organizationId}
+                branchId={branchId}
+                productId={productId}
+                supplierId={receiveSupplierId}
+                onOpen={onPurchase}
+              />
+            </form>
+          ) : null}
+          {inventoryMode === "adjust" ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void unaVez(adjust);
               }}
-            />
-          </form>
-        ) : null}
+              className="inventory-side-form p-5"
+            >
+              <h2 className="font-semibold">Ajuste de stock</h2>
+              <InventoryScanField
+                value={scannedCode}
+                status={scanStatus}
+                error={scanError}
+                inputRef={scannerInputRef}
+                onChange={(value) => {
+                  setScannedCode(value);
+                  setScanStatus("");
+                  setScanError(false);
+                }}
+                onSubmit={selectScannedProduct}
+              />
+              <InventoryLotPicker
+                stock={stock}
+                productOptions={stockProductOptions}
+                onProductQueryChange={buscarConStock}
+                productId={adjustmentProductId}
+                lotId={adjustmentLotId}
+                lotInputRef={adjustmentLotSelectRef}
+                onProductChange={(id) => {
+                  setAdjustmentProductId(id);
+                  chooseAdjustmentLot("");
+                }}
+                onLotChange={(id) => {
+                  chooseAdjustmentLot(id);
+                  if (id)
+                    window.requestAnimationFrame(() =>
+                      adjustmentQuantityInputRef.current?.focus(),
+                    );
+                }}
+              />
+              <StockAdjustmentQuantity
+                direction={adjustmentDirection}
+                onDirectionChange={chooseAdjustmentDirection}
+                value={adjustmentQuantity}
+                onChange={setAdjustmentQuantity}
+                inputRef={adjustmentQuantityInputRef}
+              />
+              <InventorySearchSelect
+                label="Proveedor"
+                value={adjustmentSupplierId}
+                options={adjustmentSupplierOptions}
+                disabled={!adjustmentLotId}
+                placeholder={
+                  adjustmentLotId
+                    ? "Elegí el proveedor"
+                    : "Elegí primero el lote"
+                }
+                onChange={setAdjustmentSupplierId}
+              />
+              {adjustmentDirection === "add" ? (
+                <StockAdjustmentCost
+                  lastCostMinor={adjustmentLot?.unitCostMinor}
+                  mode={adjustmentCostMode}
+                  onModeChange={setAdjustmentCostMode}
+                  value={adjustmentCost}
+                  onChange={setAdjustmentCost}
+                />
+              ) : null}
+              <Input
+                label="Motivo"
+                value={adjustmentReason}
+                onChange={setAdjustmentReason}
+              />
+              <InventoryFormActions
+                submitLabel="Registrar ajuste"
+                enviando={enviando}
+                canClear={Boolean(
+                  adjustmentProductId ||
+                  scannedCode ||
+                  adjustmentQuantity ||
+                  adjustmentReason,
+                )}
+                onClear={() => {
+                  clearAdjustForm();
+                  focusScanner();
+                }}
+              />
+            </form>
+          ) : null}
+          {inventoryMode === "return" ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void unaVez(returnToSupplier);
+              }}
+              className="inventory-side-form p-5"
+            >
+              <div>
+                <h2 className="font-semibold">Devolución a proveedor</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Da salida al lote; usalo para vencidos, daños o reclamos al
+                  proveedor.
+                </p>
+              </div>
+              <InventoryScanField
+                value={scannedCode}
+                status={scanStatus}
+                error={scanError}
+                inputRef={scannerInputRef}
+                onChange={(value) => {
+                  setScannedCode(value);
+                  setScanStatus("");
+                  setScanError(false);
+                }}
+                onSubmit={selectScannedProduct}
+              />
+              <InventoryLotPicker
+                stock={stock}
+                productOptions={stockProductOptions}
+                onProductQueryChange={buscarConStock}
+                productId={returnProductId}
+                lotId={returnLotId}
+                lotInputRef={returnLotSelectRef}
+                onProductChange={(id) => {
+                  setReturnProductId(id);
+                  chooseReturnLot("");
+                }}
+                onLotChange={(id) => {
+                  chooseReturnLot(id);
+                  if (id)
+                    window.requestAnimationFrame(() =>
+                      returnQuantityInputRef.current?.focus(),
+                    );
+                }}
+              />
+              <Input
+                label="Cantidad"
+                type="number"
+                value={returnQuantity}
+                onChange={setReturnQuantity}
+                inputRef={returnQuantityInputRef}
+              />
+              <InventorySearchSelect
+                label="Proveedor"
+                value={returnSupplierId}
+                options={returnSupplierOptions}
+                disabled={!returnLotId}
+                placeholder={
+                  returnLotId ? "Elegí el proveedor" : "Elegí primero el lote"
+                }
+                onChange={setReturnSupplierId}
+              />
+              <Input
+                label="Motivo"
+                value={returnReason}
+                onChange={setReturnReason}
+              />
+              <InventoryFormActions
+                submitLabel="Confirmar devolución"
+                enviando={enviando}
+                canClear={Boolean(
+                  returnProductId ||
+                  scannedCode ||
+                  returnQuantity ||
+                  returnSupplierId ||
+                  returnReason,
+                )}
+                onClear={() => {
+                  clearReturnForm();
+                  focusScanner();
+                }}
+              />
+            </form>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -5604,7 +5709,6 @@ function Sales({
     { method: SalesPaymentMethod; amountMinor: number }[]
   >([]);
   const [history, setHistory] = useState<Sale[]>([]);
-  const [operationReason, setOperationReason] = useState("");
   const [customers, setCustomers] = useState<Party[]>([]);
   // Una vez por cambio de clientes, no en cada dibujo (SISTEMA-180): comparar
   // cada cliente contra todos trababa Ventas 30 s con 3.000 clientes.
@@ -7475,28 +7579,24 @@ function Sales({
     return () =>
       window.removeEventListener("keydown", focusProductSearch, true);
   }, [active, resumeNeeded, salesScreen, submitting]);
-  const cancel = async (sale: Sale, devolverMercadoPago?: boolean) => {
-    if (operationReason.trim().length < 3)
-      return "Indicá un motivo de al menos 3 caracteres.";
-    try {
-      const { devolucionMercadoPago } = await cancelSale(
-        token,
-        organizationId,
-        branchId,
-        sale.id,
-        operationReason,
-        devolverMercadoPago,
-      );
-      setOperationReason("");
-      await Promise.all([loadHistory(), Promise.resolve(done())]);
-      if (!devolucionMercadoPago) return "Venta anulada correctamente.";
-      void mercadoPago?.recargar();
-      return `Venta anulada. ${textoDevolucion(devolucionMercadoPago)}`;
-    } catch (cause) {
-      return cause instanceof Error
-        ? cause.message
-        : "No se pudo anular la venta.";
-    }
+  const cancel = async (
+    sale: Sale,
+    motivo: string,
+    devolverMercadoPago?: boolean,
+  ) => {
+    const { devolucionMercadoPago } = await cancelSale(
+      token,
+      organizationId,
+      branchId,
+      sale.id,
+      motivo,
+      devolverMercadoPago,
+    );
+    // Ya se anuló: si la relectura falla, no es un error de la anulación.
+    await Promise.allSettled([loadHistory(), Promise.resolve(done())]);
+    if (!devolucionMercadoPago) return "Venta anulada correctamente.";
+    void mercadoPago?.recargar();
+    return `Venta anulada. ${textoDevolucion(devolucionMercadoPago)}`;
   };
   const limpiarVenta = () => {
     setComprobanteMp(undefined);
@@ -8109,8 +8209,6 @@ function Sales({
           actualizacion={history}
           products={products}
           customers={customers}
-          operationReason={operationReason}
-          onReasonChange={setOperationReason}
           onBack={() => onSalesScreenChange("pos")}
           onCancel={cancel}
           onCreditNote={() => void loadHistory()}
@@ -9588,8 +9686,6 @@ function SalesHistory({
   sales,
   products,
   customers,
-  operationReason,
-  onReasonChange,
   onBack,
   onCancel,
   onCreditNote,
@@ -9617,10 +9713,13 @@ function SalesHistory({
   actualizacion: unknown;
   products: CatalogProduct[];
   customers: Party[];
-  operationReason: string;
-  onReasonChange: (value: string) => void;
   onBack: () => void;
-  onCancel: (sale: Sale, devolverMercadoPago?: boolean) => Promise<string>;
+  /** Anula y devuelve el aviso; si no se pudo, falla con el motivo. */
+  onCancel: (
+    sale: Sale,
+    motivo: string,
+    devolverMercadoPago?: boolean,
+  ) => Promise<string>;
   /** Se hizo una nota de crédito: hay que refrescar el historial. */
   onCreditNote: () => void;
   /** Se volvió a emitir una factura rechazada (SISTEMA-129). */
@@ -9645,9 +9744,6 @@ function SalesHistory({
   };
   const hayFiltros = Object.values(filtro).some(Boolean);
   const [selectedSaleId, setSelectedSaleId] = useState<string>();
-  // Al anular, la plata de Mercado Pago vuelve salvo que se destilde.
-  const [devolverMp, setDevolverMp] = useState(true);
-  useEffect(() => setDevolverMp(true), [selectedSaleId]);
   const [page, setPage] = useEnPantalla("historial.pagina", 1);
   const historial = useHistorialVentas({
     token,
@@ -9660,26 +9756,7 @@ function SalesHistory({
     onPagina: setPage,
   });
   const [exportando, setExportando] = useState(false);
-  const detailDialog = useRef<HTMLDialogElement>(null);
-  const actionPending = useRef(false);
-  const [actionBusy, setActionBusy] = useState(false);
-  const [actionMessage, setActionMessage] = useState("");
-  // Reintentar una factura rechazada eligiendo a quién (SISTEMA-129).
-  const [reintentarFactura, setReintentarFactura] = useState(false);
-  const runAction = async (action: () => Promise<string>) => {
-    if (actionPending.current) return;
-    actionPending.current = true;
-    setActionBusy(true);
-    setActionMessage("");
-    try {
-      setActionMessage(await action());
-    } catch {
-      setActionMessage("No se pudo completar la operación.");
-    } finally {
-      actionPending.current = false;
-      setActionBusy(false);
-    }
-  };
+  const [errorAlExportar, setErrorAlExportar] = useState("");
   const pageSales: VentaDelHistorial[] = historial.ventas;
   // La venta abierta se conserva mientras se vuelve a pedir la página (por
   // ejemplo, después de anularla).
@@ -9699,11 +9776,6 @@ function SalesHistory({
     Math.ceil(historial.total / VENTAS_POR_PAGINA),
   );
   const currentPage = Math.min(page, totalPages);
-  useEffect(() => {
-    const dialog = detailDialog.current;
-    if (selectedSaleId) dialog?.showModal();
-    return () => dialog?.close();
-  }, [selectedSaleId]);
   const customerName = (sale: Sale) =>
     customers.find((customer) => customer.id === sale.customerId)?.name ??
     "Público general";
@@ -9747,12 +9819,13 @@ function SalesHistory({
   const exportCsv = async () => {
     if (exportando) return;
     setExportando(true);
+    setErrorAlExportar("");
     let ventasCsv: VentaDelHistorial[];
     try {
       ventasCsv = await ventasParaExportar();
     } catch {
       setExportando(false);
-      setActionMessage("No se pudo exportar el historial. Probá de nuevo.");
+      setErrorAlExportar("No se pudo exportar el historial. Probá de nuevo.");
       return;
     }
     setExportando(false);
@@ -9839,9 +9912,14 @@ function SalesHistory({
               role="tab"
               aria-selected={seccion === clave}
               onClick={() => setSeccion(clave)}
-              className={`border-b-2 px-4 py-3 text-sm transition-colors ${seccion === clave ? "border-teal-700 font-semibold text-teal-800" : "border-transparent text-slate-600 hover:text-teal-800"}`}
+              className={`rounded-t-lg border-b-2 px-4 py-3 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-600 ${seccion === clave ? "border-teal-700 text-teal-800" : "border-transparent text-slate-600 hover:text-teal-800"}`}
             >
-              {texto}
+              {/* En un span: "font: inherit" de los botones pisa la letra. */}
+              <span
+                className={`text-sm ${seccion === clave ? "font-semibold" : ""}`}
+              >
+                {texto}
+              </span>
             </button>
           ))}
         </div>
@@ -9857,13 +9935,21 @@ function SalesHistory({
           )}
           <Boton
             variante="primario"
-            icono={<Plus size={15} aria-hidden />}
+            icono={<ArrowLeft size={15} aria-hidden />}
             onClick={onBack}
           >
-            Nueva venta
+            Volver a vender
           </Boton>
         </div>
       </div>
+      {errorAlExportar ? (
+        <p
+          role="alert"
+          className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+        >
+          {errorAlExportar}
+        </p>
+      ) : null}
       {seccion === "notas" ? (
         <NotasCreditoHistorial
           token={token}
@@ -10000,7 +10086,7 @@ function SalesHistory({
           <section className="overflow-hidden border bg-white">
             <div aria-busy={historial.cargando} className="overflow-x-auto">
               <table className="w-full min-w-210 text-left text-sm">
-                <thead className="bg-niebla-958 text-[10px] uppercase tracking-wide text-slate-500">
+                <thead className="bg-niebla-973 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="px-4 py-3">#</th>
                     <th className="px-4 py-3">Fecha</th>
@@ -10019,11 +10105,11 @@ function SalesHistory({
                       <tr
                         key={sale.id}
                         onClick={() => {
-                          onReasonChange("");
-                          setActionMessage("");
                           setSelectedSaleId(sale.id);
                         }}
-                        className={`cursor-pointer hover:bg-slate-50 ${selectedSaleId === sale.id ? "bg-marca-970" : ""}`}
+                        // Alto fijo: todas miden lo mismo que la que lleva tres
+                        // renglones, con «Facturada después» (SISTEMA-129).
+                        className={`h-[75px] cursor-pointer hover:bg-slate-50 ${selectedSaleId === sale.id ? "bg-marca-970" : ""}`}
                       >
                         <td className="px-4 py-3 text-xs">
                           <button
@@ -10031,8 +10117,6 @@ function SalesHistory({
                             aria-label={`Ver venta ${numero.texto}`}
                             onClick={(event) => {
                               event.stopPropagation();
-                              onReasonChange("");
-                              setActionMessage("");
                               setSelectedSaleId(sale.id);
                             }}
                             className="text-left"
@@ -10040,15 +10124,12 @@ function SalesHistory({
                             {/* Comprobante interno: tipo y número en una línea.
                             Factura: número de ARCA y abajo el interno
                             (SISTEMA-104). */}
-                            {/* Siempre tres renglones (el tercero, "Facturada
-                            después", vacío si no corresponde): todas las filas
-                            miden lo mismo que la más alta (SISTEMA-129). */}
                             {numero.texto === numero.interno ? (
                               <>
                                 <span className="font-semibold text-slate-700">
                                   Compr. interno
                                 </span>
-                                <span className="mt-0.5 block font-mono text-[10px] text-slate-400">
+                                <span className="mt-0.5 block font-mono text-[11px] text-slate-400">
                                   {numero.interno}
                                 </span>
                               </>
@@ -10057,24 +10138,17 @@ function SalesHistory({
                                 <span className="font-semibold text-slate-700">
                                   {numero.texto}
                                 </span>
-                                <span className="mt-0.5 block font-mono text-[10px] text-slate-400">
+                                <span className="mt-0.5 block font-mono text-[11px] text-slate-400">
                                   {numero.interno}
                                   {numero.prueba ? " · prueba" : ""}
                                 </span>
                               </>
                             )}
                             {numero.despues ? (
-                              <span className="mt-0.5 block text-[10px] font-medium text-amber-700">
+                              <span className="mt-0.5 block text-[11px] font-medium text-amber-700">
                                 Facturada después
                               </span>
-                            ) : (
-                              <span
-                                aria-hidden
-                                className="invisible mt-0.5 block text-[10px]"
-                              >
-                                &nbsp;
-                              </span>
-                            )}
+                            ) : null}
                           </button>
                         </td>
                         <td className="px-4 py-3">
@@ -10151,20 +10225,31 @@ function SalesHistory({
                           ) : null}
                         </td>
                         <td className="px-4 py-3">
-                          <span
-                            className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${sale.porEnviar ? "bg-amber-100 text-amber-800" : sale.status === "COMPLETED" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}
+                          <EstadoDeFila
+                            tono={
+                              sale.status !== "COMPLETED"
+                                ? "rojo"
+                                : sale.porEnviar || sale.notasCredito
+                                  ? "ambar"
+                                  : "verde"
+                            }
+                            icono={
+                              sale.status === "COMPLETED" && sale.notasCredito
+                                ? ICONO_NOTA_DE_CREDITO
+                                : undefined
+                            }
+                            detalle={
+                              sale.notasCredito ? (
+                                <ConNotaDeCredito cuantas={sale.notasCredito} />
+                              ) : undefined
+                            }
                           >
                             {sale.porEnviar
                               ? "Por enviar"
                               : sale.status === "COMPLETED"
                                 ? "Confirmada"
                                 : "Anulada"}
-                          </span>
-                          {sale.notasCredito ? (
-                            <span className="mt-1 block text-[10px] font-medium text-amber-700">
-                              Con nota de crédito
-                            </span>
-                          ) : null}
+                          </EstadoDeFila>
                         </td>
                       </tr>
                     );
@@ -10203,384 +10288,44 @@ function SalesHistory({
           </div>
         </>
       )}
-      <dialog
-        ref={detailDialog}
-        aria-labelledby="sale-detail-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          if (!actionPending.current) setSelectedSaleId(undefined);
-        }}
-        className="m-auto w-[calc(100%-2rem)] max-w-5xl rounded-2xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-velo/35 backdrop:backdrop-blur-sm"
-      >
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 bg-teal-50/60 p-5">
-          <div>
-            <h3 id="sale-detail-title" className="text-lg font-semibold">
-              Detalle de venta ·{" "}
-              {selectedSale ? numeroDeVenta(selectedSale).texto : ""}
-            </h3>
-            {selectedSale && (
-              <p className="mt-1 text-sm text-slate-500">
-                {customerName(selectedSale)} ·{" "}
-                {/* De dónde vino (SISTEMA-129). */}
-                {origenTexto(selectedSale.origen)} ·{" "}
-                {selectedSale.completedAt
-                  ? new Date(selectedSale.completedAt).toLocaleString("es-AR", {
-                      hourCycle: "h23",
-                    })
-                  : ""}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            aria-label="Cerrar detalle"
-            disabled={actionBusy}
-            onClick={() => setSelectedSaleId(undefined)}
-            className="rounded-lg p-2"
-          >
-            ✕
-          </button>
-        </header>
-        <div className="max-h-[70dvh] overflow-y-auto p-5">
-          {selectedSale ? (
-            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_290px]">
-              <div>
-                {/* Renglones compactos y la lista con scroll propio: con
-                    muchos productos el pago y el total siguen a la vista. El
-                    detalle de la oferta se ve al pasar el mouse (SISTEMA-104). */}
-                <div className="overflow-hidden rounded-lg border">
-                  <div className="grid grid-cols-[minmax(0,1fr)_56px_150px] gap-3 border-b border-slate-100 bg-slate-50 px-4 py-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                    <span>Producto</span>
-                    <span className="text-center">Cant.</span>
-                    <span className="text-right">Total</span>
-                  </div>
-                  <div className="max-h-[min(52dvh,440px)] divide-y divide-slate-100 overflow-y-auto">
-                    {selectedSale.items.map((item) => {
-                      const product = productoPorId(products, item.productId);
-                      const lineTotal =
-                        Number(item.unitPriceMinor ?? 0) * item.quantity -
-                        Number(item.discountMinor ?? 0);
-                      const descuento = descuentosDeRenglon(item);
-                      const ahorro =
-                        descuento.ofertasMinor + descuento.descuentoMinor;
-                      const barcode =
-                        item.productCode ??
-                        product?.barcodes.find((code) => code.primary)?.code ??
-                        product?.barcodes[0]?.code;
-                      // El nombre viene del servidor: el catálogo de la PC
-                      // se carga por partes y puede no tener el producto.
-                      const nombre =
-                        item.description ??
-                        item.productName ??
-                        product?.name ??
-                        "Producto histórico";
-                      return (
-                        <div
-                          key={item.id}
-                          className="grid grid-cols-[minmax(0,1fr)_56px_150px] items-center gap-3 px-4 py-2 text-sm"
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate" title={nombre}>
-                              {nombre}
-                            </span>
-                            {barcode ||
-                            (item.productId && item.lotId === null) ? (
-                              <span className="flex items-center gap-2">
-                                {barcode ? (
-                                  <span className="font-mono text-[11px] text-slate-400">
-                                    {barcode}
-                                  </span>
-                                ) : null}
-                                {item.productId && item.lotId === null && (
-                                  <span
-                                    className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800"
-                                    title="Se vendió sin conexión y, al sincronizar, no había stock para descontar. Revisalo en las notificaciones."
-                                  >
-                                    Sin stock al sincronizar
-                                  </span>
-                                )}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="text-center tabular-nums">
-                            {item.quantity}
-                          </span>
-                          <span className="flex items-center justify-end gap-2 text-right">
-                            {ahorro > 0 ? (
-                              <>
-                                <span className="text-[11px] text-slate-400 line-through tabular-nums">
-                                  {money(descuento.subtotalMinor)}
-                                </span>
-                                <span className="font-semibold tabular-nums">
-                                  {money(lineTotal)}
-                                </span>
-                                <TooltipFlotante
-                                  label={`Ver el descuento de ${nombre}`}
-                                  className="size-5 shrink-0 text-rose-700 hover:bg-rose-50"
-                                  trigger={
-                                    <BadgePercent
-                                      size={15}
-                                      aria-hidden="true"
-                                    />
-                                  }
-                                >
-                                  <DescuentoDeRenglonDetalle
-                                    ofertas={ofertasDeProducto(
-                                      selectedSale.offers ?? [],
-                                      item.productId,
-                                    )}
-                                    subtotalMinor={descuento.subtotalMinor}
-                                    ofertasMinor={descuento.ofertasMinor}
-                                    descuentoMinor={descuento.descuentoMinor}
-                                    totalMinor={lineTotal}
-                                  />
-                                </TooltipFlotante>
-                              </>
-                            ) : (
-                              <>
-                                <span className="font-semibold tabular-nums">
-                                  {money(lineTotal)}
-                                </span>
-                                <span aria-hidden className="size-5 shrink-0" />
-                              </>
-                            )}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-                <SalePaymentSummary payments={selectedSale.payments} />
-              </div>
-              <aside className="space-y-4">
-                {selectedSale.porEnviar ? (
-                  // Vendida sin conexión: todavía no está en el servidor, así
-                  // que no se puede anular, devolver ni facturar (SISTEMA-66).
-                  <>
-                    <SaleDetailTotal
-                      total={money(selectedSale.totalMinor)}
-                      status={selectedSale.status}
-                      documentType={selectedSale.documentType}
-                      desglose={desgloseVenta(selectedSale)}
-                      infoOfertas={
-                        selectedSale.offers?.length ? (
-                          <TooltipFlotante
-                            label="Ver qué ofertas se aplicaron"
-                            className="size-4 text-rose-700 hover:bg-rose-100"
-                            trigger={<Info size={13} aria-hidden="true" />}
-                          >
-                            <OfertasDeVentaDetalle
-                              offers={selectedSale.offers}
-                            />
-                          </TooltipFlotante>
-                        ) : undefined
-                      }
-                    />
-                    <p className="rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-amber-900">
-                      Venta hecha sin conexión: está guardada en esta PC y se
-                      envía sola cuando vuelve internet. Después se puede anular
-                      o facturar como cualquier otra.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onPrint(selectedSale)}
-                      className="flex min-h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50"
-                    >
-                      <ReceiptText size={17} aria-hidden="true" />
-                      Imprimir comprobante
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {actionMessage && (
-                      <p role="status" className="mb-3 text-sm text-teal-800">
-                        {actionMessage}
-                      </p>
-                    )}
-                    <SaleDetailTotal
-                      total={money(selectedSale.totalMinor)}
-                      status={selectedSale.status}
-                      documentType={selectedSale.documentType}
-                      desglose={desgloseVenta(selectedSale)}
-                      infoOfertas={
-                        selectedSale.offers?.length ? (
-                          <TooltipFlotante
-                            label="Ver qué ofertas se aplicaron"
-                            className="size-4 text-rose-700 hover:bg-rose-100"
-                            trigger={<Info size={13} aria-hidden="true" />}
-                          >
-                            <OfertasDeVentaDetalle
-                              offers={selectedSale.offers}
-                            />
-                          </TooltipFlotante>
-                        ) : undefined
-                      }
-                    />
-                    {facturaRechazada(selectedSale) ? (
-                      // Factura rechazada (SISTEMA-129): se avisa y se puede
-                      // volver a emitir para la misma venta.
-                      <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                        {/* El motivo técnico de ARCA queda guardado en la
-                        auditoría; acá sólo el aviso. */}
-                        <p className="font-semibold">
-                          Ocurrió un error al emitir la factura
-                        </p>
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() => setReintentarFactura(true)}
-                          className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-                        >
-                          <RotateCcw size={16} aria-hidden="true" />
-                          Reintentar facturar
-                        </button>
-                      </div>
-                    ) : null}
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onPrint(selectedSale)}
-                        className="flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50"
-                      >
-                        <ReceiptText size={17} aria-hidden="true" />
-                        {facturaRechazada(selectedSale)
-                          ? "Ver la factura rechazada"
-                          : selectedSale.documentType === "INVOICE"
-                            ? "Ver / imprimir factura"
-                            : "Imprimir comprobante"}
-                      </button>
-                    </div>
-                    <EnviarAArca
-                      key={`arca:${selectedSale.id}`}
-                      token={token}
-                      organizationId={organizationId}
-                      branchId={branchId}
-                      sale={selectedSale}
-                      capabilities={fiscalCapabilities}
-                      customerName={
-                        customers.find(
-                          (customer) => customer.id === selectedSale.customerId,
-                        )?.name
-                      }
-                      onSent={() => onInvoiced(selectedSale)}
-                    />
-                    {reintentarFactura && (
-                      <ReintentarFactura
-                        token={token}
-                        organizationId={organizationId}
-                        branchId={branchId}
-                        sale={selectedSale}
-                        customerName={
-                          customers.find(
-                            (customer) =>
-                              customer.id === selectedSale.customerId,
-                          )?.name
-                        }
-                        onClose={() => setReintentarFactura(false)}
-                        onDone={() => {
-                          setReintentarFactura(false);
-                          setActionMessage(
-                            "Se volvió a enviar la factura a ARCA. El estado se actualiza solo.",
-                          );
-                          onRetryInvoice(selectedSale);
-                        }}
-                      />
-                    )}
-                    {/* Devolución de toda la venta o de productos, con la
-                        plata y el stock (SISTEMA-110). */}
-                    {puedeDevolver && (
-                      <NotaCreditoBoton
-                        key={`nc:${selectedSale.id}`}
-                        token={token}
-                        organizationId={organizationId}
-                        branchId={branchId}
-                        sale={selectedSale}
-                        onDone={onCreditNote}
-                      />
-                    )}
-                    {selectedSale.status === "COMPLETED" &&
-                    !puedeAnular ? null : selectedSale.status ===
-                      "COMPLETED" ? (
-                      <details className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-                        <summary className="cursor-pointer text-sm font-medium text-slate-600 focus-visible:outline-2 focus-visible:outline-teal-700">
-                          Anular la venta
-                        </summary>
-                        <Input
-                          label="Motivo de la anulación"
-                          value={operationReason}
-                          onChange={onReasonChange}
-                          required={false}
-                        />
-                        {selectedSale.payments
-                          .filter(({ method }) => method === "MERCADO_PAGO")
-                          .map((pago) => (
-                            <label
-                              key="mercado-pago"
-                              className="mt-3 flex cursor-pointer items-start gap-2 text-xs text-slate-600"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={devolverMp}
-                                disabled={actionBusy}
-                                onChange={(event) =>
-                                  setDevolverMp(event.target.checked)
-                                }
-                                className="mt-0.5 size-4 shrink-0 accent-teal-700"
-                              />
-                              <span>
-                                <strong className="block font-semibold text-slate-800">
-                                  Devolver{" "}
-                                  {(
-                                    Number(pago.amountMinor) / 100
-                                  ).toLocaleString("es-AR", {
-                                    style: "currency",
-                                    currency: "ARS",
-                                  })}{" "}
-                                  por Mercado Pago
-                                </strong>
-                                {devolverMp
-                                  ? "Vuelve sola a la cuenta o tarjeta del cliente."
-                                  : "Destildado: se la devolvés vos de otra forma."}
-                              </span>
-                            </label>
-                          ))}
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={() =>
-                            void runAction(() =>
-                              onCancel(
-                                selectedSale,
-                                selectedSale.payments.some(
-                                  ({ method }) => method === "MERCADO_PAGO",
-                                )
-                                  ? devolverMp
-                                  : undefined,
-                              ),
-                            )
-                          }
-                          className="mt-3 w-full rounded-lg border border-rose-200 bg-white py-2 text-xs font-semibold text-rose-700"
-                        >
-                          Anular
-                        </button>
-                      </details>
-                    ) : (
-                      <p className="mt-4 text-xs text-slate-500">
-                        Venta anulada: se conserva para trazabilidad.
-                      </p>
-                    )}
-                  </>
-                )}
-              </aside>
-            </div>
-          ) : (
-            <p className="mt-3 text-sm text-slate-500">
-              Seleccioná una venta de la tabla para ver sus productos, pagos y
-              acciones disponibles.
-            </p>
-          )}
-        </div>
-      </dialog>
+      {selectedSale ? (
+        <DetalleDeVenta
+          key={selectedSale.id}
+          token={token}
+          organizationId={organizationId}
+          branchId={branchId}
+          sale={selectedSale}
+          customerName={
+            customers.find(
+              (customer) => customer.id === selectedSale.customerId,
+            )?.name
+          }
+          origen={origenTexto(selectedSale.origen)}
+          producto={(productId) => {
+            const local = productoPorId(products, productId);
+            return local
+              ? {
+                  name: local.name,
+                  code: (
+                    local.barcodes.find((code) => code.primary) ??
+                    local.barcodes[0]
+                  )?.code,
+                }
+              : undefined;
+          }}
+          capabilities={fiscalCapabilities}
+          puedeAnular={puedeAnular}
+          puedeDevolver={puedeDevolver}
+          onAnular={(motivo, devolver) =>
+            onCancel(selectedSale, motivo, devolver)
+          }
+          onCreditNote={onCreditNote}
+          onRetryInvoice={() => onRetryInvoice(selectedSale)}
+          onInvoiced={() => onInvoiced(selectedSale)}
+          onPrint={() => onPrint(selectedSale)}
+          onClose={() => setSelectedSaleId(undefined)}
+        />
+      ) : null}
     </div>
   );
 }

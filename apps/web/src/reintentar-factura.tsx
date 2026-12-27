@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { RotateCcw, UserRound, X } from "lucide-react";
 import type { SaleFiscalOptions } from "@gestion/contracts";
 
+import { useTaparDetalle } from "./lib/tapar-detalle";
 import { ConsumerFiscalFields } from "./consumer-fiscal-fields";
 import { ProductFilterSelect } from "./product-filter-select";
 import { requeueSaleInvoice, type Sale } from "./lib/api";
@@ -32,6 +33,7 @@ export function ReintentarFactura({
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  useTaparDetalle();
   const pending = useRef(false);
   // Con cliente, se propone facturarle a él (sus datos de hoy).
   const [opciones, setOpciones] = useState<SaleFiscalOptions>(

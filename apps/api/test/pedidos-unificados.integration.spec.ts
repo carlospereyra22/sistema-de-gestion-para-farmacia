@@ -336,4 +336,66 @@ describe("pedidos del catálogo y de preventa juntos", () => {
     expect(vendedor.items.map((i) => i.pedido.id)).toEqual([mio.id]);
     expect(vendedor.porAtender).toEqual({ catalogo: 0, preventa: 1 });
   });
+
+  it("pagina los dos orígenes juntos y busca en todos, no sólo en la página", async () => {
+    const f = await farmacia();
+    await db.organization.update({
+      where: { id: f.org.id },
+      data: { preventaEnabled: true, unifiedOrders: true },
+    });
+    const creados: string[] = [];
+    for (let dia = 1; dia <= 12; dia++) {
+      const fecha = `2026-10-${String(dia).padStart(2, "0")}T15:00:00.000Z`;
+      const pedido =
+        dia % 3 === 0
+          ? await f.dePreventa(f.vendedor.id, "PENDING", fecha, 100n)
+          : await f.delCatalogo(
+              dia === 1 ? "REJECTED" : "DELIVERED",
+              fecha,
+              100n,
+            );
+      creados.unshift(pedido.id);
+    }
+    const otro = await db.customer.create({
+      data: { organizationId: f.org.id, name: "Almacén Ñandú" },
+    });
+    // El más viejo: queda en la última página.
+    await db.catalogOrder.update({
+      where: { id: creados.at(-1) },
+      data: { customerId: otro.id },
+    });
+
+    const ver = (filtro: Parameters<typeof pedidos.listar>[2]) =>
+      pedidos.listar(f.dueno.id, f.org.id, filtro);
+    const vistos: string[] = [];
+    for (const pagina of [1, 2, 3]) {
+      const hoja = await ver({ pagina, porPagina: 5 });
+      expect(hoja.total).toBe(12);
+      // El total es el de todo el filtro, sin el rechazado.
+      expect(hoja.resumen).toEqual({ cantidad: 11, totalMinor: "1100" });
+      expect(hoja.items).toHaveLength(pagina === 3 ? 2 : 5);
+      vistos.push(...hoja.items.map((i) => i.pedido.id));
+    }
+    expect(vistos).toEqual(creados);
+    expect((await ver({ pagina: 9, porPagina: 5 })).items).toEqual([]);
+
+    const buscar = async (texto: string) => {
+      const hoja = await ver({ pagina: 1, porPagina: 5, buscar: texto });
+      return [hoja.total, hoja.items.map((i) => i.pedido.number)];
+    };
+    expect(await buscar("almacen nandu")).toEqual([1, [1]]);
+    expect(await buscar("000012")).toEqual([0, []]); // Es de preventa: P-00012.
+    expect(await buscar("p-00012")).toEqual([1, [12]]);
+    expect(await buscar("000011")).toEqual([1, [11]]);
+    expect(await buscar("100%")).toEqual([0, []]);
+    expect((await buscar("kiosco"))[0]).toBe(11);
+
+    // Quien no ve preventa tampoco la encuentra buscando.
+    const mostrador = await pedidos.listar(f.mostrador.id, f.org.id, {
+      pagina: 1,
+      buscar: "kiosco",
+    });
+    expect(mostrador.total).toBe(7);
+    expect(mostrador.items.every((i) => i.origen === "catalogo")).toBe(true);
+  });
 });

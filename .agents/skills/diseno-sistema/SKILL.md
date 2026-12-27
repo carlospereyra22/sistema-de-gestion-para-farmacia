@@ -39,6 +39,9 @@ menú) y la skill `selectores-web`.
 | Botón de la barra de arriba | `BotonEncabezado` (ícono en recuadro + dos líneas)            | `boton-encabezado.tsx`                             |
 | Prender o apagar opciones   | `FilaConLlave` (ícono, texto e interruptor)                   | `fila-con-llave.tsx`                               |
 | Tablas                      | `DataTable`, `DataTableRow`, `CellText`                       | `data-table.tsx`                                   |
+| Estado en una tabla         | `EstadoDeFila` (ícono en recuadro, estado y detalle debajo)   | `estado-de-fila.tsx`                               |
+| Detalle de una venta/pedido | `VentanaDeDetalle`, `Datos`, `ProductosDeDetalle`…            | `detalle-piezas.tsx`                               |
+| Ventana desde un detalle    | `useTaparDetalle`: una a la vista (`Hoja` ya lo trae sola)    | `lib/tapar-detalle.ts`                             |
 | Íconos del menú lateral     | imágenes en `src/assets/iconos/menu-lateral` + `IconoImagen`  | `lib/iconos-menu-lateral.ts`                       |
 | Otros íconos                | `lucide-react`, de línea, 15-18 px                            | —                                                  |
 

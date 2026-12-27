@@ -11,6 +11,8 @@
 // - Abrir cajas (SISTEMA-103) que, al llegar, supera las cajas vendibles se
 //   registra hasta las que hay, con el mismo aviso.
 
+import type { DeudaDelIngreso } from "./recibir-stock";
+
 /**
  * Lote al que se refiere la operación: por su id, o por producto y número si
  * se creó sin conexión (ingreso o recepción de compra) y todavía no tiene id.
@@ -34,6 +36,7 @@ export type OperacionInventarioSinConexion = Base &
           quantity: number;
           unitCostMinor: number;
           expiresAt?: string;
+          debt?: DeudaDelIngreso;
         };
       }
     | {
