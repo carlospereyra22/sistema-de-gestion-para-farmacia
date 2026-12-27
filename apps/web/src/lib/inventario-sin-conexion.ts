@@ -20,6 +20,15 @@ export type LoteDeLaOperacion = {
   number?: string;
 };
 
+/** Lo que se le queda debiendo al proveedor por un ingreso (SISTEMA-211). */
+export type DeudaDelIngreso = {
+  /** Clave de esta carga: un reintento no la registra dos veces. */
+  operationId: string;
+  amountMinor: string;
+  dueOn: string | null;
+  dues?: { amountMinor: string; dueOn: string }[];
+};
+
 export type OperacionInventario = Base &
   (
     | {
@@ -31,6 +40,7 @@ export type OperacionInventario = Base &
           quantity: number;
           unitCostMinor: number;
           expiresAt?: string;
+          debt?: DeudaDelIngreso;
         };
       }
     | {

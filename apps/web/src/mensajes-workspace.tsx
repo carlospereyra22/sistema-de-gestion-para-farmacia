@@ -231,7 +231,9 @@ export function MensajesWorkspace({
   }, [avisoAsistente]);
 
   return (
-    <div className="grid h-[calc(100dvh-17rem)] min-h-[28rem] overflow-hidden rounded-xl border border-slate-200 bg-white md:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[24rem_minmax(0,1fr)]">
+    // Ocupa el alto que queda hasta el borde de abajo (SISTEMA-211): el lugar lo
+    // reparte la pantalla, sin un número que sólo servía para algunas.
+    <div className="grid min-h-[28rem] grow basis-0 max-md:[body:has([data-asistente-flotante])_&]:mb-16 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-xl border border-slate-200 bg-white md:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[24rem_minmax(0,1fr)]">
       <aside
         className={`flex min-h-0 flex-col border-slate-200 md:border-r ${abierto ? "hidden md:flex" : "flex"}`}
       >
@@ -977,7 +979,8 @@ function ConversacionAbierta({
           event.preventDefault();
           enviar();
         }}
-        className="flex items-end gap-2 border-t border-slate-200 bg-white p-3"
+        // A la derecha, el lugar del botón redondo del asistente, si está.
+        className="flex items-end gap-2 border-t border-slate-200 bg-white p-3 md:[body:has([data-asistente-flotante])_&]:pr-20"
       >
         <div className="flex h-12 items-center">
           <SelectorChat

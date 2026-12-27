@@ -81,6 +81,11 @@ class CashClosuresQueryDto {
   @IsOptional() @IsDateString() from?: string;
   @IsOptional() @IsDateString() to?: string;
 }
+/** Qué días se imprimen (SISTEMA-211), en hora de Argentina. */
+class CashPrintQueryDto {
+  @IsDateString() from!: string;
+  @IsDateString() to!: string;
+}
 class EditRegisterDto {
   @IsOptional() @IsString() @MaxLength(100) responsibleName?: string | null;
   @IsOptional() @IsString() @MaxLength(100) expectedResponsibleName?:
@@ -322,6 +327,20 @@ export class CashController {
       query.from,
       query.to,
       query.archived === "true",
+    );
+  }
+  @Get("impresion") paraImprimir(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Param("branchId") branchId: string,
+    @Query() query: CashPrintQueryDto,
+  ) {
+    return this.cash.paraImprimir(
+      request.auth!.sub,
+      organizationId,
+      branchId,
+      query.from,
+      query.to,
     );
   }
   @Get("closures/:sessionId") closureDetail(

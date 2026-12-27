@@ -2,6 +2,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Send, X } from "lucide-react";
 import type { SaleFiscalCapabilities } from "@gestion/contracts";
+import { Ayuda } from "./ayuda";
 import { Boton } from "./boton";
 import { invoiceInternalSale, type Sale } from "./lib/api";
 import { motivoParaNoEnviarAArca, usaElIvaDeHoy } from "./lib/enviar-a-arca";
@@ -55,18 +56,20 @@ export function EnviarAArca({
     return null;
   const motivo = motivoParaNoEnviarAArca(sale, capabilities, Date.now());
   return (
-    <div>
-      <button
-        type="button"
-        disabled={Boolean(motivo)}
-        title={motivo ?? "Emitir la factura de esta venta"}
-        onClick={() => setAbierto(true)}
-        className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-teal-200 bg-white px-3 py-2 text-sm font-medium text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <Send size={16} aria-hidden="true" />
-        Enviar a ARCA
-      </button>
-      {motivo && <p className="mt-1 text-sm text-slate-500">{motivo}</p>}
+    <>
+      <span className="inline-flex items-center gap-1.5">
+        <Boton
+          icono={<Send size={15} />}
+          disabled={Boolean(motivo)}
+          onClick={() => setAbierto(true)}
+        >
+          Enviar a ARCA
+        </Boton>
+        {/* Por qué está apagado, sin un párrafo fijo en cada venta. */}
+        {motivo ? (
+          <Ayuda titulo="Por qué no se puede enviar">{motivo}</Ayuda>
+        ) : null}
+      </span>
       {abierto && capabilities && (
         <ConfirmarEnvio
           token={token}
@@ -82,7 +85,7 @@ export function EnviarAArca({
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -172,7 +175,12 @@ function ConfirmarEnvio({
         </p>
       )}
       <footer className="mt-5 flex flex-wrap justify-end gap-2">
-        <Boton icono={<X size={15} />} disabled={ocupado} onClick={cerrar}>
+        <Boton
+          icono={<X size={15} />}
+          tecla="Esc"
+          disabled={ocupado}
+          onClick={cerrar}
+        >
           Cancelar
         </Boton>
         <Boton

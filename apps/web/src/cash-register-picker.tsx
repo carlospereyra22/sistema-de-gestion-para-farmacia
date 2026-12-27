@@ -4,10 +4,11 @@ import { ProductFilterSelect } from "./product-filter-select";
 
 type OpenSession = Pick<CashSession, "id" | "cashRegisterId" | "openedBy">;
 
-const cashRegisterOptionLabel = (name: string, session?: OpenSession) =>
+/** Al elegir se ve cómo está cada una; la elegida ya lo dice al lado. */
+const estadoDeCaja = (session?: OpenSession) =>
   !session
-    ? `${name} · Cerrada`
-    : `${name} · Abierta${session.openedBy ? ` por ${session.openedBy}` : ""}`;
+    ? "Cerrada"
+    : `Abierta${session.openedBy ? ` por ${session.openedBy}` : ""}`;
 
 export function CashRegisterPicker({
   registers,
@@ -32,8 +33,8 @@ export function CashRegisterPicker({
         value={value}
         options={registers.map((register) => ({
           value: register.id,
-          label: cashRegisterOptionLabel(
-            register.name,
+          label: register.name,
+          detalle: estadoDeCaja(
             openSessions.find((item) => item.cashRegisterId === register.id),
           ),
         }))}

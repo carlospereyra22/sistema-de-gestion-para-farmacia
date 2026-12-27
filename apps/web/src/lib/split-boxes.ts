@@ -1,5 +1,5 @@
 import type { CatalogProduct, StockLot } from "./api";
-import { suggestSplitTargets } from "./split-link";
+import { presentationUnits, suggestSplitTargets } from "./split-link";
 
 // Abrir cajas (SISTEMA-103): vista previa. El servidor revalida todo.
 
@@ -70,9 +70,8 @@ export function splitTargetOptions(
 
 /** "cáps.gelat.blanda x 20" → 20: lo que dice la presentación que trae. */
 export function unidadesDeLaCaja(presentation: string | null | undefined) {
-  const numeros = [...(presentation ?? "").matchAll(/\bx\s*(\d{1,4})\b/gi)];
-  const total = Number(numeros.at(-1)?.[1]);
-  return Number.isInteger(total) && total >= 2 ? total : null;
+  const total = presentationUnits(presentation);
+  return total !== null && total >= 2 ? total : null;
 }
 
 /**

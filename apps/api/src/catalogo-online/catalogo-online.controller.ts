@@ -409,6 +409,21 @@ class FiltroPedidosDto {
   @IsOptional() @IsIn(ESTADOS) estado?: EstadoPedido;
   /** Sólo una de sus sucursales (SISTEMA-173). */
   @IsOptional() @IsUUID() sucursal?: string;
+  /** Página de la lista y cuántos por página (SISTEMA-211). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  pagina?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  porPagina?: number;
+  /** Uno solo, para «Ver pedido» (SISTEMA-211). */
+  @IsOptional() @IsUUID() pedido?: string;
 }
 
 class DecisionDto {

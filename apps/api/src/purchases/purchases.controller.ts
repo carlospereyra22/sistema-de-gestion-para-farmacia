@@ -26,7 +26,6 @@ import {
   IsString,
   Max,
   Min,
-  Matches,
   ValidateNested,
   IsIn,
   IsISO8601,
@@ -38,6 +37,7 @@ import { HistorialQueryDto } from "../common/db/historial-query.dto";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { RequiereModulo } from "../organizations/modulos";
+import { ReceiptDebtDto } from "../supplier-payables/supplier-payables.dto";
 import { PurchasesService } from "./purchases.service";
 import { ReconocerProductosService } from "./reconocer-productos.service";
 import { FotoFacturaService } from "./foto-factura.service";
@@ -77,22 +77,6 @@ class ReceiptDto {
   @IsOptional() @IsDateString() expiresAt?: string;
   // Abrir cajas al recibir (SISTEMA-103): cuántas pasan ya al producto chico.
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) openBoxes?: number;
-}
-class ReceiptDueDto {
-  @IsString() @Matches(/^\d{1,14}$/) amountMinor!: string;
-  @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) dueOn!: string;
-}
-class ReceiptDebtDto {
-  @IsString() @Matches(/^\d{1,14}$/) amountMinor!: string;
-  @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) dueOn!: string | null;
-  /** Un vencimiento por plazo de los productos (SISTEMA-204). */
-  @IsOptional()
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(36)
-  @ValidateNested({ each: true })
-  @Type(() => ReceiptDueDto)
-  dues?: ReceiptDueDto[];
 }
 class BatchDto {
   @IsOptional()

@@ -59,6 +59,10 @@ export type FiltroPedidos = {
   mios?: boolean;
   /** Para el repartidor: pendientes sin asignar más los suyos en reparto. */
   paraRepartir?: boolean;
+  /** Sólo éstos, de los que puede ver (SISTEMA-211). */
+  ids?: readonly string[];
+  /** Los de esos clientes o esos números (lo que se buscó). */
+  busqueda?: { clientes: string[]; pedidos: string[] };
 };
 
 export type EntregaPreventa = {
@@ -201,10 +205,24 @@ export class PreventaPedidosService {
     }
   }
 
-  async listar(actorId: string, organizationId: string, filtro: FiltroPedidos) {
+  /** Qué pedidos ve quien pregunta, con el filtro de la pantalla. */
+  private async pedidosQueVe(
+    actorId: string,
+    organizationId: string,
+    filtro: FiltroPedidos,
+  ): Promise<Prisma.PreventaOrderWhereInput> {
     const acceso = await accesoPreventa(this.prisma, actorId, organizationId);
     const where: Prisma.PreventaOrderWhereInput = {
       organizationId,
+      ...(filtro.ids ? { id: { in: [...filtro.ids] } } : {}),
+      ...(filtro.busqueda
+        ? {
+            OR: [
+              { customerId: { in: filtro.busqueda.clientes } },
+              { id: { in: filtro.busqueda.pedidos } },
+            ],
+          }
+        : {}),
       ...(filtro.estado ? { status: filtro.estado } : {}),
       ...(filtro.estados ? { status: { in: [...filtro.estados] } } : {}),
       ...(filtro.clienteId ? { customerId: filtro.clienteId } : {}),
@@ -225,9 +243,46 @@ export class PreventaPedidosService {
           }
         : {}),
     };
-    const alcance = this.alcance(acceso, filtro);
+    return { AND: [where, this.alcance(acceso, filtro)] };
+  }
+
+  /**
+   * Para juntarlos con los del catálogo online (SISTEMA-211): los primeros
+   * `tope` del filtro, sin sus renglones, y los totales de todo el filtro. Los
+   * de la página que se muestra se piden después por `ids`.
+   */
+  async indice(
+    actorId: string,
+    organizationId: string,
+    filtro: FiltroPedidos,
+    tope: number,
+  ) {
+    const where = await this.pedidosQueVe(actorId, organizationId, filtro);
+    const [filas, total, vivos] = await this.prisma.$transaction([
+      this.prisma.preventaOrder.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { number: "desc" }],
+        take: tope,
+        select: { id: true, createdAt: true },
+      }),
+      this.prisma.preventaOrder.count({ where }),
+      this.prisma.preventaOrder.aggregate({
+        where: { AND: [where, { status: { not: "CANCELLED" } }] },
+        _count: true,
+        _sum: { totalMinor: true },
+      }),
+    ]);
+    return {
+      filas,
+      total,
+      vivos: vivos._count,
+      totalMinor: vivos._sum.totalMinor ?? 0n,
+    };
+  }
+
+  async listar(actorId: string, organizationId: string, filtro: FiltroPedidos) {
     const pedidos = await this.prisma.preventaOrder.findMany({
-      where: { AND: [where, alcance] },
+      where: await this.pedidosQueVe(actorId, organizationId, filtro),
       orderBy: { createdAt: "desc" },
       take: 300,
       include: incluirPedido,

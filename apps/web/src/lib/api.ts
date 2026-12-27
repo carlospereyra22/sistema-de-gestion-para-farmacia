@@ -2645,8 +2645,10 @@ async function receiveStockEnLinea(
     quantity: number;
     unitCostMinor: number;
     expiresAt?: string;
+    /** La deuda con el proveedor, en el mismo paso (SISTEMA-211). */
+    debt?: import("./inventario-sin-conexion").DeudaDelIngreso;
   },
-): Promise<void> {
+): Promise<string | undefined> {
   const response = await fetch(
     `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/inventory/receipts`,
     {
@@ -2660,6 +2662,8 @@ async function receiveStockEnLinea(
   );
   if (!response.ok)
     throw await responseError(response, "No se pudo recibir stock.");
+  return ((await response.json()) as { payableInvoiceId?: string })
+    .payableInvoiceId;
 }
 
 async function adjustStockEnLinea(
@@ -3075,6 +3079,36 @@ export async function getCashClosures(
   if (!response.ok)
     throw await responseError(response, "No se pudieron cargar los cierres.");
   return (await response.json()) as CashClosure[];
+}
+
+/** Una sesión de caja, abierta o cerrada, con todo su efectivo (SISTEMA-211). */
+export type SesionParaImprimir = CashSession & {
+  cashRegisterName: string;
+  registerResponsibleName: string | null;
+  closedBy: string | null;
+  /** Motivo de la diferencia al cerrar. */
+  reason: string | null;
+};
+
+/** Las cajas que estuvieron abiertas entre esos días, para imprimirlas. */
+export async function getCajaParaImprimir(
+  token: string,
+  organizationId: string,
+  branchId: string,
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+): Promise<SesionParaImprimir[]> {
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/cash/impresion?${new URLSearchParams({ from, to }).toString()}`,
+    { headers: { Authorization: `Bearer ${token}` }, signal },
+  );
+  if (!response.ok)
+    throw await responseError(
+      response,
+      "No se pudieron traer los movimientos de caja.",
+    );
+  return (await response.json()) as SesionParaImprimir[];
 }
 
 export async function getLatestCashClosure(
@@ -6222,12 +6256,13 @@ async function inventarioEnEspera(
   );
 }
 
+/** Devuelve la deuda que quedó en Cuentas por pagar, si se registró. */
 export async function receiveStock(
   token: string,
   organizationId: string,
   branchId: string,
   input: Parameters<typeof receiveStockEnLinea>[3],
-): Promise<void> {
+): Promise<string | undefined> {
   return conRespaldoEnLaPc(
     token,
     organizationId,
@@ -6243,6 +6278,7 @@ export async function receiveStock(
         tipo: "INGRESO",
         cuerpo: input,
       });
+      return undefined;
     },
   );
 }

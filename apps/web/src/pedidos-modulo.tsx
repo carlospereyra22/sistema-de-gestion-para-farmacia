@@ -77,7 +77,8 @@ export function PedidosModulo({
   const lista = usePestanaALaVista<HTMLElement>(actual ?? "");
   if (!actual) return null;
   return (
-    <div className="min-w-0">
+    // Mensajes llega hasta el borde de abajo: el alto pasa por acá.
+    <div className="flex min-w-0 grow flex-col">
       {visibles.length > 1 ? (
         <nav
           ref={lista}

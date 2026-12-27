@@ -149,4 +149,14 @@ it("sólo se abre lo que dice cuántas unidades trae (SISTEMA-137)", () => {
     null,
   );
   expect(unidadesDelEnvase("fco. 120 ml", "Jarabe")).toBe(null);
+  // Una medida no son unidades (SISTEMA-211).
+  for (const medida of [
+    "susp.oral x 100 ml",
+    "0.3% gel x 30 g",
+    "labial x 3.5 g",
+    "aer.x 200 dosis",
+    "crema x 50 gr",
+  ])
+    expect(unidadesDelEnvase(medida, "ACTRON PEDIATRICO 4%")).toBe(null);
+  expect(unidadesDelEnvase("a.beb.x 10 x 5 ml")).toBe(10);
 });

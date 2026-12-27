@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactElement } from "react";
-import { Boxes, ChevronDown } from "lucide-react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
+import { createPortal } from "react-dom";
+import { Boxes, ChevronDown, Plus } from "lucide-react";
 
 import { InventorySearchSelect } from "./inventory-search-select";
 import { getParties } from "./lib/api";
@@ -11,6 +12,7 @@ import {
 import type { ReglasDeLote } from "./lib/lote-interno";
 import type { BorradorStockInicial } from "./lib/stock-inicial";
 import { MoneyInput } from "./money-input";
+import { SupplierEditor } from "./proveedor-editor";
 import { SelectorVencimiento } from "./selector-vencimiento";
 
 const etiqueta = "block text-xs font-semibold text-slate-600";
@@ -34,9 +36,14 @@ export function ProductStockInicial({
   titulo = "Stock inicial",
   ayuda = "Opcional",
   abiertaAlEmpezar = false,
+  branchId,
+  puedeCrearProveedor = false,
 }: {
   token: string;
   organizationId: string;
+  branchId?: string;
+  /** «Crear proveedor» sin salir del producto (SISTEMA-211). */
+  puedeCrearProveedor?: boolean;
   sucursal: string;
   valor: BorradorStockInicial;
   onChange: (valor: BorradorStockInicial) => void;
@@ -53,6 +60,9 @@ export function ProductStockInicial({
   const [abierta, setAbierta] = useState(abiertaAlEmpezar);
   const [proveedores, setProveedores] = useState<InventoryOption[]>([]);
   const [falloProveedores, setFalloProveedores] = useState(false);
+  const [creando, setCreando] = useState(false);
+  const [avisoDelProveedor, setAvisoDelProveedor] = useState("");
+  const crear = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!abierta) return;
     let vigente = true;
@@ -69,6 +79,12 @@ export function ProductStockInicial({
       vigente = false;
     };
   }, [abierta, token, organizationId]);
+  // Al volver, el foco queda en el botón: en el campo abriría la lista y taparía
+  // el proveedor recién puesto.
+  const cerrarProveedor = () => {
+    setCreando(false);
+    window.requestAnimationFrame(() => crear.current?.focus());
+  };
   const cambiar = (cambio: Partial<BorradorStockInicial>) =>
     onChange({ ...valor, ...cambio });
   return (
@@ -107,7 +123,7 @@ export function ProductStockInicial({
               />
             </label>
             {/* El selector trae su propio margen de arriba. */}
-            <div className="-mt-4 min-w-0">
+            <div className="relative -mt-4 min-w-0">
               <InventorySearchSelect
                 label="Proveedor"
                 labelClassName={etiqueta}
@@ -116,6 +132,19 @@ export function ProductStockInicial({
                 placeholder="Elegí el proveedor"
                 onChange={(proveedor) => cambiar({ proveedor })}
               />
+              {puedeCrearProveedor ? (
+                <button
+                  ref={crear}
+                  type="button"
+                  onClick={() => {
+                    setAvisoDelProveedor("");
+                    setCreando(true);
+                  }}
+                  className="absolute right-0 top-4 flex items-center gap-1 text-xs! leading-4 font-semibold text-teal-700 hover:underline"
+                >
+                  <Plus size={13} aria-hidden /> Crear proveedor
+                </button>
+              ) : null}
             </div>
             {!reglas.sinLote && (
               <label className={etiqueta}>
@@ -162,8 +191,35 @@ export function ProductStockInicial({
             {falloProveedores &&
               " No se pudieron traer los proveedores: podés guardar sin proveedor."}
           </p>
+          {avisoDelProveedor ? (
+            <p role="status" className="mt-1 text-sm text-amber-700">
+              {avisoDelProveedor}
+            </p>
+          ) : null}
         </div>
       )}
+      {creando
+        ? // Afuera del formulario del producto: es otro formulario.
+          createPortal(
+            <SupplierEditor
+              readOnly={false}
+              token={token}
+              organizationId={organizationId}
+              {...(branchId ? { branchId } : {})}
+              onClose={cerrarProveedor}
+              onSaved={(_donde, aviso, guardado) => {
+                setProveedores((antes) => [
+                  ...antes.filter((p) => p.value !== guardado.id),
+                  inventorySupplierOption(guardado),
+                ]);
+                cambiar({ proveedor: guardado.id });
+                setAvisoDelProveedor(aviso ?? "");
+                cerrarProveedor();
+              }}
+            />,
+            document.body,
+          )
+        : null}
     </section>
   );
 }

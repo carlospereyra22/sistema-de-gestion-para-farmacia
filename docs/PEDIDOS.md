@@ -46,7 +46,8 @@ módulo**, que siguen siendo la autoridad (estados, permisos, stock, cobros).
 - **Tarjetas de arriba**: por atender (los dos juntos, sin importar la fecha),
   catálogo por confirmar, preventa pendientes y el total de la lista. Tocar una
   filtra la lista.
-- **Filtros**: búsqueda por cliente o número (sin importar tildes), origen,
+- **Filtros**: búsqueda por cliente o número (sin importar tildes; la hace la API
+  en todos los pedidos del filtro, no sólo en los de la página), origen,
   preventista (sólo quien administra preventa; deja afuera los del catálogo),
   desde y hasta (por defecto, los últimos 30 días).
 - **Estado**, agrupado para leerlo igual:
@@ -63,13 +64,20 @@ módulo**, que siguen siendo la autoridad (estados, permisos, stock, cobros).
 
 - **Tabla**: número (`000128` catálogo, `P-00512` preventa), origen, cliente con
   cómo llega o quién lo tomó, estado (y el cobro que falta en preventa entregada),
-  fecha y total. El pie suma sin cancelados ni rechazados.
+  fecha y total. La suma, sin cancelados ni rechazados, es la tarjeta «En la lista»
+  y cuenta todo el filtro.
+- **Páginas de 10** (SISTEMA-211, pedido del usuario: «se va infinito para abajo»).
+  Lo tildado para pasar a reparto se conserva al cambiar de página.
 - **Detalle**: el del catálogo (confirmar, rechazar con motivo, marcar entregado)
   o el de preventa (compartir, editar, pasar a reparto, entregar y cobrar,
   cancelar), en un diálogo. **Editar** un pedido de preventa abre Preventa → Nuevo
   pedido y, al terminar o cancelar, vuelve a Pedidos.
 - **Factura al entregar** (SISTEMA-207): si la empresa factura, al entregar se elige
   Factura o comprobante interno, igual que en cada módulo.
+- **Una sola ventana a la vista**: entregar, cobrar, asignar o cancelar ocupan el
+  lugar del detalle, y al cerrarlas se vuelve a él. Al confirmar, entregar o
+  rechazar un pedido del catálogo se avisa en la misma ventana y queda «Listo», no
+  el paso siguiente (SISTEMA-211).
 - **Pasar a reparto**: quien administra preventa elige pendientes de preventa con
   la casilla y los asigna juntos a un repartidor.
 - Se actualiza sola cada 20 s. Sin conexión muestra lo último que se cargó.
@@ -82,11 +90,13 @@ sólo el catálogo; el preventista, sus pedidos; quien administra preventa, todo
 
 ## API
 
-`GET organizations/:id/pedidos?grupo=&origen=&desde=&hasta=&vendedor=` (módulo
+`GET organizations/:id/pedidos?grupo=&origen=&desde=&hasta=&vendedor=&buscar=&pagina=&porPagina=` (módulo
 `apps/api/src/pedidos`). Usa los servicios de cada módulo
 (`CatalogoOnlineService.pedidos` y `PreventaPedidosService.listar`, que aceptan
 varios estados y, el del catálogo, fechas) y une las listas del más nuevo al más
-viejo, con tope de 300. Devuelve `origenes`, `porAtender` (sin filtros),
-`descuentaStock` (catálogo), `resumen` (cantidad y total sin cancelados, en
+viejo. Con `pagina` pide a cada módulo sólo el índice (id y fecha), arma la página y
+trae completos los pedidos de esa página; sin `pagina` devuelve hasta 300, como antes,
+para una web que todavía no se actualizó. Devuelve `total` (los del filtro), `origenes`, `porAtender` (sin filtros),
+`descuentaStock` (catálogo), `resumen` (cantidad y total sin cancelados de todo el filtro, en
 centavos como texto) e `items` `{ origen, pedido }`. 403 si la farmacia no eligió
 verlos juntos o le falta un módulo. Reglas puras en `pedidos-reglas.ts`.

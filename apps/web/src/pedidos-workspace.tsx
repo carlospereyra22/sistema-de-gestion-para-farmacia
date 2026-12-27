@@ -28,7 +28,10 @@ import {
 } from "lucide-react";
 
 import { Boton } from "./boton";
-import { DetallePedidoCatalogo } from "./catalogo-pedidos";
+import { EstadoDeFila, ICONO_ENTREGADO } from "./estado-de-fila";
+import { paginaALaQueIr } from "./lib/pagina-que-existe";
+import { Pagination } from "./pagination";
+import { DetallePedidoCatalogo } from "./catalogo-pedido-detalle";
 import {
   CellText,
   DataTable,
@@ -36,7 +39,6 @@ import {
   DataTableEmpty,
   DataTableEsperando,
   DataTableRow,
-  StatusLabel,
 } from "./data-table";
 import { decidirPedido, marcarPedidosVistos } from "./lib/catalogo-online-api";
 import {
@@ -50,7 +52,6 @@ import {
   GRUPOS,
   ORIGENES,
   ORIGEN_CORTO,
-  buscarPedidos,
   claveDe,
   cobroPendiente,
   detalleDe,
@@ -60,6 +61,7 @@ import {
 } from "./lib/pedidos";
 import {
   getPedidosUnificados,
+  PEDIDOS_UNIFICADOS_POR_PAGINA,
   type GrupoPedidos,
   type ListaPedidosUnificados,
   type OrigenPedido,
@@ -78,7 +80,7 @@ import {
   DialogoAsignar,
   PreventaPedidoDetalle,
 } from "./preventa-pedido-detalle";
-import { Aviso, Hoja } from "./preventa-ui";
+import { Aviso } from "./preventa-ui";
 import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { SelectorFecha } from "./selector-fecha";
 import { SinRespuesta } from "./sin-respuesta";
@@ -116,6 +118,14 @@ const ICONO_ORIGEN: Record<OrigenPedido, typeof Store> = {
   catalogo: Store,
   preventa: Route,
 };
+
+const TONO_DE_FILA = {
+  warning: "ambar",
+  info: "azul",
+  ok: "verde",
+  danger: "rojo",
+  muted: "gris",
+} as const;
 
 const COLOR_ORIGEN: Record<OrigenPedido, string> = {
   catalogo: "bg-marca-970 text-marca-535",
@@ -160,11 +170,32 @@ export function PedidosWorkspace({
   const filtro = useMemo(() => periodoAlDia(elegido, hoy), [elegido, hoy]);
   const estados = usePestanaALaVista<HTMLElement>(filtro.grupo);
   const [buscar, setBuscar] = useEnPantalla("pedidos.buscar", "");
+  // La búsqueda la hace la API en todos los pedidos (SISTEMA-211), cuando se
+  // deja de escribir.
+  const [buscado, setBuscado] = useEnPantalla("pedidos.buscado", "");
+  const [pagina, setPagina] = useEnPantalla("pedidos.pagina", 1);
+  useEffect(() => {
+    const texto = buscar.trim();
+    if (texto === buscado) return;
+    const espera = window.setTimeout(
+      () => {
+        setBuscado(texto);
+        setPagina(1);
+      },
+      texto ? 300 : 0,
+    );
+    return () => window.clearTimeout(espera);
+  }, [buscar, buscado, setBuscado, setPagina]);
   const clave = JSON.stringify({ desde: filtro.desde, hasta: filtro.hasta });
   // Lo preparado de antemano es la lista sin filtrar: con un filtro puesto se
   // vuelve a lo último que se vio con ese filtro, y no a todos (SISTEMA-194).
-  const consulta = JSON.stringify(filtro);
-  const sinFiltros = !filtro.grupo && !filtro.origen && !filtro.vendedor;
+  const consulta = JSON.stringify({ ...filtro, buscado, pagina });
+  const sinFiltros =
+    !filtro.grupo &&
+    !filtro.origen &&
+    !filtro.vendedor &&
+    !buscado &&
+    pagina === 1;
   const [datos, setDatos] = useState<ListaPedidosUnificados | null>(() =>
     sinFiltros && memoria?.pedidos?.clave === clave
       ? memoria.pedidos.datos
@@ -175,12 +206,18 @@ export function PedidosWorkspace({
         ) ?? null),
   );
   /** Con qué grupo se pidió lo que se ve: de ahí sale el cartel de vacío. */
-  const [grupoVisto, setGrupoVisto] = useState(filtro.grupo);
+  const [visto, setVisto] = useState({ grupo: filtro.grupo, buscado });
   const [cargando, setCargando] = useState(!datos);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
-  const [abierto, setAbierto] = useState<string | null>(null);
-  const [contexto, setContexto] = useState<ContextoPreventa | null>(null);
+  // El pedido y no sólo su clave: al confirmarlo puede salir de la lista
+  // («Por atender») o quedar en otra página, sin que se cierre la ventana.
+  const [abierto, setAbierto] = useState<PedidoUnificado | null>(null);
+  // Al volver, los permisos que ya contestó la API: las casillas no se apagan un
+  // instante. Se piden de nuevo igual, y la API controla cada acción.
+  const [contexto, setContexto] = useState<ContextoPreventa | null>(
+    () => memoria?.preventa ?? null,
+  );
   const [leidasEquipo, setEquipo] =
     useRecordado<MiembroEquipo[]>("equipo-de-preventa");
   const equipo = leidasEquipo ?? SIN_EQUIPO;
@@ -216,9 +253,17 @@ export function PedidosWorkspace({
           desde: filtro.desde || undefined,
           hasta: filtro.hasta || undefined,
           vendedor: filtro.vendedor || undefined,
+          buscar: buscado || undefined,
+          pagina,
         });
 
         if (turno.current !== solicitud) return;
+        const otra = paginaALaQueIr(
+          pagina,
+          lista.total,
+          PEDIDOS_UNIFICADOS_POR_PAGINA,
+        );
+        if (otra) return setPagina(otra);
         recordarRespuesta(memoria, "pedidos", consulta, lista);
         if (
           memoria &&
@@ -228,7 +273,7 @@ export function PedidosWorkspace({
         )
           memoria.pedidos = { clave, datos: lista };
         setDatos(lista);
-        setGrupoVisto(filtro.grupo);
+        setVisto({ grupo: filtro.grupo, buscado });
         setError("");
       } catch (causa) {
         if (turno.current === solicitud && !silencioso)
@@ -237,7 +282,18 @@ export function PedidosWorkspace({
         if (turno.current === solicitud) setCargando(false);
       }
     },
-    [token, organizationId, memoria, clave, consulta, sinFiltros, filtro],
+    [
+      token,
+      organizationId,
+      memoria,
+      clave,
+      consulta,
+      sinFiltros,
+      filtro,
+      buscado,
+      pagina,
+      setPagina,
+    ],
   );
 
   useEffect(() => {
@@ -280,9 +336,7 @@ export function PedidosWorkspace({
   // acciones hasta que la API confirme los permisos.
   const mostrarFiltro =
     veoPreventa &&
-    ((contexto ?? memoria?.preventa)?.permisos.administrar ??
-      previstos?.administraPreventa ??
-      false);
+    (contexto?.permisos.administrar ?? previstos?.administraPreventa ?? false);
   const administraPreventa = Boolean(contexto?.permisos.administrar);
   useEffect(() => {
     if (!administraPreventa) return;
@@ -292,11 +346,15 @@ export function PedidosWorkspace({
       .catch(() => setEquipo([]));
   }, [token, organizationId, administraPreventa, setEquipo]);
 
-  const visibles = useMemo(
-    () => buscarPedidos(datos?.items ?? [], buscar),
-    [datos, buscar],
+  const visibles = datos?.items ?? [];
+  // Lo que trae la lista es más nuevo que lo guardado al abrirlo.
+  const pedidoAbierto =
+    abierto &&
+    (visibles.find((item) => claveDe(item) === claveDe(abierto)) ?? abierto);
+  const ultima = Math.max(
+    1,
+    Math.ceil((datos?.total ?? 0) / PEDIDOS_UNIFICADOS_POR_PAGINA),
   );
-  const pedidoAbierto = datos?.items.find((item) => claveDe(item) === abierto);
   const veoCatalogo = Boolean(origenes?.catalogo);
   const ambos = veoCatalogo && veoPreventa;
   const porAtender = datos
@@ -311,7 +369,6 @@ export function PedidosWorkspace({
         filtro.hasta !== filtroInicial().hasta,
     );
   const elegibles = visibles.filter(paraReparto);
-  const marcaReparto = administraPreventa && elegibles.length > 0;
   // La columna de tildes está siempre, vacía si no hay nada para pasar a
   // reparto: la tabla no se corre cuando llegan los pedidos (SISTEMA-194).
   const columnaReparto = mostrarFiltro;
@@ -319,6 +376,7 @@ export function PedidosWorkspace({
 
   const cambiar = (cambios: Partial<Filtro>) => {
     setFiltro({ ...filtro, ...cambios });
+    setPagina(1);
     setElegidos(new Set());
   };
 
@@ -332,6 +390,9 @@ export function PedidosWorkspace({
             ),
           }
         : actual,
+    );
+    setAbierto((actual) =>
+      actual && claveDe(actual) === claveDe(nuevo) ? nuevo : actual,
     );
     setAviso(mensaje);
     // Los contadores y el total los recalcula la API.
@@ -451,6 +512,7 @@ export function PedidosWorkspace({
               disabled={!filtrosActivos}
               onClick={() => {
                 setBuscar("");
+                setBuscado("");
                 cambiar({ ...filtroInicial(), grupo: filtro.grupo });
               }}
             >
@@ -592,7 +654,7 @@ export function PedidosWorkspace({
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
       {aviso ? <Aviso tipo="bien">{aviso}</Aviso> : null}
 
-      {marcaReparto && elegidos.size ? (
+      {administraPreventa && elegidos.size ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-marca-908 bg-marca-970 px-4 py-2.5">
           <p className="text-sm font-semibold text-marca-535">
             {elegidos.size} pedido{elegidos.size === 1 ? "" : "s"} de preventa
@@ -629,19 +691,16 @@ export function PedidosWorkspace({
                     <input
                       type="checkbox"
                       className="block size-4 accent-teal-700"
-                      aria-label="Elegir todos los pendientes de preventa"
+                      aria-label="Elegir los pendientes de preventa de esta página"
                       disabled={!administraPreventa}
-                      checked={
-                        elegidos.size > 0 &&
-                        elegibles.every((item) => elegidos.has(item.pedido.id))
-                      }
-                      onChange={(event) =>
-                        setElegidos(
-                          event.target.checked
-                            ? new Set(elegibles.map((item) => item.pedido.id))
-                            : new Set(),
-                        )
-                      }
+                      checked={elegibles.every((item) =>
+                        elegidos.has(item.pedido.id),
+                      )}
+                      // Los de esta página; los tildados en otras quedan.
+                      onChange={(event) => {
+                        for (const item of elegibles)
+                          elegir(item.pedido.id, event.target.checked);
+                      }}
                     />
                   ),
                   className: "w-12",
@@ -651,7 +710,7 @@ export function PedidosWorkspace({
           { label: "Pedido", className: "w-28" },
           ...(ambos ? [{ label: "Origen", className: "w-36" }] : []),
           { label: "Cliente" },
-          { label: "Estado", className: "w-44" },
+          { label: "Estado", className: "w-48" },
           { label: "Fecha", className: "w-40" },
           { label: "Total", align: "right" as const, className: "w-36" },
           // Sin texto: cada botón ya dice qué pedido abre. Un sr-only acá
@@ -659,29 +718,17 @@ export function PedidosWorkspace({
           { label: "", className: "w-12" },
         ]}
         footer={
-          visibles.length ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-niebla-973 px-4 py-3 text-sm text-slate-600">
-              <span>
-                {visibles.length} pedido{visibles.length === 1 ? "" : "s"}
-                {buscar.trim() ? " con esa búsqueda" : ""}
-              </span>
-              <span className="tabular-nums">
-                Total sin cancelados:{" "}
-                <strong className="font-semibold text-slate-900">
-                  {pesos(
-                    visibles.reduce(
-                      (suma, { pedido }) =>
-                        pedido.status === "CANCELLED" ||
-                        pedido.status === "REJECTED"
-                          ? suma
-                          : suma + BigInt(pedido.totalMinor),
-                      0n,
-                    ),
-                  )}
-                </strong>
-              </span>
-            </div>
-          ) : null
+          <Pagination
+            integrated
+            sinDatos={!datos}
+            total={datos?.total ?? 0}
+            currentPage={Math.min(pagina, ultima)}
+            totalPages={ultima}
+            pageSize={PEDIDOS_UNIFICADOS_POR_PAGINA}
+            noun={datos?.total === 1 ? "pedido" : "pedidos"}
+            label="Páginas de pedidos"
+            onChange={setPagina}
+          />
         }
       >
         {visibles.map((item) => {
@@ -691,7 +738,7 @@ export function PedidosWorkspace({
           const Icono = ICONO_ORIGEN[item.origen];
           const abrir = () => {
             setAviso("");
-            setAbierto(clave);
+            setAbierto(item);
           };
           return (
             <DataTableRow key={clave} onToggle={abrir}>
@@ -744,14 +791,23 @@ export function PedidosWorkspace({
                 />
               </DataTableCell>
               <DataTableCell>
-                <StatusLabel tone={estado.tono}>{estado.label}</StatusLabel>
-                {cobro ? (
-                  <span
-                    className={`mt-0.5 block pl-3.5 text-xs font-medium ${cobro.tono === "mal" ? "text-rose-700" : "text-teal-700"}`}
-                  >
-                    {cobro.label}
-                  </span>
-                ) : null}
+                <EstadoDeFila
+                  tono={TONO_DE_FILA[estado.tono]}
+                  icono={estado.tono === "ok" ? ICONO_ENTREGADO : undefined}
+                  detalle={
+                    cobro ? (
+                      <span
+                        className={`font-medium ${cobro.tono === "mal" ? "text-rose-700" : "text-teal-700"}`}
+                      >
+                        {cobro.label}
+                      </span>
+                    ) : (
+                      estado.detalle
+                    )
+                  }
+                >
+                  {estado.label}
+                </EstadoDeFila>
               </DataTableCell>
               <DataTableCell numeric className="text-slate-600">
                 {fechaHora(item.pedido.createdAt)}
@@ -777,7 +833,10 @@ export function PedidosWorkspace({
           );
         })}
         {cargando && !datos ? (
-          <DataTableEsperando filas={8} columnas={columnas} />
+          <DataTableEsperando
+            filas={PEDIDOS_UNIFICADOS_POR_PAGINA}
+            columnas={columnas}
+          />
         ) : !datos ? (
           <DataTableEmpty colSpan={columnas}>
             <SinRespuesta onReintentar={() => void cargar()} />
@@ -789,11 +848,13 @@ export function PedidosWorkspace({
                 <ClipboardList size={20} aria-hidden />
               </span>
               <span className="font-medium text-slate-700">
-                {grupoVisto === "por-atender"
-                  ? "No hay pedidos por atender."
-                  : "No hay pedidos con estos filtros."}
+                {visto.buscado
+                  ? "No encontramos pedidos con esa búsqueda."
+                  : visto.grupo === "por-atender"
+                    ? "No hay pedidos por atender."
+                    : "No hay pedidos con estos filtros."}
               </span>
-              {grupoVisto !== "por-atender" ? (
+              {visto.grupo !== "por-atender" ? (
                 <span className="text-xs">
                   Cambiá las fechas, el estado o la búsqueda para ver otros.
                 </span>
@@ -804,53 +865,47 @@ export function PedidosWorkspace({
       </DataTable>
 
       {pedidoAbierto?.origen === "catalogo" && datos ? (
-        <Hoja
-          titulo="Pedido del catálogo online"
-          ancho="max-w-xl"
+        <DetallePedidoCatalogo
+          key={pedidoAbierto.pedido.id}
           onClose={() => setAbierto(null)}
-        >
-          <DetallePedidoCatalogo
-            key={pedidoAbierto.pedido.id}
-            enDialogo
-            pedido={pedidoAbierto.pedido}
-            canManage={canManageCatalog}
-            descuentaStock={datos.descuentaStock}
-            onDecidir={async (accion, datosDeLaDecision) => {
-              try {
-                const nuevo = await decidirPedido(
-                  token,
-                  organizationId,
-                  pedidoAbierto.pedido,
-                  accion,
-                  datosDeLaDecision,
-                );
-                reemplazar(
-                  { origen: "catalogo", pedido: nuevo },
-                  accion === "confirmar"
-                    ? "Pedido confirmado."
-                    : accion === "entregar"
-                      ? avisoDeEntrega(datosDeLaDecision?.factura)
-                      : "Pedido rechazado.",
-                );
-              } catch (causa) {
-                setError(mensajeDe(causa));
-                setAbierto(null);
-                void cargar(true);
-              }
-            }}
-            // Comprobantes y «Pago recibido» de la transferencia (SISTEMA-179).
-            acceso={{
-              token,
-              organizationId,
-              onActualizado: (nuevo) =>
-                reemplazar(
-                  { origen: "catalogo", pedido: nuevo },
-                  "Pago recibido.",
-                ),
-              onError: (mensaje) => setError(mensaje),
-            }}
-          />
-        </Hoja>
+          pedido={pedidoAbierto.pedido}
+          canManage={canManageCatalog}
+          descuentaStock={datos.descuentaStock}
+          onDecidir={async (accion, datosDeLaDecision) => {
+            try {
+              const nuevo = await decidirPedido(
+                token,
+                organizationId,
+                pedidoAbierto.pedido,
+                accion,
+                datosDeLaDecision,
+              );
+              reemplazar(
+                { origen: "catalogo", pedido: nuevo },
+                accion === "confirmar"
+                  ? "Pedido confirmado."
+                  : accion === "entregar"
+                    ? avisoDeEntrega(datosDeLaDecision?.factura)
+                    : "Pedido rechazado.",
+              );
+            } catch (causa) {
+              // El motivo se ve en la ventana; la lista se pone al día.
+              void cargar(true);
+              throw causa;
+            }
+          }}
+          // Comprobantes y «Pago recibido» de la transferencia (SISTEMA-179).
+          acceso={{
+            token,
+            organizationId,
+            onActualizado: (nuevo) =>
+              reemplazar(
+                { origen: "catalogo", pedido: nuevo },
+                "Pago recibido.",
+              ),
+            onError: (mensaje) => setError(mensaje),
+          }}
+        />
       ) : null}
 
       {pedidoAbierto?.origen === "preventa" && contexto ? (

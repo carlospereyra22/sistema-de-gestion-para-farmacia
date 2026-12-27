@@ -200,4 +200,14 @@ it("sólo se abre en unidades lo que dice cuántas trae (SISTEMA-137)", () => {
     false,
   );
   expect(seAbreEnUnidades(p("Jarabe", "fco. 120 ml"))).toBe(false);
+  // Un jarabe o una crema «x 100 ml» no traen cien unidades (SISTEMA-211).
+  for (const medida of [
+    "susp.oral x 100 ml",
+    "0.3% gel x 30 g",
+    "labial x 3.5 g",
+    "aer.x 200 dosis",
+    "crema x 50 gr",
+  ])
+    expect(seAbreEnUnidades(p("ACTRON PEDIATRICO 4%", medida))).toBe(false);
+  expect(unidadesDeLaCaja("a.beb.x 10 x 5 ml")).toBe(10);
 });

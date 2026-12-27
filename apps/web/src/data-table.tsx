@@ -31,6 +31,7 @@ export function DataTable({
   footer,
   busy = false,
   atenuar = true,
+  llena = false,
   children,
 }: {
   label: string;
@@ -48,22 +49,24 @@ export function DataTable({
   busy?: boolean;
   /** Mantener la opacidad al actualizar datos en segundo plano. */
   atenuar?: boolean;
+  /** Ocupa el alto que le queda en su columna, con el pie abajo de todo. */
+  llena?: boolean;
   children: ReactNode;
 }) {
   return (
     // @container: las columnas pueden acomodarse al lugar que le queda a la
     // tabla (con el menú abierto o cerrado), no al ancho de la ventana
     // (SISTEMA-182).
-    <section className="@container overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <section
+      className={`@container overflow-hidden rounded-xl border border-slate-200 bg-white ${llena ? "flex shrink-0 grow flex-col" : ""}`}
+    >
       {/* Sin overscroll-contain (SISTEMA-188): el alto máximo puede no aplicar en
           una pantalla ancha, y entonces la tabla se quedaba con la ruedita del
           mouse y la página no bajaba. */}
       <div
         // Con desplazamiento propio: al volver a la pantalla sigue donde estaba.
         data-posicion={maxHeightClass ? `tabla:${label}` : undefined}
-        className={
-          maxHeightClass ? `overflow-auto ${maxHeightClass}` : "overflow-x-auto"
-        }
+        className={`${maxHeightClass ? `overflow-auto ${maxHeightClass}` : "overflow-x-auto"} ${llena ? "shrink-0 grow" : ""}`}
       >
         <table
           aria-label={label}

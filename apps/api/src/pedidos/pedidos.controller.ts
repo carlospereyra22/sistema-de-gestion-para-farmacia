@@ -9,7 +9,19 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { IsBoolean, IsIn, IsOptional, IsUUID, Matches } from "class-validator";
+import { Type } from "class-transformer";
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from "class-validator";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
@@ -25,6 +37,21 @@ class FiltroPedidosDto {
   @IsOptional() @Matches(FECHA) desde?: string;
   @IsOptional() @Matches(FECHA) hasta?: string;
   @IsOptional() @IsUUID() vendedor?: string;
+  /** Cliente o número de pedido, sin importar tildes (SISTEMA-211). */
+  @IsOptional() @IsString() @MaxLength(100) buscar?: string;
+  /** Página de la lista y cuántos por página (SISTEMA-211). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  pagina?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  porPagina?: number;
 }
 
 class VistaDto {
@@ -49,6 +76,9 @@ export class PedidosController {
       desde: query.desde,
       hasta: query.hasta,
       vendedorId: query.vendedor,
+      buscar: query.buscar,
+      pagina: query.pagina,
+      porPagina: query.porPagina,
     });
   }
 

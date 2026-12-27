@@ -858,6 +858,8 @@ export function AsistenteGestion({
             bottom: "auto",
           }
         }
+        // Lo que termina en esa esquina (Enviar, en Mensajes) le deja lugar.
+        data-asistente-flotante={punto ? undefined : ""}
         className="fixed right-4 bottom-4 z-40 flex flex-col items-end gap-3 md:right-6 md:bottom-6 md:flex-row md:items-end"
       >
         {abierto ? (

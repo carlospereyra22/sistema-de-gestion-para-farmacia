@@ -7,6 +7,7 @@ import type { EnvironmentService } from "../src/config/environment.service";
 import { InventoryService } from "../src/inventory/inventory.service";
 import { SUPPLIER_ADJUSTMENT } from "../src/inventory/lot-suppliers";
 import { PrismaService } from "../src/prisma/prisma.service";
+import { payableToday } from "../src/supplier-payables/payable-rules";
 
 describe("ajustes por proveedor en un esquema sintético aislado", () => {
   let app: TestingModule;
@@ -47,7 +48,7 @@ describe("ajustes por proveedor en un esquema sintético aislado", () => {
     await app?.close();
   });
 
-  async function fixture() {
+  async function fixture(conCuentasPorPagar = true) {
     const org = await first.organization.create({
       data: { name: "Synthetic inventory" },
     });
@@ -67,6 +68,7 @@ describe("ajustes por proveedor en un esquema sintético aislado", () => {
         "INVENTORY_MANAGE",
         "INVENTORY_ADJUST",
         "COST_READ",
+        ...(conCuentasPorPagar ? ["PAYABLE_MANAGE"] : []),
       ].map((code) =>
         first.permission.upsert({
           where: { code },
@@ -163,6 +165,9 @@ describe("ajustes por proveedor en un esquema sintético aislado", () => {
       other,
       history,
       giveBack,
+      service,
+      user,
+      product,
     };
   }
 
@@ -324,5 +329,111 @@ describe("ajustes por proveedor en un esquema sintético aislado", () => {
     await holder;
     await expect(attempt).resolves.toContain("Ese proveedor tiene 4 un.");
     expect((await f.stock()).suppliers).toEqual({ juan: 4, carlos: 10 });
+  });
+
+  // SISTEMA-211, pedido del usuario: «cargo un pedido desde Inventario y no me
+  // lo deja en Cuentas por pagar».
+  describe("deuda con el proveedor al recibir", () => {
+    type Fixture = Awaited<ReturnType<typeof fixture>>;
+    const conDeuda = (f: Fixture, supplierId: string | null, extra = {}) => ({
+      ...f.scope,
+      productId: f.product.id,
+      supplierId,
+      lotNumber: "L-1",
+      quantity: 5,
+      unitCostMinor: 270000,
+      debt: {
+        operationId: randomUUID(),
+        amountMinor: "1350000",
+        dueOn: "2027-01-26",
+        ...extra,
+      },
+    });
+    const deudas = (f: Fixture) =>
+      first.supplierPayableInvoice.findMany({
+        where: { organizationId: f.scope.organizationId },
+        include: { dues: true },
+      });
+
+    it("entra el stock y queda la deuda, con su vencimiento", async () => {
+      const f = await fixture();
+      await f.service.receive(f.user.id, conDeuda(f, f.juan!.id));
+      expect((await f.stock()).quantity).toBe(25);
+      const [deuda, ...otras] = await deudas(f);
+      expect(otras).toHaveLength(0);
+      expect(deuda).toMatchObject({
+        supplierId: f.juan!.id,
+        branchId: f.scope.branchId,
+        amountMinor: 1350000n,
+        purchaseId: null,
+        reference: "Inventario · 5 × Producto",
+      });
+      expect(
+        deuda!.dues.map((d) => [
+          d.dueOn?.toISOString().slice(0, 10),
+          d.amountMinor,
+        ]),
+      ).toEqual([["2027-01-26", 1350000n]]);
+    });
+    it("reintentar el mismo ingreso, aun a la vez, no suma ni debe dos veces", async () => {
+      const f = await fixture();
+      const ingreso = conDeuda(f, f.juan!.id);
+      const [uno, dos] = await Promise.all([
+        f.service.receive(f.user.id, ingreso),
+        f.other.receive(f.user.id, ingreso),
+      ]);
+      expect(uno.id).toBe(dos.id);
+      expect((await f.stock()).quantity).toBe(25);
+      expect(await deudas(f)).toHaveLength(1);
+    });
+    it("si la deuda no se puede registrar, tampoco entra el stock", async () => {
+      const f = await fixture();
+      await expect(
+        f.service.receive(
+          f.user.id,
+          conDeuda(f, f.juan!.id, { amountMinor: "0" }),
+        ),
+      ).rejects.toThrow();
+      await expect(
+        f.service.receive(f.user.id, conDeuda(f, null)),
+      ).rejects.toThrow("Elegí el proveedor");
+      expect((await f.stock()).quantity).toBe(20);
+      expect(await deudas(f)).toHaveLength(0);
+    });
+    it("sin permiso de Cuentas por pagar se recibe, pero sin deuda", async () => {
+      const f = await fixture(false);
+      const { debt, ...sinDeuda } = conDeuda(f, f.juan!.id);
+      await expect(
+        f.service.receive(f.user.id, { ...sinDeuda, debt }),
+      ).rejects.toThrow("No tenés permiso");
+      await f.service.receive(f.user.id, sinDeuda);
+      expect((await f.stock()).quantity).toBe(25);
+      expect(await deudas(f)).toHaveLength(0);
+    });
+    it("hecho sin internet, llega con la fecha en que se recibió y una sola vez", async () => {
+      const f = await fixture();
+      const cuando = new Date(Date.now() - 2 * 86400000);
+      const { organizationId, branchId, ...cuerpo } = conDeuda(f, f.juan!.id);
+      const operacion = {
+        tipo: "INGRESO" as const,
+        cuerpo,
+        clientOperationId: randomUUID(),
+        occurredAt: cuando.toISOString(),
+        deviceId: randomUUID(),
+      };
+      for (let i = 0; i < 2; i++)
+        await f.service.inventoryOffline(
+          f.user.id,
+          organizationId,
+          branchId,
+          operacion,
+        );
+      expect((await f.stock()).quantity).toBe(25);
+      const [deuda, ...otras] = await deudas(f);
+      expect(otras).toHaveLength(0);
+      expect(deuda!.issuedOn.toISOString().slice(0, 10)).toBe(
+        payableToday(cuando),
+      );
+    });
   });
 });

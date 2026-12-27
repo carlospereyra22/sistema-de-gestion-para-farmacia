@@ -39,6 +39,9 @@ import {
 } from "./cash-settings";
 import { sinClaveRegistrada } from "../sales/operacion-firmada";
 
+/** Lo que guardaban los cierres de quien no cargó su nombre. */
+const SIN_NOMBRE = "Usuario sin nombre configurado";
+
 @Injectable()
 export class CashService {
   constructor(
@@ -873,9 +876,92 @@ export class CashService {
       take,
       include: { movements: { orderBy: { createdAt: "desc" } } },
     });
-    const names = new Map(
-      registers.map((register) => [register.id, register.name]),
+    return this.resumirConCierre(
+      organizationId,
+      branchId,
+      sessions,
+      new Map(registers.map((register) => [register.id, register.name])),
     );
+  }
+
+  /** Lo más que se imprime de una vez: un año y días de margen. */
+  private static readonly DIAS_PARA_IMPRIMIR = 370;
+
+  /**
+   * Las sesiones que estuvieron abiertas algún rato entre esas fechas, con todo
+   * lo que movió el efectivo (SISTEMA-211, pedido del usuario: imprimir los
+   * movimientos de caja filtrando por fecha). Van enteras, también la que sigue
+   * abierta: para el saldo hace falta lo anterior al primer día pedido.
+   */
+  async paraImprimir(
+    actorId: string,
+    organizationId: string,
+    branchId: string,
+    from: string,
+    to: string,
+  ) {
+    await this.assert(actorId, organizationId, "CASH_READ");
+    await this.branch(organizationId, branchId);
+    const { start, end } = this.dateRange(from, to);
+    if (
+      end.getTime() - start.getTime() >
+      CashService.DIAS_PARA_IMPRIMIR * 86_400_000
+    )
+      throw new BadRequestException("Elegí un período de hasta un año.");
+    const registers = await this.prisma.cashRegister.findMany({
+      where: { branchId },
+      select: { id: true, name: true, responsibleName: true },
+    });
+    const sessions = await this.prisma.cashSession.findMany({
+      where: {
+        cashRegisterId: { in: registers.map((register) => register.id) },
+        archivedAt: null,
+        openedAt: { lte: end },
+        OR: [{ closedAt: null }, { closedAt: { gte: start } }],
+      },
+      orderBy: { openedAt: "asc" },
+      include: { movements: { orderBy: { createdAt: "asc" } } },
+    });
+    const [resumenes, detalle] = await Promise.all([
+      this.resumirConCierre(
+        organizationId,
+        branchId,
+        sessions,
+        new Map(registers.map((register) => [register.id, register.name])),
+      ),
+      this.detalleDeSesiones(organizationId, sessions),
+    ]);
+    const responsables = new Map(
+      registers.map((register) => [register.id, register.responsibleName]),
+    );
+    return resumenes.map((session) => ({
+      ...session,
+      registerResponsibleName: session.closedAt
+        ? session.registerResponsibleName
+        : (responsables.get(session.cashRegisterId) ?? null),
+      openedBy: session.openedBy ?? detalle.actores.get(session.id) ?? null,
+      movements: session.movements.map((movement) => ({
+        id: movement.id,
+        type: movement.type,
+        amountMinor: movement.amountMinor,
+        reason: movement.reason,
+        category: movement.category,
+        createdAt: movement.createdAt,
+        actorName: detalle.actores.get(movement.id) ?? null,
+      })),
+      cashPayments: detalle.cobros.get(session.id) ?? [],
+    }));
+  }
+
+  /** Cada sesión con lo que quedó guardado al cerrarla: esperado, quién y por qué. */
+  private async resumirConCierre(
+    organizationId: string,
+    branchId: string,
+    sessions: (Parameters<CashService["summarizeSessions"]>[0][number] & {
+      openedById: string;
+    })[],
+    names: Map<string, string>,
+  ) {
     const summaries = await this.summarizeSessions(sessions);
     const closingAudits = await this.prisma.auditLog.findMany({
       where: {
@@ -886,11 +972,32 @@ export class CashService {
         action: "CLOSED",
       },
       orderBy: { createdAt: "asc" },
-      select: { entityId: true, after: true },
+      select: { entityId: true, after: true, actorId: true },
     });
     const snapshots = new Map(
       closingAudits.map((audit) => [audit.entityId, audit.after]),
     );
+    // Los cierres viejos guardaron «sin nombre»: se muestra su correo.
+    const quienes = closingAudits.some((audit) =>
+      JSON.stringify(audit.after ?? null).includes(SIN_NOMBRE),
+    )
+      ? await this.memberLabels(organizationId, [
+          ...closingAudits.flatMap(({ actorId }) => (actorId ? [actorId] : [])),
+          ...sessions.map((session) => session.openedById),
+        ])
+      : new Map<string, string>();
+    const cerraron = new Map(
+      closingAudits.map((audit) => [audit.entityId, audit.actorId]),
+    );
+    const abrieron = new Map(
+      sessions.map((session) => [session.id, session.openedById]),
+    );
+    const nombre = (guardado: unknown, usuario?: string | null) =>
+      typeof guardado !== "string"
+        ? null
+        : guardado === SIN_NOMBRE
+          ? ((usuario && quienes.get(usuario)) ?? guardado)
+          : guardado;
     return summaries.map((session) => {
       const json = snapshots.get(session.id);
       const snapshot =
@@ -904,6 +1011,8 @@ export class CashService {
           : session.expectedAmountMinor;
       return {
         ...session,
+        openedBy: nombre(snapshot?.openedByName, abrieron.get(session.id)),
+        reason: typeof snapshot?.reason === "string" ? snapshot.reason : null,
         expectedAmountMinor: expected,
         differenceMinor:
           session.closingAmountMinor === null
@@ -915,16 +1024,61 @@ export class CashService {
           typeof snapshot?.registerResponsibleName === "string"
             ? snapshot.registerResponsibleName
             : null,
-        closedBy:
-          typeof snapshot?.closedByName === "string"
-            ? snapshot.closedByName
-            : null,
+        closedBy: nombre(snapshot?.closedByName, cerraron.get(session.id)),
         cashRegisterName:
           typeof snapshot?.cashRegisterName === "string"
             ? snapshot.cashRegisterName
             : (names.get(session.cashRegisterId) ?? "Caja"),
       };
     });
+  }
+  /** Quién abrió, quién movió y las ventas en efectivo de varias sesiones. */
+  private async detalleDeSesiones(
+    organizationId: string,
+    sessions: {
+      id: string;
+      openedById: string;
+      movements: { id: string; actorId: string }[];
+    }[],
+  ) {
+    const hechos = sessions.flatMap((session) => [
+      { id: session.id, usuario: session.openedById },
+      ...session.movements.map(({ id, actorId }) => ({ id, usuario: actorId })),
+    ]);
+    const [nombres, filas] = await Promise.all([
+      this.memberLabels(
+        organizationId,
+        hechos.map(({ usuario }) => usuario),
+      ),
+      this.prisma.salePayment.findMany({
+        where: {
+          cashSessionId: { in: sessions.map(({ id }) => id) },
+          method: "CASH",
+          sale: { status: "COMPLETED" },
+        },
+        select: {
+          id: true,
+          saleId: true,
+          cashSessionId: true,
+          amountMinor: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+    const conVendedor = await this.withSellers(organizationId, filas);
+    const cobros = new Map<string, typeof conVendedor>();
+    for (const cobro of conVendedor) {
+      const suyos = cobros.get(cobro.cashSessionId!);
+      if (suyos) suyos.push(cobro);
+      else cobros.set(cobro.cashSessionId!, [cobro]);
+    }
+    return {
+      actores: new Map(
+        hechos.map(({ id, usuario }) => [id, nombres.get(usuario) ?? null]),
+      ),
+      cobros,
+    };
   }
   /**
    * Estado de cada caja activa de la sucursal para Inicio (SISTEMA-85): abierta o
@@ -1020,10 +1174,17 @@ export class CashService {
     ];
     const members = await this.prisma.userOrganization.findMany({
       where: { organizationId, userId: { in: actorIds } },
-      select: { userId: true, displayName: true },
+      select: {
+        userId: true,
+        displayName: true,
+        user: { select: { email: true } },
+      },
     });
     const names = new Map(
-      members.map((member) => [member.userId, member.displayName]),
+      members.map((member) => [
+        member.userId,
+        member.displayName || member.user?.email,
+      ]),
     );
     const name = (userId: string) =>
       names.get(userId) || `Usuario ${userId.slice(0, 8)}`;
@@ -1046,11 +1207,13 @@ export class CashService {
           ? snapshot.registerResponsibleName
           : null,
       openedBy:
-        typeof snapshot?.openedByName === "string"
+        typeof snapshot?.openedByName === "string" &&
+        snapshot.openedByName !== SIN_NOMBRE
           ? snapshot.openedByName
           : name(session.openedById),
       closedBy:
-        typeof snapshot?.closedByName === "string"
+        typeof snapshot?.closedByName === "string" &&
+        snapshot.closedByName !== SIN_NOMBRE
           ? snapshot.closedByName
           : audit?.actorId
             ? name(audit.actorId)
@@ -1060,6 +1223,7 @@ export class CashService {
       movements: session.movements.map((movement) => ({
         ...movement,
         amountMinor: movement.amountMinor.toString(),
+        category: cashMovementCategory(movement.reason),
         actorName: name(movement.actorId),
       })),
       cashPayments: await this.withSellers(organizationId, payments),
@@ -1230,11 +1394,17 @@ export class CashService {
           organizationId,
           userId: { in: [actorId, session.openedById] },
         },
-        select: { userId: true, displayName: true },
+        select: {
+          userId: true,
+          displayName: true,
+          user: { select: { email: true } },
+        },
       });
-      const closingName = (id: string) =>
-        closingMembers.find((member) => member.userId === id)?.displayName ||
-        "Usuario sin nombre configurado";
+      // Sin nombre cargado, el correo: como en el resto de Caja (SISTEMA-211).
+      const closingName = (id: string) => {
+        const member = closingMembers.find((row) => row.userId === id);
+        return member?.displayName || member?.user?.email || SIN_NOMBRE;
+      };
       const closed = await tx.cashSession.update({
         where: { id: sessionId },
         data: {

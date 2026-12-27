@@ -13,6 +13,15 @@ export type SinConexion = {
   marca: Record<string, string>;
 };
 
+/** Lo que se le queda debiendo al proveedor por un ingreso (SISTEMA-211). */
+export type DeudaDelIngreso = {
+  /** Clave de la PC: un reintento no registra otra vez ni el stock ni la deuda. */
+  operationId: string;
+  amountMinor: string;
+  dueOn: string | null;
+  dues?: { amountMinor: string; dueOn: string }[];
+};
+
 /** El ingreso dentro de una transacción (también el hecho sin conexión). */
 export async function recibirStockEnTx(
   tx: Prisma.TransactionClient,

@@ -82,17 +82,22 @@ export function CatalogoOnlineWorkspace({
   );
   // «Ver pedido» desde otra pantalla (SISTEMA-182): ?pedido=<id> abre Pedidos
   // con ese pedido elegido.
-  const [pedidoInicial] = useState(() =>
+  const [pedidoDelEnlace] = useState(() =>
     // Sin navegador (render en el servidor o en los tests) no hay dirección.
     typeof window === "undefined"
       ? undefined
       : (new URLSearchParams(window.location.search).get("pedido") ??
         undefined),
   );
+  const [pedidoInicial, setPedidoInicial] = useState(pedidoDelEnlace);
+  const olvidarPedidoInicial = useCallback(
+    () => setPedidoInicial(undefined),
+    [],
+  );
   // Al volver, la pestaña en la que se estaba (SISTEMA-194), si sigue estando.
   const [puesta, setPestana] = useEnPantalla<PestanaCatalogo | undefined>(
-    pedidoInicial ? undefined : "catalogo.pestana",
-    pedidoInicial && canSeeOrders ? "pedidos" : undefined,
+    pedidoDelEnlace ? undefined : "catalogo.pestana",
+    pedidoDelEnlace && canSeeOrders ? "pedidos" : undefined,
   );
   const pestana =
     puesta && pestanas.some(({ id }) => id === puesta)
@@ -117,7 +122,7 @@ export function CatalogoOnlineWorkspace({
   const lista = usePestanaALaVista(pestana);
   return (
     <div
-      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : "max-md:pt-1 md:p-6"}`}
+      className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : `max-md:pt-1 md:p-6 ${pestana === "mensajes" ? "md:pb-0" : ""}`}`}
     >
       <div
         role="tablist"
@@ -174,6 +179,7 @@ export function CatalogoOnlineWorkspace({
           branches={verTodasLasSucursales ? branches : []}
           canManage={canManageOrders}
           pedidoInicial={pedidoInicial}
+          onPedidoInicialUsado={olvidarPedidoInicial}
           onError={onError}
         />
       ) : null}

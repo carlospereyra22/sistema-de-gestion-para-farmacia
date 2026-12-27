@@ -2,19 +2,13 @@ import {
   ESTADOS_POR_GRUPO,
   GRUPOS,
   grupoUsaFechas,
-  mezclarPedidos,
-  resumirPedidos,
+  paginaDePedidos,
   vistaUnificadaDisponible,
 } from "./pedidos-reglas";
 
-const pedido = (
-  createdAt: string,
-  status = "PENDING",
-  totalMinor = "1000",
-) => ({
-  createdAt,
-  status,
-  totalMinor,
+const fila = (id: string, createdAt: string) => ({
+  id,
+  createdAt: new Date(createdAt),
 });
 
 describe("pantalla Pedidos (SISTEMA-119)", () => {
@@ -59,30 +53,39 @@ describe("pantalla Pedidos (SISTEMA-119)", () => {
     ).toBe(false);
   });
 
-  it("mezcla del más nuevo al más viejo, marca el origen y respeta el tope", () => {
+  it("la página une los dos orígenes, del más nuevo al más viejo", () => {
     const catalogo = [
-      pedido("2026-11-22T15:00:00.000Z"),
-      pedido("2026-11-20T10:00:00.000Z"),
+      fila("c1", "2026-11-22T15:00:00.000Z"),
+      fila("c2", "2026-11-20T10:00:00.000Z"),
     ];
     const preventa = [
-      pedido("2026-11-21T09:00:00.000Z"),
-      pedido("2026-11-19T09:00:00.000Z"),
+      fila("p1", "2026-11-21T09:00:00.000Z"),
+      fila("p2", "2026-11-19T09:00:00.000Z"),
     ];
-    const todos = mezclarPedidos(catalogo, preventa, 3);
-    expect(todos.map((p) => [p.origen, p.pedido.createdAt])).toEqual([
-      ["catalogo", "2026-11-22T15:00:00.000Z"],
-      ["preventa", "2026-11-21T09:00:00.000Z"],
-      ["catalogo", "2026-11-20T10:00:00.000Z"],
+    const pagina = (cual: number) =>
+      paginaDePedidos(catalogo, preventa, cual, 3).map((f) => [f.origen, f.id]);
+    expect(pagina(1)).toEqual([
+      ["catalogo", "c1"],
+      ["preventa", "p1"],
+      ["catalogo", "c2"],
     ]);
+    expect(pagina(2)).toEqual([["preventa", "p2"]]);
+    expect(pagina(3)).toEqual([]);
   });
 
-  it("el total no suma rechazados ni cancelados y no usa float", () => {
-    const resumen = resumirPedidos([
-      { pedido: pedido("a", "DELIVERED", "9007199254740993") },
-      { pedido: pedido("b", "RECEIVED", "7") },
-      { pedido: pedido("c", "REJECTED", "500") },
-      { pedido: pedido("d", "CANCELLED", "500") },
-    ]);
-    expect(resumen).toEqual({ cantidad: 2, totalMinor: "9007199254741000" });
+  it("con la misma fecha, ninguno se repite ni falta entre páginas", () => {
+    const misma = "2026-11-22T15:00:00.000Z";
+    const catalogo = ["c1", "c2", "c3"].map((id) => fila(id, misma));
+    const preventa = ["p1", "p2"].map((id) => fila(id, misma));
+    const ids = [1, 2, 3].flatMap((pagina) =>
+      // A cada índice se le piden sólo los primeros `pagina × 2`.
+      paginaDePedidos(
+        catalogo.slice(0, pagina * 2),
+        preventa.slice(0, pagina * 2),
+        pagina,
+        2,
+      ).map(({ id }) => id),
+    );
+    expect(ids).toEqual(["c1", "c2", "c3", "p1", "p2"]);
   });
 });

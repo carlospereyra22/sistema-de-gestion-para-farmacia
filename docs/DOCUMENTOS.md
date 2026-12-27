@@ -75,6 +75,10 @@ recuadro ni el pie), sin recuadros ni importes; productos y cantidades. La
 hoja también admite columnas de tipo `completar` (en blanco, con guías
 punteadas, para escribir a mano), hoy sin uso. Ver `docs/PRODUCTS.md`.
 
+## Movimientos de caja (SISTEMA-211)
+
+Caja → Imprimir usa la misma hoja (`apps/web/src/lib/caja-para-imprimir.ts`), sin letra, número, leyenda ni firmas. Ver `docs/CASH_WORKSPACE.md`. Para eso `numero` pasó a ser opcional, un recuadro puede llevar el destacado al lado del título (`enLinea`) y la vista previa acepta `filtros` al costado. En pantallas angostas la vista previa achica la hoja para que se vea entera; al imprimir sigue siendo A4.
+
 ## Plantilla
 
 Color de acento, logo y pie de **Configuración → Comprobante A4**

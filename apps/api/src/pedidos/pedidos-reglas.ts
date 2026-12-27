@@ -46,45 +46,30 @@ export const vistaUnificadaDisponible = (organizacion: {
   preventaEnabled: boolean;
 }) => organizacion.catalogEnabled && organizacion.preventaEnabled;
 
-/** Estados que no suman al total: no se entregan. */
-const NO_SUMAN = new Set<string>(["CANCELLED", "REJECTED"]);
-
-type ConFecha = { createdAt: string; status: string; totalMinor: string };
-
-export type PedidoDeOrigen<C extends ConFecha, P extends ConFecha> =
-  { origen: "catalogo"; pedido: C } | { origen: "preventa"; pedido: P };
+type FilaDelIndice = { id: string; createdAt: Date };
 
 /**
- * Une las dos listas, del más nuevo al más viejo, con un tope. Las fechas
- * vienen en ISO (UTC), así que se comparan como texto.
+ * Cuáles van en la página (SISTEMA-211): une los dos índices, del más nuevo al
+ * más viejo, y corta. A cada índice hay que pedirle los primeros
+ * `pagina × porPagina`: podrían ser todos del mismo origen. A igual fecha el
+ * orden es siempre el mismo, así ninguno se repite entre dos páginas.
  */
-export function mezclarPedidos<C extends ConFecha, P extends ConFecha>(
-  catalogo: readonly C[],
-  preventa: readonly P[],
-  limite: number,
-): PedidoDeOrigen<C, P>[] {
-  const todos: PedidoDeOrigen<C, P>[] = [
-    ...catalogo.map((pedido) => ({ origen: "catalogo" as const, pedido })),
-    ...preventa.map((pedido) => ({ origen: "preventa" as const, pedido })),
-  ];
-  return todos
-    .sort((a, b) =>
-      a.pedido.createdAt < b.pedido.createdAt
-        ? 1
-        : a.pedido.createdAt > b.pedido.createdAt
-          ? -1
-          : 0,
+export function paginaDePedidos(
+  catalogo: readonly FilaDelIndice[],
+  preventa: readonly FilaDelIndice[],
+  pagina: number,
+  porPagina: number,
+): { origen: OrigenPedido; id: string }[] {
+  const desde = (pagina - 1) * porPagina;
+  return [
+    ...catalogo.map((fila) => ({ ...fila, origen: "catalogo" as const })),
+    ...preventa.map((fila) => ({ ...fila, origen: "preventa" as const })),
+  ]
+    .sort(
+      (a, b) =>
+        b.createdAt.getTime() - a.createdAt.getTime() ||
+        a.origen.localeCompare(b.origen),
     )
-    .slice(0, limite);
-}
-
-/** Cantidad e importe de lo que se entrega (sin cancelados ni rechazados). */
-export function resumirPedidos(items: readonly { pedido: ConFecha }[]) {
-  const vivos = items.filter(({ pedido }) => !NO_SUMAN.has(pedido.status));
-  return {
-    cantidad: vivos.length,
-    totalMinor: vivos
-      .reduce((suma, { pedido }) => suma + BigInt(pedido.totalMinor), 0n)
-      .toString(),
-  };
+    .slice(desde, desde + porPagina)
+    .map(({ origen, id }) => ({ origen, id }));
 }

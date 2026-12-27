@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { PedidoDeLaFarmacia } from "./catalogo-online-api";
 import {
-  buscarPedidos,
-  claveDe,
   cobroPendiente,
   detalleDe,
   estadoDe,
@@ -124,15 +122,6 @@ describe("pantalla Pedidos (SISTEMA-119)", () => {
       ),
     ).toBeNull();
     expect(cobroPendiente(delCatalogo({ status: "DELIVERED" }))).toBeNull();
-  });
-
-  it("busca por cliente o número sin importar tildes", () => {
-    const items = [delCatalogo(), dePreventa()];
-    expect(buscarPedidos(items, "nandu").map(claveDe)).toEqual(["catalogo:c1"]);
-    expect(buscarPedidos(items, "p-0000").map(claveDe)).toEqual([
-      "preventa:p1",
-    ]);
-    expect(buscarPedidos(items, "  ")).toHaveLength(2);
   });
 
   it("sólo los pendientes de preventa pasan a reparto", () => {

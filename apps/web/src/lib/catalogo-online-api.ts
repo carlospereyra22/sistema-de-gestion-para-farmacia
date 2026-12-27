@@ -762,34 +762,44 @@ export async function cambiarUsuarioPortal(
   return (await response.json()) as UsuarioPortal;
 }
 
-export async function getPedidosCatalogo(
-  token: string,
-  organizationId: string,
-  estado?: EstadoPedido,
-  /** Sólo una de sus sucursales (SISTEMA-173). */
-  sucursal?: string,
-): Promise<{
+export const PEDIDOS_POR_PAGINA = 10;
+
+export type PaginaDePedidos = {
+  /** Cuántos hay con ese filtro, en todas las páginas (SISTEMA-211). */
+  total: number;
   recibidos: number;
   descuentaStock: boolean;
   items: PedidoDeLaFarmacia[];
-}> {
+};
+
+export async function getPedidosCatalogo(
+  token: string,
+  organizationId: string,
+  filtro: {
+    estado?: EstadoPedido;
+    /** Sólo una de sus sucursales (SISTEMA-173). */
+    sucursal?: string;
+    pagina?: number;
+    /** Uno solo, esté en la página que esté: «Ver pedido». */
+    pedido?: string;
+  },
+): Promise<PaginaDePedidos> {
   const response = await apiFetch(
     gestion(
       organizationId,
       `pedidos?${new URLSearchParams({
-        ...(estado ? { estado } : {}),
-        ...(sucursal ? { sucursal } : {}),
+        ...(filtro.estado ? { estado: filtro.estado } : {}),
+        ...(filtro.sucursal ? { sucursal: filtro.sucursal } : {}),
+        ...(filtro.pedido ? { pedido: filtro.pedido } : {}),
+        pagina: String(filtro.pagina ?? 1),
+        porPagina: String(PEDIDOS_POR_PAGINA),
       }).toString()}`,
     ),
     { headers: conToken(token) },
   );
   if (!response.ok)
     throw await error(response, "No se pudieron ver los pedidos.");
-  return (await response.json()) as {
-    recibidos: number;
-    descuentaStock: boolean;
-    items: PedidoDeLaFarmacia[];
-  };
+  return (await response.json()) as PaginaDePedidos;
 }
 
 /** Numerito del menú: pedidos que llegaron sin ver (SISTEMA-132). */

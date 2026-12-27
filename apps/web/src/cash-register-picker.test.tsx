@@ -36,13 +36,16 @@ const picker = (value: string, disabled = false) =>
     />,
   );
 
-it("usa el selector del sistema y muestra el estado de la caja elegida", () => {
+it("usa el selector del sistema y muestra sólo el nombre de la elegida", () => {
   const html = picker("a");
   expect(html).toContain('role="combobox"');
   expect(html).toContain('aria-label="Caja"');
-  expect(html).toContain("Mostrador · Abierta");
+  expect(html).toContain("Mostrador");
+  // El estado y quién la abrió están al lado, en la misma barra.
+  expect(html).not.toContain("Abierta");
   expect(html).not.toContain("<select");
-  expect(picker("b")).toContain("Perfumería · Cerrada");
+  expect(picker("b")).toContain("Perfumería");
+  expect(picker("b")).not.toContain("Cerrada");
 });
 
 it("se puede deshabilitar mientras se guarda", () => {
