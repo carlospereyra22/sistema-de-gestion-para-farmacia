@@ -24,7 +24,6 @@ import {
   type NotaCreditoListada,
 } from "./lib/api";
 import {
-  CLASES_TONO,
   comprobanteNota,
   estadoFiscal,
   estadoNota,
@@ -32,8 +31,15 @@ import {
   metodoDevolucion,
   resumenDevolucion,
 } from "./lib/nota-credito";
+import { EstadoDeFila } from "./estado-de-fila";
 
 const POR_PAGINA = 10;
+const TONO_DE_FILA = {
+  bien: "verde",
+  atencion: "ambar",
+  error: "rojo",
+  neutro: "gris",
+} as const;
 const pesos = (minor: string) =>
   (Number(minor) / 100).toLocaleString("es-AR", {
     style: "currency",
@@ -205,7 +211,7 @@ export function NotasCreditoHistorial({
       <section className="overflow-hidden border bg-white">
         <div aria-busy={cargando} className="overflow-x-auto">
           <table className="w-full min-w-210 text-left text-sm">
-            <thead className="bg-niebla-958 text-[10px] uppercase tracking-wide text-slate-500">
+            <thead className="bg-niebla-973 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Nota</th>
                 <th className="px-4 py-3">Fecha</th>
@@ -279,11 +285,16 @@ export function NotasCreditoHistorial({
                     </td>
                     <td className="px-4 py-3">{resumenDevolucion(nota)}</td>
                     <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${CLASES_TONO[estado.tono]}`}
+                      <EstadoDeFila
+                        tono={TONO_DE_FILA[estado.tono]}
+                        icono={
+                          estado.tono === "neutro" ? (
+                            <FileText size={16} />
+                          ) : undefined
+                        }
                       >
                         {estado.texto}
-                      </span>
+                      </EstadoDeFila>
                     </td>
                   </tr>
                 );

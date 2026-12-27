@@ -104,6 +104,11 @@ suplemento) se abre desde Ventas, aunque no tenga vínculo
 (ej. Actron cáps. x 20) o aunque ya se abra en blíster y ahora se quiera la
 unidad («Crear otra presentación» en el diálogo de siempre):
 
+- **Una medida no es una cantidad de unidades** (27/12/2026, SISTEMA-211): «x 100 ml»,
+  «x 30 g», «x 200 dosis» son un solo envase y no ofrecen «Suelto». Antes «Actron
+  pediátrico 4% susp.oral x 100 ml» se leía como 100 unidades. La regla está en la web
+  (`lib/split-link.ts`, `lib/split-boxes.ts`) y en la API
+  (`catalog/abrir-en-presentacion-nueva.ts`), que además lo rechaza.
 - El diálogo propone **Por blíster** o **Por unidad**, con el mismo nombre de la
   caja, la presentación («blíster x 10» o «unidad»), cuántos trae la caja (leído
   de «x 20» en la presentación o el nombre). Todo se puede cambiar.

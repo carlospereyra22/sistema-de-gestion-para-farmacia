@@ -409,6 +409,26 @@ describe("catálogo con varias sucursales", () => {
     expect(delDueno.items).toHaveLength(2);
     const delCentro = await gestion.pedidos(f.delCentro.id, f.org.id, {});
     expect(delCentro.items.map((p) => p.branchName)).toEqual(["Centro"]);
+
+    // De a páginas (SISTEMA-211): ninguno se repite ni falta, y el total es
+    // el de todas las páginas.
+    const paginas = await Promise.all(
+      [1, 2, 3].map((pagina) =>
+        gestion.pedidos(f.dueno.id, f.org.id, { pagina, porPagina: 1 }),
+      ),
+    );
+    expect(paginas.map((p) => p.total)).toEqual([2, 2, 2]);
+    expect(paginas.flatMap((p) => p.items.map((i) => i.id))).toEqual(
+      delDueno.items.map((p) => p.id),
+    );
+    // «Ver pedido»: uno solo, y nunca el de una sucursal ajena.
+    const uno = { pedido: retiro.id, pagina: 1 };
+    expect(
+      (await gestion.pedidos(f.dueno.id, f.org.id, uno)).items.map((p) => p.id),
+    ).toEqual([retiro.id]);
+    expect(
+      (await gestion.pedidos(f.delCentro.id, f.org.id, uno)).items,
+    ).toHaveLength(0);
     expect(
       (await gestion.pedidosSinVer(f.delCentro.id, f.org.id)).cantidad,
     ).toBe(0);

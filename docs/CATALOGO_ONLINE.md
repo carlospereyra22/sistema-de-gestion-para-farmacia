@@ -146,6 +146,11 @@ y no coincide, el pedido se rechaza con "Los precios cambiaron" para que lo revi
   `InventoryMovement` `ADJUSTMENT_OUT` y `referenceType = CATALOG_ORDER`. Si falta
   stock de algún producto no se entrega nada (409). El pedido guarda
   `stockDeductedAt`; en ese caso no se carga en Ventas (se descontaría dos veces).
+- **Lista de la farmacia** (27/12/2026, SISTEMA-211): a todo el ancho, de a 10 pedidos
+  por página; al tocar uno se abre su detalle en una ventana, donde se confirma, rechaza
+  o entrega. `GET catalogo-online/pedidos` recibe `pagina`, `porPagina` y `pedido` (el de
+  «Ver pedido», aunque esté en otra página) y devuelve `total`. Sin `pagina` sigue
+  devolviendo los últimos 200 (la pantalla Pedidos, que junta catálogo y preventa).
 - La lista de la farmacia se actualiza cada 20 s y "Mis pedidos" del cliente cada
   15 s y al volver a la pestaña o a la app.
 - **Aviso de pedido nuevo** (02/12/2026, SISTEMA-132, pedido del usuario: "como lo

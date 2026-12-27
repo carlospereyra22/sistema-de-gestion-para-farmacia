@@ -35,8 +35,8 @@ Ventas → Historial tiene dos secciones, como Administración: **Ventas** y
 tipo, código de la nota o de la venta), tabla y paginación que ventas. Tocando
 una fila se ve el detalle (productos, devolución, mercadería, motivo, estado en
 ARCA) con **Imprimir** y, si ARCA no la autorizó, **Consultar ARCA** o **Volver
-a emitir**. En la tabla de ventas, las que tienen nota dicen "Con nota de
-crédito".
+a emitir**. En la tabla de ventas, las que tienen nota
+dicen "1 nota de crédito" debajo del estado.
 
 Los dos historiales filtran por **cliente** (uno puntual o "Público general";
 `customerId` = uuid o `SIN_CLIENTE`).

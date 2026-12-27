@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 
 import { Boton } from "./boton";
-import { DetallePedidoCatalogo } from "./catalogo-pedidos";
+import { DetallePedidoCatalogo } from "./catalogo-pedido-detalle";
 import {
   CellText,
   DataTable,
@@ -77,7 +77,7 @@ import {
   DialogoAsignar,
   PreventaPedidoDetalle,
 } from "./preventa-pedido-detalle";
-import { Aviso, Hoja } from "./preventa-ui";
+import { Aviso } from "./preventa-ui";
 import { usePestanaALaVista } from "./use-pestana-a-la-vista";
 import { SelectorFecha } from "./selector-fecha";
 import { SinRespuesta } from "./sin-respuesta";
@@ -803,53 +803,47 @@ export function PedidosWorkspace({
       </DataTable>
 
       {pedidoAbierto?.origen === "catalogo" && datos ? (
-        <Hoja
-          titulo="Pedido del catálogo online"
-          ancho="max-w-xl"
+        <DetallePedidoCatalogo
+          key={pedidoAbierto.pedido.id}
           onClose={() => setAbierto(null)}
-        >
-          <DetallePedidoCatalogo
-            key={pedidoAbierto.pedido.id}
-            enDialogo
-            pedido={pedidoAbierto.pedido}
-            canManage={canManageCatalog}
-            descuentaStock={datos.descuentaStock}
-            onDecidir={async (accion, nota) => {
-              try {
-                const nuevo = await decidirPedido(
-                  token,
-                  organizationId,
-                  pedidoAbierto.pedido,
-                  accion,
-                  nota,
-                );
-                reemplazar(
-                  { origen: "catalogo", pedido: nuevo },
-                  accion === "confirmar"
-                    ? "Pedido confirmado."
-                    : accion === "entregar"
-                      ? "Pedido entregado."
-                      : "Pedido rechazado.",
-                );
-              } catch (causa) {
-                setError(mensajeDe(causa));
-                setAbierto(null);
-                void cargar(true);
-              }
-            }}
-            // Comprobantes y «Pago recibido» de la transferencia (SISTEMA-179).
-            acceso={{
-              token,
-              organizationId,
-              onActualizado: (nuevo) =>
-                reemplazar(
-                  { origen: "catalogo", pedido: nuevo },
-                  "Pago recibido.",
-                ),
-              onError: (mensaje) => setError(mensaje),
-            }}
-          />
-        </Hoja>
+          pedido={pedidoAbierto.pedido}
+          canManage={canManageCatalog}
+          descuentaStock={datos.descuentaStock}
+          onDecidir={async (accion, nota) => {
+            try {
+              const nuevo = await decidirPedido(
+                token,
+                organizationId,
+                pedidoAbierto.pedido,
+                accion,
+                nota,
+              );
+              reemplazar(
+                { origen: "catalogo", pedido: nuevo },
+                accion === "confirmar"
+                  ? "Pedido confirmado."
+                  : accion === "entregar"
+                    ? "Pedido entregado."
+                    : "Pedido rechazado.",
+              );
+            } catch (causa) {
+              // El motivo se ve en la ventana; la lista se pone al día.
+              void cargar(true);
+              throw causa;
+            }
+          }}
+          // Comprobantes y «Pago recibido» de la transferencia (SISTEMA-179).
+          acceso={{
+            token,
+            organizationId,
+            onActualizado: (nuevo) =>
+              reemplazar(
+                { origen: "catalogo", pedido: nuevo },
+                "Pago recibido.",
+              ),
+            onError: (mensaje) => setError(mensaje),
+          }}
+        />
       ) : null}
 
       {pedidoAbierto?.origen === "preventa" && contexto ? (

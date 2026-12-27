@@ -1019,6 +1019,11 @@ export class CatalogoOnlineService {
       hasta?: string;
       /** Sólo una de sus sucursales (SISTEMA-173). */
       sucursal?: string;
+      /** Página de la lista (SISTEMA-211); sin ella, los últimos 200. */
+      pagina?: number;
+      porPagina?: number;
+      /** Uno solo, sin importar en qué página está: «Ver pedido». */
+      pedido?: string;
     },
   ) {
     await this.exigir(actorId, organizationId, ["SALE_READ"]);
@@ -1028,37 +1033,43 @@ export class CatalogoOnlineService {
       organizationId,
       filtro.sucursal,
     );
-    const [pedidos, recibidos] = await this.prisma.$transaction([
+    const where: Prisma.CatalogOrderWhereInput = {
+      organizationId,
+      ...(filtro.pedido ? { id: filtro.pedido } : {}),
+      branchId: { in: sucursales },
+      // Con pago online, sólo los pagados (SISTEMA-179).
+      ...VISIBLE_PARA_EL_LOCAL,
+      ...(filtro.estado ? { status: filtro.estado } : {}),
+      ...(filtro.estados ? { status: { in: [...filtro.estados] } } : {}),
+      ...(filtro.desde || filtro.hasta
+        ? {
+            createdAt: {
+              ...(filtro.desde ? { gte: inicioDelDia(filtro.desde) } : {}),
+              ...(filtro.hasta
+                ? {
+                    lt: new Date(
+                      inicioDelDia(filtro.hasta).getTime() + 86_400_000,
+                    ),
+                  }
+                : {}),
+            },
+          }
+        : {}),
+    };
+    const porPagina = filtro.pagina ? (filtro.porPagina ?? 10) : 200;
+    const [pedidos, total, recibidos] = await this.prisma.$transaction([
       this.prisma.catalogOrder.findMany({
-        where: {
-          organizationId,
-          branchId: { in: sucursales },
-          // Con pago online, sólo los pagados (SISTEMA-179).
-          ...VISIBLE_PARA_EL_LOCAL,
-          ...(filtro.estado ? { status: filtro.estado } : {}),
-          ...(filtro.estados ? { status: { in: [...filtro.estados] } } : {}),
-          ...(filtro.desde || filtro.hasta
-            ? {
-                createdAt: {
-                  ...(filtro.desde ? { gte: inicioDelDia(filtro.desde) } : {}),
-                  ...(filtro.hasta
-                    ? {
-                        lt: new Date(
-                          inicioDelDia(filtro.hasta).getTime() + 86_400_000,
-                        ),
-                      }
-                    : {}),
-                },
-              }
-            : {}),
-        },
-        orderBy: { createdAt: "desc" },
-        take: 200,
+        where,
+        // El número desempata: un pedido no se repite entre dos páginas.
+        orderBy: [{ createdAt: "desc" }, { number: "desc" }],
+        skip: ((filtro.pagina ?? 1) - 1) * porPagina,
+        take: porPagina,
         include: {
           ...pedidoConRenglones,
           customer: { select: { name: true } },
         },
       }),
+      this.prisma.catalogOrder.count({ where }),
       this.prisma.catalogOrder.count({
         where: {
           organizationId,
@@ -1073,6 +1084,7 @@ export class CatalogoOnlineService {
       select: { deductStockOnDelivery: true },
     });
     return {
+      total,
       recibidos,
       descuentaStock: ajustes?.deductStockOnDelivery ?? false,
       items: pedidos.map((pedido) => ({

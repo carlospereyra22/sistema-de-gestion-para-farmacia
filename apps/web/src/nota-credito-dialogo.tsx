@@ -77,7 +77,6 @@ export function NotaCreditoBoton({
         variante="suave"
         icono={<FileMinus2 size={15} aria-hidden />}
         onClick={() => setAbierto(true)}
-        className="w-full justify-center"
       >
         Nota de crédito
       </Boton>

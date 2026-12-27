@@ -175,13 +175,6 @@ export function estadoNota(nota: NotaCredito): {
   }
 }
 
-export const CLASES_TONO: Record<TonoEstado, string> = {
-  bien: "bg-emerald-100 text-emerald-700",
-  atencion: "bg-amber-100 text-amber-800",
-  error: "bg-rose-100 text-rose-700",
-  neutro: "bg-slate-100 text-slate-600",
-};
-
 /** Cómo se devolvió: plata, cuenta corriente o las dos. */
 export function resumenDevolucion(nota: NotaCredito) {
   const partes = [
