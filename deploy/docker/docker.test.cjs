@@ -101,7 +101,9 @@ test("sólo el worker devuelve la memoria que libera (SISTEMA-210)", () => {
   }
 });
 
-test("las bases de prueba se borran con su volumen (SISTEMA-210)", () => {
+test("las bases de prueba se borran con su volumen (SISTEMA-210)", (t) => {
+  if (!fs.existsSync(path.join(raiz, "scripts/probar-fluidez.mjs")))
+    return t.skip("sin pruebas de fluidez en esta copia");
   // Sin -v cada corrida dejaba unos 400 MB: se juntaron 45 GB.
   for (const archivo of ["probar-fluidez.mjs", "fluidez/entorno.mjs"]) {
     const borrados = leer(`scripts/${archivo}`).match(/"rm", "-f",[^\]]*/g);
@@ -183,6 +185,30 @@ test("los publicadores suben lo que necesita Docker y eligen el modo", (t) => {
     leer("scripts/publicar-preproduccion.ps1"),
     /publicar-version\.sh' preprod/,
   );
+});
+
+test("el publicador copia lo que las pruebas de la API usan de test/ (SISTEMA-212)", (t) => {
+  const archivo = path.join(raiz, "scripts/publicar-produccion.ps1");
+  if (!fs.existsSync(archivo)) return t.skip("sin publicadores en esta copia");
+  const publicador = leer("scripts/publicar-produccion.ps1");
+  const carpetas = new Set(
+    fs
+      .readdirSync(path.join(raiz, "apps/api/src"), { recursive: true })
+      .filter((nombre) => nombre.endsWith(".ts"))
+      .flatMap((nombre) =>
+        [
+          ...leer(path.join("apps/api/src", nombre)).matchAll(
+            /["'](?:\.\.\/)+test\/([\w-]+)/g,
+          ),
+        ].map(([, carpeta]) => carpeta),
+      ),
+  );
+  assert.ok(carpetas.has("fixtures") && carpetas.has("support"));
+  for (const carpeta of carpetas)
+    assert.ok(
+      publicador.includes(`'apps\\api\\test\\${carpeta}'`),
+      `falta copiar apps/api/test/${carpeta}`,
+    );
 });
 
 test("la limpieza de bases de prueba sólo toca las nuestras", () => {
