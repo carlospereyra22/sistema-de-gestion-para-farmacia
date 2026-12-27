@@ -75,6 +75,23 @@ describe("Ajuste masivo de precios en la base (SISTEMA-175)", () => {
           const lab = await tx.laboratory.create({
             data: { organizationId: org.id, name: "Lab Uno" },
           });
+          const madre = await tx.category.create({
+            data: { organizationId: org.id, name: "Medicamentos" },
+          });
+          const hija = await tx.category.create({
+            data: {
+              organizationId: org.id,
+              name: "Venta libre",
+              parentId: madre.id,
+            },
+          });
+          const nieta = await tx.category.create({
+            data: {
+              organizationId: org.id,
+              name: "Analgésicos",
+              parentId: hija.id,
+            },
+          });
           const producto = (
             organizationId: string,
             name: string,
@@ -260,6 +277,62 @@ describe("Ajuste masivo de precios en la base (SISTEMA-175)", () => {
             }),
           ).rejects.toThrow("Lista no disponible");
           expect(await precio(ajeno.id, ajena.id)).toBe(1000n);
+
+          // Una categoría entera (con sus subcategorías), un laboratorio y sólo
+          // los genéricos (SISTEMA-209).
+          await tx.product.update({
+            where: { id: ibu.id },
+            data: { categoryId: nieta.id },
+          });
+          await tx.product.update({
+            where: { id: para.id },
+            data: {
+              categoryId: madre.id,
+              isMedication: true,
+              isGeneric: true,
+            },
+          });
+          const alcanza = async (
+            alcance: Partial<Parameters<typeof ajuste.vistaPrevia>[3]>,
+          ) =>
+            (
+              await ajuste.vistaPrevia(user.id, org.id, mayorista.id, {
+                mode: "PERCENT",
+                value: 1000,
+                ...alcance,
+              })
+            ).ejemplos.map((e) => e.productId);
+          expect(await alcanza({ categoryId: madre.id })).toEqual([
+            ibu.id,
+            para.id,
+          ]);
+          expect(await alcanza({ categoryId: hija.id })).toEqual([ibu.id]);
+          expect(await alcanza({ laboratoryId: lab.id })).toEqual([ibu.id]);
+          expect(await alcanza({ generico: true })).toEqual([para.id]);
+          expect(await alcanza({ generico: false })).toHaveLength(2);
+          expect(
+            await alcanza({ categoryId: hija.id, generico: true }),
+          ).toEqual([]);
+          const genericos = await ajuste.vistaPrevia(
+            user.id,
+            org.id,
+            mayorista.id,
+            { mode: "PERCENT", value: 1000, generico: true },
+          );
+          const antesIbu = await precio(ibu.id, mayorista.id);
+          await expect(
+            ajuste.aplicar(user.id, org.id, mayorista.id, {
+              mode: "PERCENT",
+              value: 1000,
+              categoryId: madre.id,
+              generico: true,
+              requestId: randomUUID(),
+              esperados: 1,
+              listaActualizada: genericos.listaActualizada,
+            }),
+          ).resolves.toMatchObject({ cambiados: 1 });
+          expect(await precio(para.id, mayorista.id)).toBe(1815n);
+          expect(await precio(ibu.id, mayorista.id)).toBe(antesIbu);
           throw deshacer;
         },
         { timeout: 60000 },

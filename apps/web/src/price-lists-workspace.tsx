@@ -13,6 +13,7 @@ import {
   Tags,
   X,
 } from "lucide-react";
+import { AjusteMasivoAlcance } from "./ajuste-masivo-alcance";
 import { IconoLaboratorio } from "./icono-laboratorio";
 import {
   createPriceList,
@@ -54,6 +55,8 @@ import { SinRespuesta } from "./sin-respuesta";
 import {
   alcanceDelAjuste,
   filtrosDeLaLista,
+  filtrosParaContar,
+  sonSueltos,
   TOPE_ELEGIDOS,
   type AlcanceDelAjuste,
   type VistaPreviaDelAjuste,
@@ -202,7 +205,8 @@ export function PriceListsWorkspace({
   // Ajuste masivo hecho por la base (SISTEMA-175): el alcance (filtros y
   // elegidos) en lugar de un renglón por producto.
   const [alcance, setAlcance] = useState<AlcanceDelAjuste | null>(null);
-  const [cantidadElegida, setCantidadElegida] = useState(0);
+  // Sin definir si no se pudo contar: la vista previa la trae igual.
+  const [cantidadElegida, setCantidadElegida] = useState<number>();
   const [mode, setMode] = useState<"PERCENT" | "FIXED">("PERCENT");
   const [increase, setIncrease] = useState("");
   const [direction, setDirection] = useState<"UP" | "DOWN">("UP");
@@ -272,6 +276,31 @@ export function PriceListsWorkspace({
     mode,
     valorDelAjuste,
   ]);
+  const contando = useRef<AbortController>(undefined);
+  // Cuántos productos son, antes de escribir cuánto ajustar (SISTEMA-209). La
+  // cantidad anterior queda a la vista hasta que llega la nueva.
+  const elegirAlcance = (siguiente: AlcanceDelAjuste) => {
+    setAlcance(siguiente);
+    contando.current?.abort();
+    const controlador = new AbortController();
+    contando.current = controlador;
+    void productosDeLista(
+      token,
+      organizationId,
+      selectedId,
+      filtrosParaContar(siguiente),
+      1,
+      1,
+      false,
+      controlador.signal,
+    )
+      .then(({ total }) => {
+        if (!controlador.signal.aborted) setCantidadElegida(total);
+      })
+      .catch(() => {
+        if (!controlador.signal.aborted) setCantidadElegida(undefined);
+      });
+  };
   const [subtitle, setSubtitle] = useState("");
   const [menu, setMenu] = useState<string>();
   const [menuPosition, setMenuPosition] = useState({ left: 0, top: 0 });
@@ -752,6 +781,7 @@ export function PriceListsWorkspace({
       : enServidor
         ? seleccionados.size
         : filtrados.filter((id) => seleccionados.has(id)).length;
+    contando.current?.abort();
     setAlcance(elegido);
     setCantidadElegida(
       sueltos || (enServidor ? totalVisible : filtrados.length),
@@ -1629,16 +1659,43 @@ export function PriceListsWorkspace({
           {modal === "increase" && (
             <>
               <p className="mb-4 text-sm text-slate-500">
-                Ajustá{" "}
-                {cantidadElegida === 1
-                  ? "el producto seleccionado"
-                  : `los ${cantidadElegida.toLocaleString("es-AR")} productos seleccionados`}{" "}
-                de{" "}
+                {cantidadElegida === 0 ? (
+                  "Ningún producto con esa elección en "
+                ) : (
+                  <>
+                    Ajustá{" "}
+                    {cantidadElegida === undefined
+                      ? "los productos elegidos"
+                      : cantidadElegida === 1
+                        ? "1 producto"
+                        : `${cantidadElegida.toLocaleString("es-AR")} productos`}{" "}
+                    de{" "}
+                  </>
+                )}
                 <strong className="font-medium text-slate-700">
                   {selected?.name}
                 </strong>
-                . Revisá la vista previa: al guardar se cambian todos juntos.
+                {cantidadElegida === 0
+                  ? "."
+                  : ". Revisá la vista previa: al guardar se cambian todos juntos."}
+                {alcance &&
+                sonSueltos(alcance) &&
+                // Desde el menú de una fila es ese producto, no los tildados.
+                !alcance.soloIds?.some((id) => !seleccionados.has(id))
+                  ? t(
+                      " Son los que tildaste: para elegir por categoría o laboratorio, destildalos primero.",
+                    )
+                  : null}
               </p>
+              {alcance && !sonSueltos(alcance) && (
+                <AjusteMasivoAlcance
+                  alcance={alcance}
+                  categorias={categories}
+                  laboratorios={laboratories}
+                  disabled={busy}
+                  onCambiar={elegirAlcance}
+                />
+              )}
               <PriceAdjustmentControls
                 direction={direction}
                 mode={mode}
@@ -1717,6 +1774,16 @@ export function PriceListsWorkspace({
                         </td>
                       </tr>
                     ))}
+                    {preview?.cantidad === 0 && (
+                      <tr>
+                        <td
+                          colSpan={3}
+                          className="px-4 py-6 text-center text-sm text-slate-500"
+                        >
+                          No hay productos con esa elección.
+                        </td>
+                      </tr>
+                    )}
                     {!preview && (
                       <tr>
                         <td

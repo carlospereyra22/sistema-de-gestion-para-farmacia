@@ -212,7 +212,7 @@ Prueba: `node scripts/probar-titileos.mjs --modo anchos` (1920 a 360 px) y
 
 ## Legibilidad de Listas de precios (06/11/2026)
 
-Listas de precios usa las proporciones de Clientes, Proveedores y Cuentas por pagar: tabla en texto base, encabezados y datos secundarios en texto chico. Los selectores de lista, Categoría y Laboratorio usan `ProductFilterSelect` completo, con buscador y botones de la misma altura; los de Editar lista y Ajuste de precios usan la versión `compact`. No cambian reglas ni precios.
+Listas de precios usa las proporciones de Clientes, Proveedores y Cuentas por pagar: tabla en texto base, encabezados y datos secundarios en texto chico. Los selectores de lista, Categoría y Laboratorio usan `ProductFilterSelect` completo, con buscador y botones de la misma altura; los de Editar lista y Ajuste de precios usan la versión `compact`, y Categoría y Laboratorio del Ajuste (listas largas) son `SearchableSaleSelect`, que busca al escribir. No cambian reglas ni precios.
 
 La paginación común muestra su resumen en texto chico (14 px) en todas las pantallas y agranda las flechas. Dentro de una tarjeta de listado va con `integrated`.
 

@@ -204,13 +204,16 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "listas",
       "ajuste masivo",
       "aumento",
+      "aumentar una categoria",
+      "aumentar un laboratorio",
       "exportar",
       "precio de lista",
     ],
     texto: [
       "Listas de precios (menú lateral): precios distintos para algunos clientes.",
-      "El Precio general es el de venta y no se edita acá (es el PVP o el precio manual de Productos).",
-      "Otra lista: «Crear lista». En una lista, cargá el «Nuevo precio» de cada producto o usá «Ajuste masivo», y tocá «Guardar cambios». «Exportar PDF» la baja.",
+      "El Precio general es el de venta. También se cambia acá; un producto con PVP lo sigue con su aumento.",
+      "Otra lista: «Crear nueva lista». Para cambiar un precio, cargá el «Nuevo precio» y tocá «Guardar cambios». «Exportar PDF» la baja.",
+      "«Ajuste masivo» sube o baja muchos precios juntos, por porcentaje o monto. En «¿A qué productos?» elegís una categoría entera (con sus subcategorías), un laboratorio o marca y, en farmacia, «Sólo genéricos»; sin elegir nada, van todos. Muestra una vista previa antes de «Guardar ajuste».",
     ].join("\n"),
   },
   {

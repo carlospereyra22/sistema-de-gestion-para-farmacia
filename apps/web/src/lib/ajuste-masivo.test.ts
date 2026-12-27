@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   alcanceDelAjuste,
+  conAlcance,
   filtrosDeLaLista,
+  filtrosParaContar,
+  filtrosQueSiguen,
+  sonSueltos,
   TOPE_ELEGIDOS,
 } from "./ajuste-masivo";
 
@@ -48,5 +52,62 @@ describe("alcance del ajuste masivo (SISTEMA-175)", () => {
     const ids = Array.from({ length: TOPE_ELEGIDOS * 4 }, (_, i) => `p${i}`);
     const mitad = new Set(ids.slice(0, TOPE_ELEGIDOS * 2));
     expect(alcanceDelAjuste(filtros, ids, mitad)).toBeNull();
+  });
+});
+
+describe("elegir a qué productos va el ajuste (SISTEMA-209)", () => {
+  it("suma categoría, laboratorio y genéricos, y saca lo que queda vacío", () => {
+    const conCategoria = conAlcance({ q: "ibu" }, { categoryId: "cat" });
+    expect(conCategoria).toEqual({ q: "ibu", categoryId: "cat" });
+    const conTodo = conAlcance(conCategoria, {
+      laboratoryId: "lab",
+      generico: true,
+    });
+    expect(conTodo).toEqual({
+      q: "ibu",
+      categoryId: "cat",
+      laboratoryId: "lab",
+      generico: true,
+    });
+    expect(
+      conAlcance(conTodo, {
+        q: "",
+        categoryId: "",
+        laboratoryId: "",
+        generico: false,
+      }),
+    ).toEqual({});
+  });
+
+  it("muestra los filtros de la lista que también cuentan", () => {
+    expect(filtrosQueSiguen({ categoryId: "cat", generico: true })).toEqual([]);
+    expect(filtrosQueSiguen({ q: "ibu", tipoPrecio: "SIN_PVP" })).toEqual([
+      { clave: "q", texto: "«ibu»" },
+      { clave: "tipoPrecio", texto: "Sin PVP" },
+    ]);
+  });
+
+  it("cuenta con los mismos filtros que ajusta", () => {
+    expect(
+      filtrosParaContar({
+        q: "ibu",
+        categoryId: "cat",
+        laboratoryId: "lab",
+        tipoPrecio: "CON_PVP",
+        generico: true,
+      }),
+    ).toEqual({
+      texto: "ibu",
+      categoryId: "cat",
+      laboratoryId: "lab",
+      referencia: "linked",
+      generico: true,
+    });
+  });
+
+  it("con productos sueltos no se elige por categoría", () => {
+    expect(sonSueltos({ categoryId: "cat" })).toBe(false);
+    expect(sonSueltos({ soloIds: ["a"] })).toBe(true);
+    expect(sonSueltos({ excluirIds: ["a"] })).toBe(true);
   });
 });
