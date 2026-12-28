@@ -1072,3 +1072,10 @@ altere una nota ni un reporte. «No gravado» y 0 % quedaron afuera hasta que un
 
 Quien entrega un pedido de preventa puede elegir Factura sin tener permiso de Ventas: es parte de entregar, y la factura
 sale igual por la caja o por la cola. Ver [Facturación](FISCAL_BILLING.md).
+
+## Las webs de test se suben solas a Netlify (27/12/2026, SISTEMA-215)
+
+Pedido del usuario: no tener que arrastrar las carpetas después de cada publicación en test. Se usa la API de Netlify
+desde un script propio, sin sumar su programa como dependencia. Como la clave no se puede limitar a un sitio, los dos de
+test son una lista cerrada en el código y se comprueba a qué API apunta la carpeta antes de subirla. Producción sigue
+siendo manual. Ver [Preproducción](PREPRODUCCION.md).

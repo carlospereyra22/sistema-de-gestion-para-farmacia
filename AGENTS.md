@@ -35,7 +35,8 @@ Monorepo pnpm (Node 24, pnpm 11), monolito modular:
 - `scripts/`: agente de impresion termica (Node, ESC/POS), lanzadores PowerShell,
   herramientas Python del catalogo externo.
 - `deploy/oracle/`: despliegue del backend en VPS Oracle (Docker + nginx). La web
-  se sube manualmente a Netlify.
+  de produccion se sube manualmente a Netlify; las de test las sube el publicador
+  (`deploy/netlify/`).
 - `deploy/docker/` y `apps/api/Dockerfile`: la API en contenedores, una imagen y
   varios roles (API x2, worker de tareas programadas, migraciones). Ver
   `docs/DOCKER.md`.

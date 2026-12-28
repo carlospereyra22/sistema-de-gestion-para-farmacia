@@ -108,7 +108,9 @@ feature/SISTEMA-N --PR--> main --> TEST (lo ultimo de main)
    git checkout main; git pull; git status   # debe decir "nothing to commit"
    & '.\Publicar Preproduccion.cmd'
    ```
-   Subir `SUBIR-A-NETLIFY-PREPROD` al sitio de Netlify **de test**.
+   Con la clave de Netlify en la PC, tambien sube las dos webs a los sitios **de test**
+   (SISTEMA-215, ver `docs/PREPRODUCCION.md`); sin clave dice que carpetas subir a mano.
+   Esa clave abre toda la cuenta: no usarla con los sitios de produccion.
 3. Probar en test: login, permisos, ventas de prueba, caja, cierres, carga de
    productos y lo que haya cambiado. Si algo falla, corregir por PR y volver al paso 2.
 4. Cuando el usuario decide sacar version: crear el tag **sobre el mismo commit que

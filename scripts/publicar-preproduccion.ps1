@@ -3,6 +3,7 @@
     [switch]$PrepareOnly,
     [switch]$NonInteractive,
     [switch]$Force,
+    [switch]$SinNetlify,
     [string]$Organization = 'Farmacia Juncos - Preproduccion',
     [string]$Branch = 'Casa Central - Pruebas',
     [string]$Email
@@ -19,6 +20,8 @@ $remote = $remoteUser + '@' + $remoteHost
 $target = Join-Path $project 'SUBIR-A-NETLIFY-PREPROD'
 # Sitio publico del catalogo online de test (SISTEMA-120): otro sitio de Netlify.
 $catalogTarget = Join-Path $project 'SUBIR-A-NETLIFY-CATALOGO-PREPROD'
+# Sube esas dos carpetas a sus sitios de test (SISTEMA-215); nunca a produccion.
+$uploader = Join-Path $project 'deploy\netlify\subir-a-test.cjs'
 
 function Run([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
@@ -59,7 +62,7 @@ $revision = Get-SourceRevision
 if (-not $Provision -and -not $PrepareOnly -and -not $NonInteractive) {
     Add-Type -AssemblyName System.Windows.Forms
     $answer = [Windows.Forms.MessageBox]::Show(
-        'Se verificará y actualizará únicamente preproducción. Producción no se detiene ni se modifica. Al terminar se preparará SUBIR-A-NETLIFY-PREPROD. ¿Continuar?',
+        'Se verificará y actualizará únicamente preproducción. Producción no se detiene ni se modifica. Al terminar se suben las webs a los sitios de test. ¿Continuar?',
         'Publicar preproducción',
         'YesNo',
         'Question'
@@ -86,6 +89,7 @@ fi
     if ($deployedRevision -eq $revision) {
         Write-Host "SIN CAMBIOS: main ($($revision.Substring(0, 8))) ya esta publicado en preproduccion."
         Write-Host 'No se reconstruyo, transfirio ni reinicio ningun servicio. Usa -Force solo si necesitas repetir la misma version.'
+        Write-Host 'Para volver a subir solo las webs de test: node deploy/netlify/subir-a-test.cjs'
         exit 0
     }
 }
@@ -203,5 +207,21 @@ if (Test-Path -LiteralPath $catalogTarget) {
     Move-Item -LiteralPath $catalogTarget -Destination (Join-Path $stage.FullName 'netlify-catalogo-preprod-anterior')
 }
 Move-Item -LiteralPath $catalogFrontend -Destination $catalogTarget
-Write-Host "PREPRODUCCION LISTA. Subir a Netlify: $target"
-Write-Host "Catalogo online de test, a su propio sitio de Netlify: $catalogTarget"
+Write-Host "API DE PREPRODUCCION LISTA ($($stage.Name))."
+
+# Sin clave de Netlify (codigo 3) o con -SinNetlify se suben a mano, como antes.
+$uploadCode = 3
+if (-not $SinNetlify) {
+    & node.exe $uploader "--titulo=main $($revision.Substring(0, 8))"
+    $uploadCode = $LASTEXITCODE
+}
+if ($uploadCode -eq 0) {
+    Write-Host 'PREPRODUCCION LISTA: servidor y webs de test publicados.'
+    exit 0
+}
+Write-Host "Subir a mano a preprod-sistema-de-gestion: $target"
+Write-Host "Subir a mano a preprod-catalogo-sistema-de-gestion: $catalogTarget"
+if ($uploadCode -ne 3) {
+    Write-Host 'ERROR: la API quedo publicada, pero fallo la subida de las webs. Reintentar: node deploy/netlify/subir-a-test.cjs'
+    exit 1
+}
