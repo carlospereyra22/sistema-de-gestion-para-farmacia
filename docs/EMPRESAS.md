@@ -148,8 +148,8 @@ Transferencias entre empresas no pide ningún paso: su prueba recorre `RUBROS`, 
 
 ## Varias empresas con la misma cuenta
 
-- Para sumarle un negocio al dueño de una empresa, en su ficha del panel: **Crear otra empresa para este
-  dueño**. Abre el alta con su correo ya cargado y su cuenta confirmada. En la ficha, el tipo de negocio
+- Para sumarle un negocio al dueño de una empresa, en su ficha del panel: **Sumar otra
+  empresa**. Abre el alta con su correo ya cargado y su cuenta confirmada. En la ficha, el tipo de negocio
   se muestra fijo y se cambia aparte con «Cambiar»: no es una lista de empresas.
 - En el alta, si el correo del dueño ya tiene cuenta, el panel muestra en qué empresas está y pide
   confirmar para sumarle la nueva. Entra con la clave de siempre: no se genera otra ni se le cambia.

@@ -27,6 +27,15 @@ describe("permisos en cascada (SISTEMA-163)", () => {
     expect(codigos).not.toContain("PURCHASE_READ");
   });
 
+  it.each(["FISCAL_MANAGE", "MERCADO_PAGO_MANAGE"])(
+    "%s marca ver Organización, que es donde se configura",
+    (codigo) => {
+      expect(cambiarPermiso([], codigo, true).codigos).toContain(
+        "ORGANIZATION_READ",
+      );
+    },
+  );
+
   it("no repite lo que ya estaba marcado", () => {
     const cambio = cambiarPermiso(["CATALOG_READ"], "INVENTORY_READ", true);
     expect(cambio.agregados).toEqual([]);
