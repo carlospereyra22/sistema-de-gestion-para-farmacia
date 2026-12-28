@@ -266,18 +266,20 @@ export class InventoryService {
     );
   }
 
-  /** Permiso de stock y si ve costos: el mostrador consulta stock sin costos. */
+  /**
+   * Permiso de stock y si ve costos: el mostrador consulta stock sin costos.
+   * Alcanza con vender: sin las existencias Ventas no funciona (SISTEMA-216).
+   */
   private async puedeVerStock(
     actorId: string,
     organizationId: string,
     branchId: string,
   ) {
-    await this.assert(actorId, organizationId, "INVENTORY_READ");
-    const seesCosts = (await this.permissionCodes(actorId, organizationId)).has(
-      "COST_READ",
-    );
+    const permisos = await this.permissionCodes(actorId, organizationId);
+    if (!permisos.has("SALE_MANAGE"))
+      await this.assert(actorId, organizationId, "INVENTORY_READ");
     await this.branch(organizationId, branchId);
-    return seesCosts;
+    return permisos.has("COST_READ");
   }
 
   /**

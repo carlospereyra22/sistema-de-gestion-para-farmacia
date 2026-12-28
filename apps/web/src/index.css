@@ -1993,6 +1993,13 @@ textarea:focus {
 .workspace-layout[data-sidebar="collapsed"] {
   grid-template-columns: 72px minmax(0, 1fr);
 }
+/* El botón flotante del asistente no tapa lo último de la página. */
+.workspace-content[data-lugar-asistente]::after {
+  content: "";
+  display: block;
+  flex: none;
+  height: 80px;
+}
 /* Shared gutter: keep every section close to the navigation without changing
    sidebar widths, internal panel padding or the outer right margin. */
 .workspace-layout[data-sidebar] > .workspace-content {

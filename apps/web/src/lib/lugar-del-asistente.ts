@@ -82,6 +82,19 @@ export function lugarDeLaVentanita(
   };
 }
 
+/** Lo que ocupa el botón en su rincón de siempre, con su separación del borde. */
+const RINCON = 92;
+
+/** Si una caja se mete abajo del botón cuando está en su rincón. */
+export function estaEnElRincon(
+  caja: { right: number; bottom: number },
+  ventana: Tamano,
+): boolean {
+  return (
+    caja.right > ventana.ancho - RINCON && caja.bottom > ventana.alto - RINCON
+  );
+}
+
 /** Lo que se guardó en esta PC; undefined si nunca lo corrió. */
 export function leerLugar(
   almacen?: Pick<Storage, "getItem">,

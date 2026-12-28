@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BOTON,
   esArrastre,
+  estaEnElRincon,
   guardarLugar,
   leerLugar,
   lugarDe,
@@ -17,6 +18,14 @@ describe("botón del asistente que se corre de lugar (SISTEMA-191)", () => {
   it("un click con pulso no lo mueve; mantenerlo apretado y correrlo, sí", () => {
     expect(esArrastre({ x: 100, y: 100 }, { x: 103, y: 102 })).toBe(false);
     expect(esArrastre({ x: 100, y: 100 }, { x: 100, y: 110 })).toBe(true);
+  });
+
+  it("sabe qué taparía en su rincón (SISTEMA-216)", () => {
+    // «Guardar y continuar», abajo a la derecha.
+    expect(estaEnElRincon({ right: 1260, bottom: 700 }, pc)).toBe(true);
+    // A la izquierda o más arriba no molesta.
+    expect(estaEnElRincon({ right: 900, bottom: 700 }, pc)).toBe(false);
+    expect(estaEnElRincon({ right: 1260, bottom: 600 }, pc)).toBe(false);
   });
 
   it("queda donde se lo suelta", () => {
