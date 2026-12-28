@@ -31,6 +31,7 @@ import {
   ValidateNested,
   validate,
 } from "class-validator";
+import { OmitType } from "@nestjs/swagger";
 import { Type, plainToInstance } from "class-transformer";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { DecidedWhenOccurred } from "../platform/subscription-gate";
@@ -51,6 +52,8 @@ class CreatePartyDto {
   @IsString() @MinLength(2) name!: string;
   @IsOptional() @IsString() document?: string;
   @IsOptional() @IsString() priceListId?: string;
+  /** Id con el que se crea (SISTEMA-216): repetido, no crea otro igual. */
+  @IsOptional() @IsUUID() requestId?: string;
 }
 class CreateCustomerDto extends CreatePartyDto {
   @IsOptional()
@@ -92,11 +95,16 @@ class PlazosDto {
   plazos!: PlazoDto[];
   @IsString() expectedUpdatedAt!: string;
 }
-class CreateSupplierDto extends SupplierProfileDto {
-  @IsString() @MinLength(2) @MaxLength(160) declare name: string;
+// Heredar el nombre opcional lo dejaba pasar vacío (SISTEMA-216).
+class CreateSupplierDto extends OmitType(SupplierProfileDto, [
+  "name",
+] as const) {
+  @IsString() @MinLength(2) @MaxLength(160) name!: string;
   @IsOptional() @IsString() document?: string;
   @IsOptional() @IsBoolean() accountEnabled?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(3650) accountTermDays?: number | null;
+  /** Id con el que se crea (SISTEMA-216): repetido, no crea otro igual. */
+  @IsOptional() @IsUUID() requestId?: string;
 }
 /** Alta o edición de un cliente hecha sin conexión (SISTEMA-70). */
 class OfflineCustomerDto {
@@ -320,6 +328,9 @@ export class PartiesController {
       body.document,
       body.priceListId,
       body.billing,
+      undefined,
+      undefined,
+      body.requestId,
     );
   }
   @Post("suppliers") createSupplier(
@@ -340,6 +351,7 @@ export class PartiesController {
         accountTermDays: body.accountTermDays ?? null,
       },
       body,
+      body.requestId,
     );
   }
   @Patch("suppliers/:supplierId/terms") updateSupplierTerms(

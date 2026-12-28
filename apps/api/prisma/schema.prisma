@@ -3279,6 +3279,9 @@ model CatalogPortalUser {
   deliveryLatitude Decimal? @db.Decimal(9, 6)
   deliveryLongitude Decimal? @db.Decimal(9, 6)
   lastLoginAt DateTime? @db.Timestamptz(6)
+  /// Eliminado (SISTEMA-216): sin acceso, correo ni Google; la fila queda por sus
+  /// pedidos y mensajes. El mismo correo puede volver a registrarse como nuevo.
+  deletedAt DateTime? @db.Timestamptz(6)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)

@@ -146,12 +146,14 @@ export function guardarOperacionInventario(
   organizationId: string,
   branchId: string,
   datos: DatosInventario,
+  /** La del envío con conexión, si se intentó antes (SISTEMA-216). */
+  clientOperationId: string = crypto.randomUUID(),
 ) {
   return guardarEnLaPc<OperacionInventario>(
     organizationId,
     branchId,
     "INVENTARIO",
-    { ...datos, clientOperationId: crypto.randomUUID() } as Omit<
+    { ...datos, clientOperationId } as Omit<
       OperacionInventario,
       "occurredAt" | "deviceId"
     >,

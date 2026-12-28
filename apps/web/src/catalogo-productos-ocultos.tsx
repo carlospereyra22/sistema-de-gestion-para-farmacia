@@ -544,7 +544,7 @@ export function CatalogoProductosOcultos({
       <div className="px-3 pb-3">
         <ul className="grid gap-2 rounded-xl bg-slate-50 p-2 sm:grid-cols-2 xl:grid-cols-3">
           {deAdentro.map((producto) => {
-            const motivo = motivoOculto(producto, reglas);
+            const motivo = motivoOculto(producto, reglas, t);
             const directo = ocultosDirectos.has(producto.id);
             return (
               <li
@@ -646,7 +646,7 @@ export function CatalogoProductosOcultos({
       <>
         <ul className="divide-y divide-slate-100">
           {encontrados.map((producto) => {
-            const motivo = motivoOculto(producto, reglas);
+            const motivo = motivoOculto(producto, reglas, t);
             const directo = ocultosDirectos.has(producto.id);
             return (
               <li

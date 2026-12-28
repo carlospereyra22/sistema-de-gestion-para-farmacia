@@ -1154,7 +1154,7 @@ export function PurchaseExcelReview({
     <dialog
       ref={ref}
       aria-label={
-        pdf ? "Revisar factura de la droguería" : "Revisar Excel del pedido"
+        pdf ? t("Revisar factura de la droguería") : "Revisar Excel del pedido"
       }
       onKeyDown={(event) => {
         // El diálogo de la compra también escucha Escape: sólo cerramos éste.
@@ -1388,7 +1388,7 @@ export function PurchaseExcelReview({
               {failures.map((failure) => (
                 <li key={failure.rowNumber}>
                   {pdf ? "Renglón" : "Fila"} {failure.rowNumber} ·{" "}
-                  {failure.name}: {failure.reason}
+                  {failure.name}: {t(failure.reason)}
                 </li>
               ))}
             </ul>
@@ -1584,7 +1584,7 @@ export function PurchaseExcelReview({
                             <div className="text-[13px] text-slate-500">
                               {row.pack
                                 ? `Exhibidor ${row.pack.code} · ${row.pack.factor} unidades de ${row.code}`
-                                : etiquetaDelCodigo(row.code, pdf)}
+                                : t(etiquetaDelCodigo(row.code, pdf))}
                             </div>
                           )}
                         </div>

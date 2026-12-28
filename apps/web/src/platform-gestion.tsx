@@ -60,7 +60,7 @@ export function PlatformGestion({
               ¿Qué tipo de negocio es <strong>esta</strong> empresa? Cambiarlo
               no prende ni apaga módulos: sólo cambia cómo la nombra el sistema
               (por ejemplo, cómo se presenta la IA). Para sumarle otro negocio
-              al dueño usá «Crear otra empresa para este dueño».
+              al dueño usá «Sumar otra empresa».
             </p>
             <div
               role="radiogroup"

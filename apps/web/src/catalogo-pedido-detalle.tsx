@@ -250,7 +250,9 @@ export function DetallePedidoCatalogo({
               <p className="text-sm text-slate-700">
                 ¿Ya cobraste la transferencia de{" "}
                 <strong className="font-semibold">
-                  {pesos(pedido.totalMinor)}
+                  {pesos(
+                    pedido.pagoConPuntos?.aCobrarMinor ?? pedido.totalMinor,
+                  )}
                 </strong>
                 ? Al marcarlo entregado queda como pagado y se registra la
                 venta.
@@ -443,7 +445,17 @@ export function DetallePedidoCatalogo({
                 −{pesos(pedido.ahorroMinor)}
               </FilaTotal>
             ) : null}
-            <TotalFinal vigente={!caido}>{pesos(pedido.totalMinor)}</TotalFinal>
+            {pedido.pagoConPuntos ? (
+              <FilaTotal
+                que={`Puntos (${pedido.pagoConPuntos.puntos.toLocaleString("es-AR")})`}
+                ahorro
+              >
+                −{pesos(pedido.pagoConPuntos.descuentoMinor)}
+              </FilaTotal>
+            ) : null}
+            <TotalFinal vigente={!caido}>
+              {pesos(pedido.pagoConPuntos?.aCobrarMinor ?? pedido.totalMinor)}
+            </TotalFinal>
           </>
         }
       >
@@ -504,7 +516,7 @@ export function DetallePedidoCatalogo({
           acceso={acceso}
         />
       ) : null}
-      {pedido.pointsReserved ? (
+      {pedido.pointsReserved && !caido && !pedido.pagoConPuntos?.usados ? (
         // Puntos apartados (SISTEMA-129): se descuentan en la venta.
         <AvisoDeDetalle tono="marca" icono={<Gift size={16} aria-hidden />}>
           El cliente apartó {pedido.pointsReserved.toLocaleString("es-AR")}{" "}

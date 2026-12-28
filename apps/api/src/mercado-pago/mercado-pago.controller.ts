@@ -27,6 +27,7 @@ import {
   MaxLength,
   MinLength,
   ValidateNested,
+  IsDefined,
 } from "class-validator";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
@@ -62,7 +63,10 @@ class CatalogoDto {
 class CrearCobroDto {
   @IsUUID() requestId!: string;
   /** La venta completa, tal como se va a registrar al acreditarse. */
-  @ValidateNested() @Type(() => CompleteSaleDto) venta!: CompleteSaleDto;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => CompleteSaleDto)
+  venta!: CompleteSaleDto;
 }
 class RegistrarDto {
   @IsOptional() @IsUUID() cashSessionId?: string;

@@ -126,6 +126,9 @@ JUEGOS.md.
   confirmación y el ticket dicen cuántos sumó.
 - Cuentas corrientes: la confirmación del cobro y el recibo dicen cuántos sumó.
 - Catálogo: Mi cuenta, carrito y detalle del pedido.
+- Un pedido con puntos muestra al local y al cliente **lo que se paga** (total menos
+  puntos), también en los datos para transferir y en el chat: `pagosConPuntos` hace la
+  misma cuenta que el cobro (SISTEMA-216).
 
 Sin el módulo prendido ninguna pantalla cambia.
 

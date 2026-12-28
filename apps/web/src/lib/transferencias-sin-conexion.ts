@@ -244,6 +244,8 @@ export async function guardarOperacionTransferencia(
       }
     | { tipo: "DESPACHAR" | "RECIBIR"; cuerpo: { transferId: string } },
   unidades: VentaPendiente["unidades"] = [],
+  /** La del envío con conexión, si se intentó antes (SISTEMA-216). */
+  clientOperationId: string = crypto.randomUUID(),
 ) {
   const sesion = await leerSesion();
   if (!sesion) throw new Error("No hay una sesión abierta en esta PC.");
@@ -257,7 +259,7 @@ export async function guardarOperacionTransferencia(
   );
   const op = {
     ...datos,
-    clientOperationId: crypto.randomUUID(),
+    clientOperationId,
     occurredAt: new Date(
       Math.max(ahoraSegunServidor().getTime(), ultima + 1),
     ).toISOString(),

@@ -178,6 +178,7 @@ export function SaleCheckoutDialog({
   sessionNotice,
   avisoReservas,
   errorMessage,
+  reintentar = false,
   submitting,
   confirmDisabled,
   onMethod,
@@ -224,6 +225,8 @@ export function SaleCheckoutDialog({
     onConfirmar: (confirmado: boolean) => void;
   };
   errorMessage?: string;
+  /** El error salió al confirmar (no al elegir un medio de pago). */
+  reintentar?: boolean;
   submitting: boolean;
   confirmDisabled: boolean;
   onMethod: (method: SalesPaymentMethod) => void;
@@ -780,7 +783,7 @@ export function SaleCheckoutDialog({
               {!submitting && <Check size={20} aria-hidden="true" />}
               {submitting
                 ? "Confirmando…"
-                : errorMessage
+                : errorMessage && reintentar
                   ? "Reintentar"
                   : qrPaid || (method === "MERCADO_PAGO" && showAmount)
                     ? "Confirmar y mostrar QR"

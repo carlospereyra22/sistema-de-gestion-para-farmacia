@@ -2913,7 +2913,11 @@ export class SalesService {
               : {}),
           };
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+          // Los avisos de lo hecho sin conexión se juntan afuera.
+          unaSolaVez: Boolean(offline),
+        },
       );
       // Sin conexión no se envía acá: la cola fiscal las emite en orden, sin
       // demorar la sincronización.

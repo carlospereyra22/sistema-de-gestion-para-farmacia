@@ -33,6 +33,8 @@ description: Agregar o modificar pantallas, componentes o logica de interfaz en 
   SISTEMA-210): agregar componentes nuevos en archivos propios e integrarlos con
   cambios minimos en el shell. `tamano-de-archivos.test.ts` falla si un archivo pasa
   los 480 KB: hay que partirlo, no subir el numero.
+  Cada pantalla va adentro de `<Contencion>` o `<PantallaDeFondo>`: si falla, falla sólo
+  ella y no queda todo en blanco (SISTEMA-216).
 - Tipos compartidos con la API: `@gestion/contracts` (`packages/contracts`).
 - Importes llegan como string de centavos; convertir solo para mostrar.
 

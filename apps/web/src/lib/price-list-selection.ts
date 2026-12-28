@@ -20,6 +20,9 @@ export function salePriceListOptions(
   lists: { id: string; name: string }[],
   activeId: string,
 ) {
+  // Una empresa nueva no tiene la lista guardada hasta su primer producto.
+  if (!activeId && lists.length === 0)
+    return [{ value: "", label: "Precio general" }];
   const options = lists.map((list) => ({ value: list.id, label: list.name }));
   return activeId && !lists.some((list) => list.id === activeId)
     ? [...options, { value: activeId, label: "Lista asignada" }]

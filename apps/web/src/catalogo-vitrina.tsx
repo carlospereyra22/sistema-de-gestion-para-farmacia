@@ -749,8 +749,9 @@ export function BannersCatalogo({
             compacto ? "p-4" : "mt-4 p-6"
           }`}
         >
-          Todavía no hay banners. Agregá el primero: una publicidad de un
-          laboratorio o las ofertas de la semana.
+          {t(
+            "Todavía no hay banners. Agregá el primero: una publicidad de un laboratorio o las ofertas de la semana.",
+          )}
         </p>
       )}
       {compacto ? botonAgregar : null}

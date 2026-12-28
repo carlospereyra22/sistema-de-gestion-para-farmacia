@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 
 import { AvisoFlotante } from "./aviso-flotante";
 import CatalogoPublico from "./catalogo";
+import { Contencion } from "./contencion";
 // La misma letra que la gestión (SISTEMA-127, como en la droguería).
 import "@fontsource-variable/inter";
 // Las letras que puede elegir la farmacia en su diseño propio (SISTEMA-139).
@@ -20,9 +21,11 @@ import "./index.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BrowserRouter>
-      <CatalogoPublico />
-      <AvisoFlotante />
-    </BrowserRouter>
+    <Contencion>
+      <BrowserRouter>
+        <CatalogoPublico />
+        <AvisoFlotante />
+      </BrowserRouter>
+    </Contencion>
   </StrictMode>,
 );

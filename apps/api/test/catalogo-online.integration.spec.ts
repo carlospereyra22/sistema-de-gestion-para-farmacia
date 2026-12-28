@@ -696,6 +696,70 @@ describe("catálogo online", () => {
       publico.ingresar(config.slug, "compras@sol.test", "clave-segura-1"),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
+  it("eliminar a un usuario le quita el acceso, deja sus pedidos y libera su correo", async () => {
+    const f = await farmacia(`eliminar-${randomUUID().slice(0, 8)}`);
+    const config = await gestion.configuracion(f.user.id, f.org.id);
+    const [usuario] = await gestion.usuarios(f.user.id, f.org.id);
+    const pedido = await publico.crearPedido(config.slug, f.cookie, {
+      requestId: randomUUID(),
+      items: [{ productId: f.conStock.id, quantity: 1 }],
+      delivery: "PICKUP",
+    });
+    // Otra empresa no lo puede eliminar.
+    const otra = await farmacia(`ajena-${randomUUID().slice(0, 8)}`);
+    await expect(
+      gestion.eliminarUsuario(otra.user.id, otra.org.id, usuario!.id),
+    ).rejects.toThrow("No encontramos ese usuario");
+
+    await gestion.eliminarUsuario(f.user.id, f.org.id, usuario!.id);
+
+    expect(await gestion.usuarios(f.user.id, f.org.id)).toEqual([]);
+    expect((await publico.portada(config.slug, f.cookie)).user).toBeNull();
+    await expect(
+      publico.ingresar(config.slug, "compras@sol.test", "clave-segura-1"),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    // Ya no existe para la gestión: ni cambiarlo ni eliminarlo otra vez.
+    await expect(
+      gestion.cambiarUsuario(f.user.id, f.org.id, usuario!.id, {
+        active: true,
+      }),
+    ).rejects.toThrow("No encontramos ese usuario");
+    await expect(
+      gestion.eliminarUsuario(f.user.id, f.org.id, usuario!.id),
+    ).rejects.toThrow("No encontramos ese usuario");
+    // El pedido que ya había hecho sigue y se puede atender.
+    const confirmado = await gestion.decidir(
+      f.user.id,
+      f.org.id,
+      pedido.id,
+      "confirmar",
+      { expectedStatus: "RECEIVED" },
+    );
+    expect(confirmado.status).toBe("CONFIRMED");
+    const cliente = await db.customer.findUniqueOrThrow({
+      where: { id: usuario!.customerId },
+    });
+    expect(cliente.active).toBe(true);
+    expect(
+      await db.auditLog.count({
+        where: {
+          entityId: usuario!.id,
+          action: "CATALOG_PORTAL_USER_DELETED",
+        },
+      }),
+    ).toBe(1);
+
+    // El mismo correo puede volver a usarse, como usuario nuevo.
+    const nuevo = await gestion.crearUsuario(f.user.id, f.org.id, {
+      customerId: usuario!.customerId,
+      name: "Compras Sol",
+      email: "compras@sol.test",
+      password: "clave-segura-2",
+    });
+    expect(nuevo.id).not.toBe(usuario!.id);
+    expect(await gestion.usuarios(f.user.id, f.org.id)).toHaveLength(1);
+  });
+
   /** JPEG mínimo válido de las medidas pedidas (sin imagen real). */
   function jpeg(ancho = 1600, alto = 533) {
     const bytes = Buffer.from([

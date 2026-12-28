@@ -345,15 +345,22 @@ export function CashWorkspace({
       movementRequest.current = { signature, id: crypto.randomUUID() };
     cashPending.current = true;
     setCashBusy(true);
-    // Sin conexión el movimiento queda en la PC y se manda solo (SISTEMA-67).
+    // Sin conexión el movimiento queda en la PC y se manda solo (SISTEMA-67),
+    // con la misma clave: si ya había llegado, no se registra dos veces.
+    const clave = movementRequest.current.id;
     const moverSinConexion = () =>
-      guardarOperacionCaja(organizationId, branchId, {
-        tipo: "MOVIMIENTO",
-        sessionId: session.id,
-        type: movementType,
-        amountMinor,
-        reason: movementReason.trim(),
-      });
+      guardarOperacionCaja(
+        organizationId,
+        branchId,
+        {
+          tipo: "MOVIMIENTO",
+          sessionId: session.id,
+          type: movementType,
+          amountMinor,
+          reason: movementReason.trim(),
+        },
+        clave,
+      );
     try {
       if (sinConexion) await moverSinConexion();
       else
@@ -364,7 +371,7 @@ export function CashWorkspace({
             branchId,
             session.id,
             {
-              clientOperationId: movementRequest.current.id,
+              clientOperationId: clave,
               type: movementType,
               amountMinor,
               reason: movementReason,

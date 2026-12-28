@@ -210,6 +210,10 @@ install -m 750 "$release/deploy/docker/gestion-docker.sh" /usr/local/sbin/gestio
 printf '%s\n' "$release_id" > "$release/DEPLOYED_OK"
 terminado=si
 
+# nginx tiene que dejar pasar lo mismo que acepta la API (SISTEMA-216).
+sed 's/\r$//' "$release/deploy/docker/tope-de-archivos.sh" | bash -s -- "$ambiente" \
+  || echo 'AVISO: no se pudo ajustar en nginx el tamaño de los archivos; revisar docs/DOCKER.md.'
+
 # Limpieza automática (SISTEMA-149): cada publicación construye una imagen nueva
 # (~1,2 GB) y deja caché de compilación. Se conservan la imagen activa, la
 # anterior, la del otro ambiente y las 3 más nuevas; el caché, en 5 GB. Si algo

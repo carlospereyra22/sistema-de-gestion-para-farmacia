@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dashboardMetrics } from "./dashboard-metrics";
+import { dashboardMetrics, metricasVisibles } from "./dashboard-metrics";
 
 const base = {
   salesTodayCount: 0,
@@ -28,6 +28,15 @@ describe("dashboardMetrics", () => {
     expect(metrics.receivables?.value).toBe("—");
     expect(metrics.supplierDebt?.value).toBe("—");
     expect(metrics.purchases?.value).toBe("0");
+  });
+
+  it("sin ver reportes queda sólo la caja, si la ve (SISTEMA-216)", () => {
+    const todas = dashboardMetrics(undefined, undefined);
+    const claves = (reportes: boolean, caja: boolean) =>
+      metricasVisibles(todas, { reportes, caja }).map(({ key }) => key);
+    expect(claves(true, false)).toHaveLength(6);
+    expect(claves(false, true)).toEqual(["cash"]);
+    expect(claves(false, false)).toEqual([]);
   });
 
   it("la caja abierta muestra el efectivo esperado", () => {

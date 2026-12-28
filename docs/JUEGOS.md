@@ -110,7 +110,9 @@ pantalla.
   con el vencimiento de la configuración de puntos.
 - **Límite diario:** por cliente y por juego, con el día de Argentina.
 - **Anular una venta** saca los tickets que sumó (`REVERSAL`). Si ya los había usado,
-  el saldo queda negativo y no deja jugar hasta volver a sumar.
+  el saldo queda negativo y no deja jugar hasta volver a sumar. **Una nota de
+  crédito** saca la parte de lo devuelto, como los puntos: si devuelve todo, todos
+  (SISTEMA-216).
 - **Nada se borra:** un juego con jugadas no se borra (se apaga); un premio que se
   saca de un juego y ya salió en alguna jugada queda apagado. Las jugadas guardan
   nombre, tipo y valor del premio tal como se ganó.

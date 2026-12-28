@@ -78,9 +78,10 @@ export function InventoryStockTable({
   organizationId: string;
   branchId: string;
   done: () => void;
-  onAdjust: (lot: StockLot, supplierId?: string) => void;
-  onReceive: (lot: StockLot, supplierId?: string) => void;
-  onReturn: (lot: StockLot, supplierId?: string) => void;
+  // Sin el permiso, la acción no aparece (SISTEMA-216).
+  onAdjust?: (lot: StockLot, supplierId?: string) => void;
+  onReceive?: (lot: StockLot, supplierId?: string) => void;
+  onReturn?: (lot: StockLot, supplierId?: string) => void;
   /** Abrir cajas (SISTEMA-103): sólo productos vinculados con stock vendible. */
   onSplit?: (lot: StockLot) => void;
   canSplit?: (lot: StockLot) => boolean;
@@ -92,6 +93,8 @@ export function InventoryStockTable({
   footer?: ReactNode;
 }) {
   const t = useTextosDelRubro();
+  const conMovimientos = Boolean(onReceive ?? onAdjust ?? onReturn);
+  const conAcciones = conMovimientos || Boolean(onSplit);
   // Al buscar por lote el detalle arranca abierto: estar en toggled significa
   // que el usuario lo cerró, igual que en Productos.
   const [toggled, setToggled] = useEnPantalla<ReadonlySet<string>>(
@@ -237,93 +240,115 @@ export function InventoryStockTable({
                   productName={row.name}
                   lots={row.lots}
                   hidden={row.hiddenLots}
-                  actions={(lot) => (
-                    <span className={lotActions}>
-                      <LotMetadataEditor
-                        compact
-                        token={token}
-                        organizationId={organizationId}
-                        branchId={branchId}
-                        lot={lot}
-                        reglas={row.product}
-                        done={done}
-                      />
-                      {onSplit &&
-                        lot.sellableQuantity > 0 &&
-                        (canSplit?.(lot) ?? true) && (
-                          <button
-                            type="button"
-                            aria-label={`Abrir cajas del lote ${lot.number} de ${row.name}`}
-                            onClick={() => onSplit(lot)}
-                            className={lotButton}
-                          >
-                            Abrir cajas
-                          </button>
-                        )}
-                      {lotHasSupplierRows(lot) ? null : (
-                        <>
-                          <button
-                            type="button"
-                            aria-label={`Recibir lote ${lot.number} de ${row.name}`}
-                            onClick={() => onReceive(lot)}
-                            className={lotButton}
-                          >
-                            Recibir
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Ajustar lote ${lot.number} de ${row.name}`}
-                            onClick={() => onAdjust(lot)}
-                            className={lotButton}
-                          >
-                            Ajustar
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Devolver lote ${lot.number} de ${row.name}`}
-                            onClick={() => onReturn(lot)}
-                            className={lotButton}
-                          >
-                            Devolver
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  )}
-                  supplierActions={(lot, supplier) => {
-                    const origin = supplier
-                      ? `${supplier.name}`
-                      : "sin proveedor";
-                    const supplierId = supplier?.id ?? NO_SUPPLIER;
-                    return (
-                      <span className={lotActions}>
-                        <button
-                          type="button"
-                          aria-label={`Recibir ${origin} lote ${lot.number} de ${row.name}`}
-                          onClick={() => onReceive(lot, supplierId)}
-                          className={lotButton}
-                        >
-                          Recibir
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Ajustar ${origin} lote ${lot.number} de ${row.name}`}
-                          onClick={() => onAdjust(lot, supplierId)}
-                          className={lotButton}
-                        >
-                          Ajustar
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Devolver ${supplier ? `a ${supplier.name}` : "sin proveedor"} lote ${lot.number} de ${row.name}`}
-                          onClick={() => onReturn(lot, supplierId)}
-                          className={lotButton}
-                        >
-                          Devolver
-                        </button>
-                      </span>
-                    );
-                  }}
+                  actions={
+                    !conAcciones
+                      ? undefined
+                      : (lot) => (
+                          <span className={lotActions}>
+                            {onAdjust ? (
+                              <LotMetadataEditor
+                                compact
+                                token={token}
+                                organizationId={organizationId}
+                                branchId={branchId}
+                                lot={lot}
+                                reglas={row.product}
+                                done={done}
+                              />
+                            ) : null}
+                            {onSplit &&
+                              lot.sellableQuantity > 0 &&
+                              (canSplit?.(lot) ?? true) && (
+                                <button
+                                  type="button"
+                                  aria-label={`Abrir cajas del lote ${lot.number} de ${row.name}`}
+                                  onClick={() => onSplit(lot)}
+                                  className={lotButton}
+                                >
+                                  Abrir cajas
+                                </button>
+                              )}
+                            {lotHasSupplierRows(lot) ? null : (
+                              <>
+                                {onReceive ? (
+                                  <button
+                                    type="button"
+                                    aria-label={`Recibir lote ${lot.number} de ${row.name}`}
+                                    onClick={() => onReceive(lot)}
+                                    className={lotButton}
+                                  >
+                                    Recibir
+                                  </button>
+                                ) : null}
+                                {onAdjust ? (
+                                  <button
+                                    type="button"
+                                    aria-label={`Ajustar lote ${lot.number} de ${row.name}`}
+                                    onClick={() => onAdjust(lot)}
+                                    className={lotButton}
+                                  >
+                                    Ajustar
+                                  </button>
+                                ) : null}
+                                {onReturn ? (
+                                  <button
+                                    type="button"
+                                    aria-label={`Devolver lote ${lot.number} de ${row.name}`}
+                                    onClick={() => onReturn(lot)}
+                                    className={lotButton}
+                                  >
+                                    Devolver
+                                  </button>
+                                ) : null}
+                              </>
+                            )}
+                          </span>
+                        )
+                  }
+                  supplierActions={
+                    !conMovimientos
+                      ? undefined
+                      : (lot, supplier) => {
+                          const origin = supplier
+                            ? `${supplier.name}`
+                            : "sin proveedor";
+                          const supplierId = supplier?.id ?? NO_SUPPLIER;
+                          return (
+                            <span className={lotActions}>
+                              {onReceive ? (
+                                <button
+                                  type="button"
+                                  aria-label={`Recibir ${origin} lote ${lot.number} de ${row.name}`}
+                                  onClick={() => onReceive(lot, supplierId)}
+                                  className={lotButton}
+                                >
+                                  Recibir
+                                </button>
+                              ) : null}
+                              {onAdjust ? (
+                                <button
+                                  type="button"
+                                  aria-label={`Ajustar ${origin} lote ${lot.number} de ${row.name}`}
+                                  onClick={() => onAdjust(lot, supplierId)}
+                                  className={lotButton}
+                                >
+                                  Ajustar
+                                </button>
+                              ) : null}
+                              {onReturn ? (
+                                <button
+                                  type="button"
+                                  aria-label={`Devolver ${supplier ? `a ${supplier.name}` : "sin proveedor"} lote ${lot.number} de ${row.name}`}
+                                  onClick={() => onReturn(lot, supplierId)}
+                                  className={lotButton}
+                                >
+                                  Devolver
+                                </button>
+                              ) : null}
+                            </span>
+                          );
+                        }
+                  }
                 />
               </DataTableDetailRow>
             ) : null}

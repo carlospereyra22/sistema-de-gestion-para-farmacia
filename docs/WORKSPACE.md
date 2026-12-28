@@ -237,3 +237,12 @@ La paginación común muestra su resumen en texto chico (14 px) en todas las pan
 En el menú de la cuenta, arriba de Sucursal, **Empresa** aparece sólo si la persona entra a más de una.
 Cambiar vuelve a armar la pantalla completa con los colores, permisos, módulos y sucursales de la otra, y
 avisa si hay una venta a medio cargar. Ver `EMPRESAS.md`.
+
+## Una pantalla que falla no deja todo en blanco (28/12/2026, SISTEMA-216)
+
+Cada pantalla se dibuja adentro de `Contencion` (`src/contencion.tsx`; `PantallaDeFondo` ya la trae). Si algo falla al
+dibujarse, en ese lugar aparece «No se pudo mostrar esta pantalla» con **Reintentar** y el menú, la caja y la venta en
+curso siguen andando. Al ir a otra pantalla y volver se prueba de nuevo. Si falla dos veces, o la pestaña quedó con la
+versión anterior del sistema, **Reintentar** recarga la página. Una pantalla nueva en `workspace-shell.tsx` va adentro de
+`Contencion`: lo exige `contencion.test.tsx`. El catálogo tiene la suya (`apps/catalogo/src/contencion.tsx`): la página,
+el mapa y el chat fallan por separado.

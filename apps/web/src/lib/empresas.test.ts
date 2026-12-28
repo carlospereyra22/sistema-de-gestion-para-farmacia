@@ -151,6 +151,18 @@ describe("palabras del rubro", () => {
       ["Categorías y laboratorios", "Categorías y marcas"],
       ["Laboratorios más vendidos", "Marcas más vendidas"],
       ["Producto, droga, laboratorio o código", "Producto, marca o código"],
+      ["Laboratorio nuevo", "Marca nueva"],
+      [
+        "Elegí a qué productos, categorías o laboratorios se aplica.",
+        "Elegí a qué productos, categorías o marcas se aplica.",
+      ],
+      [
+        "Un pedido de cotización para mandarle a las droguerías.",
+        "Un pedido de cotización para mandarle a los proveedores.",
+      ],
+      ["Droguería (opcional)", "Proveedor (opcional)"],
+      ["Ej.: Droguería del Sud", "Ej.: Distribuidora del Sud"],
+      ["Cód. droguería: 0101418", "Cód. proveedor: 0101418"],
     ] as const)
       expect(textoDelRubro(texto, false)).toBe(esperado);
   });

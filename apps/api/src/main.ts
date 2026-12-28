@@ -17,6 +17,7 @@ import {
   RUTA_ARCHIVOS_ASISTENTE,
   RUTA_ARCHIVOS_CHAT,
   RUTA_CAMBIOS_DE_PRECIOS,
+  RUTA_DE_LA_GESTION,
   RUTA_STICKERS,
   RUTA_FOTO_FACTURA,
   RUTA_FOTOS_PRODUCTO,
@@ -87,6 +88,8 @@ async function bootstrap(): Promise<void> {
     json({ limit: "1mb" }),
     "Son demasiados productos de una vez. Hacé el ajuste en partes (por categoría o laboratorio).",
   );
+  // El resto de la gestión; si se pasa, avisa el filtro de errores.
+  const gestion = json({ limit: "1mb" });
   // Archivos del chat del catálogo y del asistente de la gestión
   // (SISTEMA-135): los bytes tal cual, de hasta 10 MB.
   const archivos = conAvisoDePeso(
@@ -115,6 +118,8 @@ async function bootstrap(): Promise<void> {
           RUTA_CONSTANCIA_ARCA.test(request.path))
       )
         archivos(request, response, siguiente);
+      else if (RUTA_DE_LA_GESTION.test(request.path))
+        gestion(request, response, siguiente);
       else siguiente();
     },
   );

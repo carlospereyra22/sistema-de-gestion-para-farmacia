@@ -26,10 +26,30 @@ const prueba = variables("deploy/docker/entorno.preprod.env");
 const compose = leer("deploy/docker/compose.prod.yaml");
 const actualizar = leer("deploy/docker/actualizar.sh");
 
+test("nginx deja pasar lo que acepta la API (SISTEMA-216)", () => {
+  const api = Math.max(
+    ...[...leer("apps/api/src/main.ts").matchAll(/limit: "(\d+)mb"/g)].map(
+      ([, mb]) => Number(mb),
+    ),
+  );
+  const topes = [
+    leer("deploy/docker/tope-de-archivos.sh"),
+    /location \/api\/v1\/ \{[^}]*\}/.exec(
+      leer("deploy/oracle/gestion-api.nginx"),
+    )[0],
+    /location \^~ \/preprod\/api\/v1\/ \{[^}]*\}/.exec(
+      leer("deploy/oracle/gestion-preprod-api.nginx"),
+    )[0],
+  ].map((texto) => Number(/client_max_body_size (\d+)m;/.exec(texto)[1]));
+  for (const tope of topes) assert.ok(tope > api, `${tope} MB y ${api} MB`);
+  assert.match(actualizar, /tope-de-archivos\.sh" \| bash -s -- "\$ambiente"/);
+});
+
 test("los scripts del servidor no llevan rutas de Windows", () => {
   for (const archivo of [
     "deploy/docker/actualizar.sh",
     "deploy/docker/gestion-docker.sh",
+    "deploy/docker/tope-de-archivos.sh",
     "deploy/oracle/publicar-version.sh",
   ])
     assert.doesNotMatch(leer(archivo), /[A-Z]:[\\/]/, archivo);

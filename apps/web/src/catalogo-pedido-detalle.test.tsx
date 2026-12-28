@@ -70,6 +70,27 @@ describe("detalle de un pedido del catálogo", () => {
     expect(html).not.toContain("Confirmar pedido");
   });
 
+  it("con puntos, el total es lo que se cobra (SISTEMA-216)", () => {
+    const pagoConPuntos = {
+      puntos: 561,
+      descuentoMinor: "56100",
+      aCobrarMinor: "11172000",
+      usados: false,
+    };
+    const vivo = ver({ pagoConPuntos });
+    expect(vivo).toContain("Puntos (561)");
+    expect(vivo).toContain("111.720,00");
+    expect(vivo).not.toContain("112.281,00");
+    expect(vivo).toContain("El cliente apartó");
+    // Ya vendido, los puntos se usaron: no dice que falta descontarlos.
+    const vendido = ver({
+      status: "DELIVERED",
+      pagoConPuntos: { ...pagoConPuntos, usados: true },
+    });
+    expect(vendido).toContain("111.720,00");
+    expect(vendido).not.toContain("El cliente apartó");
+  });
+
   it("por confirmar ofrece confirmar", () => {
     const html = ver({ status: "RECEIVED" });
     expect(html).toContain("Confirmar pedido");

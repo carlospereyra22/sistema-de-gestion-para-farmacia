@@ -85,7 +85,7 @@ export function PagoPorTransferencia({
       </div>
       <CuentasDeTransferencia
         cuentas={pedido.cuentasDeTransferencia ?? []}
-        importe={pesos(pedido.totalMinor)}
+        importe={pesos(pedido.pagoConPuntos?.aCobrarMinor ?? pedido.totalMinor)}
         transferida={pedido.cuentaTransferida}
         onElegir={puedeAdjuntar ? elegir : undefined}
         eligiendo={eligiendo}

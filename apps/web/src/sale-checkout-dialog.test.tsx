@@ -101,9 +101,22 @@ it("shows partial payments, the remaining balance and the split link", () => {
 });
 
 it("keeps errors inside the window and offers a retry", () => {
-  const html = render({ errorMessage: "No se pudo completar la venta." });
+  const html = render({
+    errorMessage: "No se pudo completar la venta.",
+    reintentar: true,
+  });
   expect(html).toContain('role="alert"');
   expect(html).toContain("Reintentar");
+});
+
+it("sin crédito en la cuenta corriente no ofrece reintentar: cobraría en efectivo (SISTEMA-216)", () => {
+  const html = render({
+    errorMessage:
+      "El saldo pendiente supera el crédito disponible del cliente.",
+  });
+  expect(html).toContain('role="alert"');
+  expect(html).not.toContain("Reintentar");
+  expect(html).toContain("Confirmar venta");
 });
 
 it("marca el monto sugerido elegido y muestra el vuelto en cero sin efectivo extra", () => {

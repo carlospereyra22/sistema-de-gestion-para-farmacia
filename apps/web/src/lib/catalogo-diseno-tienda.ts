@@ -148,7 +148,7 @@ export const DISENO_TIENDA: Omit<DisenoCatalogo, "secciones"> & {
       "PEDIDOS",
       "CUENTA",
     ],
-    enMenuCuenta: ["PRODUCTOS", "JUEGOS"],
+    enMenuCuenta: ["CATALOGO", "PRODUCTOS", "JUEGOS"],
   },
   secciones: [
     {

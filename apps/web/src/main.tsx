@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import { App } from "./app";
+import { Contencion } from "./contencion";
 import { codigoDeLaDireccion } from "./finanzas/contador-api";
 import { InvitacionContador } from "./finanzas/invitacion-contador";
 import "./index.css";
@@ -42,14 +43,17 @@ else {
   const codigoContador = codigoDeLaDireccion(window.location.pathname);
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      {codigoContador ? (
-        <InvitacionContador codigo={codigoContador} />
-      ) : (
-        <BrowserRouter>
-          <App />
-          <VersionNuevaAviso />
-        </BrowserRouter>
-      )}
+      {/* Lo último: si falla algo que no es una pantalla (SISTEMA-216). */}
+      <Contencion>
+        {codigoContador ? (
+          <InvitacionContador codigo={codigoContador} />
+        ) : (
+          <BrowserRouter>
+            <App />
+            <VersionNuevaAviso />
+          </BrowserRouter>
+        )}
+      </Contencion>
     </StrictMode>,
   );
 }

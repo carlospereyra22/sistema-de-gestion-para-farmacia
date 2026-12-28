@@ -163,6 +163,34 @@ describe("soporte: entrar como un usuario de una farmacia (esquema aislado)", ()
     ).toBe(1);
   });
 
+  it("también se corta sin el código del panel: se pierde al recargar (SISTEMA-216)", async () => {
+    const f = await farmacia();
+    const { accessToken, sessionId } = (await (
+      await entrar(f.id, f.ownerId)
+    ).json()) as { accessToken: string; sessionId: string };
+    const sinCodigo = { "X-Plataforma": "" };
+    // Entrar sí lo sigue pidiendo.
+    expect(
+      (
+        await http.request(
+          `/platform/organizations/${f.id}/users/${f.ownerId}/soporte`,
+          admin,
+          {},
+          "POST",
+          sinCodigo,
+        )
+      ).status,
+    ).toBe(403);
+    const ruta = `/platform/soporte/${sessionId}/salir`;
+    // Quien no es del panel no puede cortar nada.
+    const dueno = await http.login(f.email, f.temporaryPassword);
+    expect((await http.request(ruta, dueno, {})).status).toBe(404);
+    expect(
+      (await http.request(ruta, admin, {}, "POST", sinCodigo)).status,
+    ).toBe(204);
+    expect((await http.request("/auth/me", accessToken)).status).toBe(401);
+  });
+
   it("no existe para un usuario de farmacia, ni para un usuario de otra farmacia", async () => {
     const f = await farmacia();
     const otra = await farmacia();

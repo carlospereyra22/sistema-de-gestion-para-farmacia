@@ -26,6 +26,7 @@ import { operacionCatalogoTexto } from "./lib/catalogo-sin-conexion";
 import { operacionInventarioTexto } from "./lib/inventario-sin-conexion";
 import { operacionPagarTexto } from "./lib/pagar-sin-conexion";
 import { useConectividad } from "./lib/conectividad";
+import { useTextosDelRubro } from "./lib/empresas";
 import { Espera } from "./espera";
 
 /** Qué operación de caja es (SISTEMA-67). */
@@ -74,6 +75,7 @@ export function SincronizacionPanel({
   alcance: string;
   onClose: () => void;
 }) {
+  const t = useTextosDelRubro();
   const { enLinea } = useConectividad();
   const enServidor = enLinea && token !== TOKEN_SIN_CONEXION;
   const bandeja = useBandejaVentas(alcance);
@@ -210,7 +212,7 @@ export function SincronizacionPanel({
                     <div className="min-w-0">
                       <p className="font-medium text-slate-700">
                         {venta.operacion === "CATALOGO"
-                          ? `Productos · ${operacionCatalogoTexto(venta)}`
+                          ? `Productos · ${operacionCatalogoTexto(venta, t)}`
                           : venta.operacion === "INVENTARIO"
                             ? `Inventario · ${operacionInventarioTexto(venta)}`
                             : venta.operacion === "PROVEEDOR"

@@ -29,6 +29,11 @@ it("ofrece solo listas reales, sin Según cliente", () => {
     { value: "mayorista", label: "Mayorista" },
   ]);
 });
+it("una empresa nueva, todavía sin listas, muestra Precio general", () => {
+  expect(salePriceListOptions([], "")).toEqual([
+    { value: "", label: "Precio general" },
+  ]);
+});
 it("muestra la lista asignada aunque no venga en el listado", () => {
   expect(salePriceListOptions(lists, "vieja").at(-1)).toEqual({
     value: "vieja",

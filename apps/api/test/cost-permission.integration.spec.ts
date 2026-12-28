@@ -101,6 +101,31 @@ describe("permiso para ver costos por HTTP (esquema aislado)", () => {
     expect(lot).not.toHaveProperty("unitCostMinor");
   });
 
+  it("con sólo Vender alcanza para ver las existencias, sin costos (SISTEMA-216)", async () => {
+    const { id, inventory, owner, employee } = await pharmacy();
+    const role = await http.db.role.findFirstOrThrow({
+      where: { organizationId: id, code: "EMPLEADO" },
+    });
+    const ruta = `/organizations/${id}/roles/${role.id}/permissions`;
+    const vender = ["SALE_READ", "SALE_MANAGE", "CATALOG_READ", "CASH_READ"];
+    await http.request(ruta, owner, { permissionCodes: vender }, "PATCH");
+
+    const [lot] = await stock(inventory, employee);
+    expect(lot?.quantity).toBe(5);
+    expect(lot).not.toHaveProperty("unitCostMinor");
+
+    // Sin vender ni ver inventario, no.
+    await http.request(
+      ruta,
+      owner,
+      { permissionCodes: ["CATALOG_READ"] },
+      "PATCH",
+    );
+    expect((await http.request(`${inventory}/stock`, employee)).status).toBe(
+      403,
+    );
+  });
+
   it("el empleado no puede pedir los costos aparte", async () => {
     const { inventory, owner, employee } = await pharmacy();
 

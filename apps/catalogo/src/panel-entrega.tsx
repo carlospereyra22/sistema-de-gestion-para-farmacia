@@ -24,6 +24,7 @@ import {
   getSucursalesCatalogo,
   type DireccionEncontrada,
 } from "./lib/api";
+import { Contencion } from "./contencion";
 import { pedirUbicacion } from "./lib/ubicacion";
 import {
   direccionCorta,
@@ -358,20 +359,30 @@ export function PanelEntrega({
                   ))}
                 </ul>
               ) : null}
-              <Suspense
-                fallback={
-                  <p className="grid h-64 place-items-center rounded-2xl border border-slate-200 text-sm text-slate-500">
-                    <span className="aparece-si-tarda">Cargando el mapa…</span>
+              <Contencion
+                reemplazo={
+                  <p className="grid h-24 place-items-center rounded-2xl border border-slate-200 text-sm text-slate-500">
+                    No se pudo abrir el mapa. Buscá tu dirección arriba.
                   </p>
                 }
               >
-                <Mapa
-                  sucursales={enMapa}
-                  elegida={queEnvia?.id ?? null}
-                  punto={punto}
-                  onMoverPunto={marcar}
-                />
-              </Suspense>
+                <Suspense
+                  fallback={
+                    <p className="grid h-64 place-items-center rounded-2xl border border-slate-200 text-sm text-slate-500">
+                      <span className="aparece-si-tarda">
+                        Cargando el mapa…
+                      </span>
+                    </p>
+                  }
+                >
+                  <Mapa
+                    sucursales={enMapa}
+                    elegida={queEnvia?.id ?? null}
+                    punto={punto}
+                    onMoverPunto={marcar}
+                  />
+                </Suspense>
+              </Contencion>
               <p className="text-xs text-slate-500">
                 {punto
                   ? "Si el punto azul no está justo en tu casa, tocá el mapa o arrastralo."
@@ -476,14 +487,16 @@ export function PanelEntrega({
                 })}
               </ul>
               {enMapa.length ? (
-                <Suspense fallback={null}>
-                  <Mapa
-                    alto="h-56"
-                    sucursales={enMapa}
-                    elegida={eleccion?.sucursalId ?? null}
-                    punto={punto}
-                  />
-                </Suspense>
+                <Contencion reemplazo={null}>
+                  <Suspense fallback={null}>
+                    <Mapa
+                      alto="h-56"
+                      sucursales={enMapa}
+                      elegida={eleccion?.sucursalId ?? null}
+                      punto={punto}
+                    />
+                  </Suspense>
+                </Contencion>
               ) : null}
             </>
           )}

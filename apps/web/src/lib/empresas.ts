@@ -221,10 +221,19 @@ const PALABRAS: readonly (readonly [RegExp, string])[] = [
   [/\blaboratorios ocultos\b/g, "marcas ocultas"],
   [/\bLaboratorio completo\b/g, "Marca completa"],
   [/\bLaboratorios más vendidos\b/g, "Marcas más vendidas"],
+  [/\bLaboratorio nuevo\b/g, "Marca nueva"],
+  [/\bLaboratorio editado\b/g, "Marca editada"],
+  [/\bLaboratorio eliminado\b/g, "Marca eliminada"],
   [/\bLaboratorio/g, "Marca"],
   [/\blaboratorio/g, "marca"],
   [/, droga o /g, " o "],
   [/\bdroga, /g, ""],
+  // Una droguería es a quien le compra una farmacia (SISTEMA-216).
+  [/\blas droguerías\b/g, "los proveedores"],
+  [/\bla droguería\b/g, "el proveedor"],
+  [/\bdroguería\b/g, "proveedor"],
+  [/\bDroguería del Sud\b/g, "Distribuidora del Sud"],
+  [/\bDroguería\b/g, "Proveedor"],
 ];
 
 /**
@@ -242,6 +251,15 @@ const TEXTOS_COMUNES: Readonly<Record<string, string>> = {
   "Páginas de medicamentos sin actualización automática":
     "Páginas de productos sin actualización automática",
   "Buscador de medicamentos": "Buscador de productos",
+  "Base de medicamentos": "Base de productos",
+  "Precios de medicamentos sin actualizar": "Precios de la base sin actualizar",
+  "No está en la base de medicamentos.": "No está en la base de productos.",
+  "El código coincide con varios medicamentos: elegí uno.":
+    "El código coincide con varios productos: elegí uno.",
+  "No tiene código de barras ni está en la base de medicamentos: poné el precio de venta para crearlo.":
+    "No tiene código de barras ni está en la base: poné el precio de venta para crearlo.",
+  "No se detectaron renglones. Revisá el texto reconocido; no se cargó ningún medicamento.":
+    "No se detectaron renglones. Revisá el texto reconocido; no se cargó ningún producto.",
   "Nombre del medicamento": "Nombre del producto",
   "Resultados de nuestra base de medicamentos guardada en la PC":
     "Resultados de nuestra base de productos guardada en la PC",

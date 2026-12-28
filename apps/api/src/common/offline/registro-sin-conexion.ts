@@ -108,9 +108,59 @@ export async function operacionYaRegistrada(
     previa.requestHash !== contexto.requestHash
   )
     throw new ConflictException(
-      "Esta operación sin conexión ya se registró con otros datos.",
+      "Esta operación ya se registró con otros datos.",
     );
   return { entityId: previa.entityId, offlineIssues: previa.issues };
+}
+
+/** Una operación hecha con conexión no viene de la bandeja de ninguna PC. */
+const HECHA_EN_LINEA = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * Operación hecha **con** conexión que trae su clave (SISTEMA-216). Si se corta
+ * internet justo después de guardarla, la PC no se entera: la vuelve a mandar,
+ * o la deja en su bandeja y la manda como hecha sin conexión, con la misma
+ * clave. Queda en el mismo registro que las de sin conexión, así que llegue
+ * como llegue se aplica una sola vez.
+ *
+ * `kind` y `negocio` tienen que ser los mismos que arma la operación sin
+ * conexión equivalente: de ahí sale la huella que las reconoce.
+ */
+export async function unaSolaVezConClave<T>(
+  tx: Prisma.TransactionClient,
+  datos: {
+    clave: string | undefined;
+    kind: string;
+    negocio: unknown;
+    organizationId: string;
+    branchId: string;
+    actorId: string;
+  },
+  hacer: () => Promise<{ entityId: string | null; resultado: T }>,
+  /** Lo que se contesta cuando ya estaba hecha. */
+  repetida: (entityId: string | null) => Promise<T>,
+): Promise<T> {
+  const { clave, kind, negocio, ...alcance } = datos;
+  if (!clave) return (await hacer()).resultado;
+  // Dos envíos iguales a la vez: el segundo espera y encuentra la primera.
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`operacion:${clave}`}, 0))`;
+  const contexto: ContextoSinConexion = {
+    operationId: clave,
+    kind,
+    occurredAt: new Date(),
+    deviceId: HECHA_EN_LINEA,
+    requestHash: huellaSinConexion(negocio),
+    avisos: [],
+  };
+  const previa = await operacionYaRegistrada(
+    tx,
+    alcance.organizationId,
+    contexto,
+  );
+  if (previa) return repetida(previa.entityId);
+  const { entityId, resultado } = await hacer();
+  await guardarOperacionSinConexion(tx, contexto, { ...alcance, entityId });
+  return resultado;
 }
 
 /** Guarda la operación, sus avisos y quién la reenvió, dentro de `tx`. */

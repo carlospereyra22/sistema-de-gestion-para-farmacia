@@ -164,7 +164,7 @@ import {
   splitTargetOptions,
   splittableLots,
 } from "./lib/split-boxes";
-import { dashboardMetrics } from "./lib/dashboard-metrics";
+import { dashboardMetrics, metricasVisibles } from "./lib/dashboard-metrics";
 import { getEffectivePrices } from "./lib/price-lists-api";
 import { AccountMenu } from "./account-menu";
 import { BotonEncabezado } from "./boton-encabezado";
@@ -282,6 +282,7 @@ import {
   DashboardOverview,
 } from "./dashboard-overview";
 import { DashboardWelcome, DashboardDate } from "./dashboard-welcome";
+import { Contencion } from "./contencion";
 import { PantallaDeFondo } from "./pantalla-de-fondo";
 import {
   enFondo,
@@ -415,6 +416,7 @@ import {
   type SalesPaymentMethod,
   type SalesShortcut,
 } from "./lib/sales-shortcuts";
+import { aplicarCampoEnEdicion } from "./lib/campo-en-edicion";
 import { cashAmountDraft } from "./lib/sale-quick-amounts";
 import { SaleCurrentPanel } from "./sale-current-panel";
 import { SalePoints } from "./sale-points";
@@ -821,7 +823,8 @@ export function WorkspaceShell({
   // catálogo o lo configura.
   const puedeVerMensajes =
     catalogoHabilitado &&
-    (permissionCodes.includes("SALE_READ") ||
+    // Los mismos que pide la API (catalogo-chat.service.ts).
+    (permissionCodes.includes("PREVENTA_MANAGE") ||
       permissionCodes.includes("CATALOGO_ONLINE_MANAGE"));
   const mensajesSinLeer = useMensajesSinLeer(
     accessToken,
@@ -1624,6 +1627,7 @@ export function WorkspaceShell({
     canOpenView("Listas de precios", permissionCodes);
   const veListas = canOpenView("Listas de precios", permissionCodes);
   const administraCatalogo = permissionCodes.includes("CATALOG_MANAGE");
+  const leeProveedores = permissionCodes.includes("PARTY_READ");
   useEffect(() => {
     if (
       !enLinea ||
@@ -1645,7 +1649,9 @@ export function WorkspaceShell({
                 ).then((opciones) => {
                   memoria.opciones ??= opciones;
                 }),
-                getParties(accessToken, organizationId, "suppliers"),
+                ...(leeProveedores
+                  ? [getParties(accessToken, organizationId, "suppliers")]
+                  : []),
               ]
             : []),
           // Listas de precios (SISTEMA-80).
@@ -1668,6 +1674,7 @@ export function WorkspaceShell({
     veProductos,
     veListas,
     administraCatalogo,
+    leeProveedores,
     accessToken,
     organizationId,
     memoria,
@@ -2821,6 +2828,8 @@ export function WorkspaceShell({
                 >
                   <Home
                     canReadReports={permissionCodes.includes("REPORT_READ")}
+                    canReadSales={permissionCodes.includes("SALE_READ")}
+                    canReadCash={permissionCodes.includes("CASH_READ")}
                     key={`home:${organizationId}:${branchId}`}
                     active={view === "Inicio"}
                     branchName={
@@ -2861,62 +2870,70 @@ export function WorkspaceShell({
               </div>
             ) : null}
             {ready && view === "Productos" ? (
-              <Products
-                key={`products:${organizationId}:${branchId}`}
-                knownProducts={organizationProducts}
-                branchId={branchId}
-                branchName={
-                  branches.find((item) => item.id === branchId)?.name ??
-                  "la sucursal seleccionada"
-                }
-                token={accessToken!}
-                organizationId={organizationId!}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                canManage={administraCatalogo}
-                canSeeCosts={permissionCodes.includes("COST_READ")}
-                puedeCambiarMinimos={permissionCodes.includes(
-                  "INVENTORY_MANAGE",
-                )}
-                puedeCargarStock={permissionCodes.includes("INVENTORY_MANAGE")}
-                puedeCrearProveedor={permissionCodes.includes(
-                  "SUPPLIER_MANAGE",
-                )}
-                puedeCambiarPrecios={permissionCodes.includes("CATALOG_PRICE")}
-                onCreateOffer={
-                  permissionCodes.includes("OFFER_MANAGE")
-                    ? (producto) => {
-                        setOfertaParaProducto(producto);
-                        setPage("Ofertas");
-                      }
-                    : undefined
-                }
-                done={() => void refresh()}
-                error={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Products
+                  key={`products:${organizationId}:${branchId}`}
+                  knownProducts={organizationProducts}
+                  branchId={branchId}
+                  branchName={
+                    branches.find((item) => item.id === branchId)?.name ??
+                    "la sucursal seleccionada"
+                  }
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  canManage={administraCatalogo}
+                  canSeeCosts={permissionCodes.includes("COST_READ")}
+                  puedeCambiarMinimos={permissionCodes.includes(
+                    "INVENTORY_MANAGE",
+                  )}
+                  puedeCargarStock={permissionCodes.includes(
+                    "INVENTORY_MANAGE",
+                  )}
+                  puedeCrearProveedor={permissionCodes.includes(
+                    "SUPPLIER_MANAGE",
+                  )}
+                  puedeCambiarPrecios={permissionCodes.includes(
+                    "CATALOG_PRICE",
+                  )}
+                  onCreateOffer={
+                    permissionCodes.includes("OFFER_MANAGE")
+                      ? (producto) => {
+                          setOfertaParaProducto(producto);
+                          setPage("Ofertas");
+                        }
+                      : undefined
+                  }
+                  done={() => void refresh()}
+                  error={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Catálogo online" ? (
-              <CatalogoOnlineWorkspace
-                key={`catalogo:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branches={branches}
-                canSeeOrders={permissionCodes.includes("SALE_READ")}
-                canManageOrders={permissionCodes.includes("SALE_MANAGE")}
-                canConfigure={permissionCodes.includes(
-                  "CATALOGO_ONLINE_MANAGE",
-                )}
-                verTodasLasSucursales={permissionCodes.includes(
-                  "CATALOGO_TODAS_SUCURSALES",
-                )}
-                juegosHabilitados={juegosHabilitados}
-                canSeeMessages={puedeVerMensajes}
-                mensajesSinLeer={mensajesSinLeer.chats}
-                irAMensajes={irAMensajes}
-                onIrAMensajesUsado={usarIrAMensajes}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <CatalogoOnlineWorkspace
+                  key={`catalogo:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branches={branches}
+                  canSeeOrders={permissionCodes.includes("SALE_READ")}
+                  canManageOrders={permissionCodes.includes("SALE_MANAGE")}
+                  canConfigure={permissionCodes.includes(
+                    "CATALOGO_ONLINE_MANAGE",
+                  )}
+                  verTodasLasSucursales={permissionCodes.includes(
+                    "CATALOGO_TODAS_SUCURSALES",
+                  )}
+                  juegosHabilitados={juegosHabilitados}
+                  canSeeMessages={puedeVerMensajes}
+                  mensajesSinLeer={mensajesSinLeer.chats}
+                  irAMensajes={irAMensajes}
+                  onIrAMensajesUsado={usarIrAMensajes}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {/* Mensaje nuevo de una farmacia (DRO-39). */}
             {mensajesSinLeer.aviso ? (
@@ -2938,78 +2955,86 @@ export function WorkspaceShell({
               />
             ) : null}
             {ready && view === "Preventa" ? (
-              <PreventaWorkspace
-                key={`preventa:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branches={branches}
-                movil={false}
-                onAbrirMovil={onAbrirPreventaMovil}
-                nuevoPedidoPara={pedidoDelAsistente}
-                onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <PreventaWorkspace
+                  key={`preventa:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branches={branches}
+                  movil={false}
+                  onAbrirMovil={onAbrirPreventaMovil}
+                  nuevoPedidoPara={pedidoDelAsistente}
+                  onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Pedidos" ? (
-              <PedidosModulo
-                key={`pedidos:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branches={branches}
-                verTodasLasSucursales={permissionCodes.includes(
-                  "CATALOGO_TODAS_SUCURSALES",
-                )}
-                pestana={pestanaPedidos}
-                onPestana={(pestana) => {
-                  setPestanaPedidos(pestana);
-                  // La dirección queda en Pedidos aunque viniera de un módulo.
-                  if (location.view !== "Pedidos") setPage("Pedidos");
-                }}
-                acceso={accesoPedidos}
-                canManageCatalog={permissionCodes.includes("SALE_MANAGE")}
-                preventaParaEditar={preventaParaEditar}
-                onEditarPreventa={setPreventaParaEditar}
-                onAbrirPreventaMovil={onAbrirPreventaMovil}
-                juegosHabilitados={juegosHabilitados}
-                nuevoPedidoPara={pedidoDelAsistente}
-                onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
-                mensajes={{
-                  puedeVer: puedeVerMensajes,
-                  sinLeer: mensajesSinLeer.chats,
-                  ir: irAMensajes,
-                  onIrUsado: usarIrAMensajes,
-                }}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <PedidosModulo
+                  key={`pedidos:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branches={branches}
+                  verTodasLasSucursales={permissionCodes.includes(
+                    "CATALOGO_TODAS_SUCURSALES",
+                  )}
+                  pestana={pestanaPedidos}
+                  onPestana={(pestana) => {
+                    setPestanaPedidos(pestana);
+                    // La dirección queda en Pedidos aunque viniera de un módulo.
+                    if (location.view !== "Pedidos") setPage("Pedidos");
+                  }}
+                  acceso={accesoPedidos}
+                  canManageCatalog={permissionCodes.includes("SALE_MANAGE")}
+                  preventaParaEditar={preventaParaEditar}
+                  onEditarPreventa={setPreventaParaEditar}
+                  onAbrirPreventaMovil={onAbrirPreventaMovil}
+                  juegosHabilitados={juegosHabilitados}
+                  nuevoPedidoPara={pedidoDelAsistente}
+                  onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
+                  mensajes={{
+                    puedeVer: puedeVerMensajes,
+                    sinLeer: mensajesSinLeer.chats,
+                    ir: irAMensajes,
+                    onIrUsado: usarIrAMensajes,
+                  }}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Ofertas" ? (
-              <OfertasWorkspace
-                key={`ofertas:${organizationId}:${branchId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                branches={branches}
-                products={organizationProducts}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                canManage={permissionCodes.includes("OFFER_MANAGE")}
-                canSeeCosts={permissionCodes.includes("COST_READ")}
-                crearPara={ofertaParaProducto}
-                onCrearParaUsado={limpiarOfertaParaProducto}
-                ofertaNueva={ofertaDelAsistente}
-                onOfertaNuevaUsada={limpiarOfertaDelAsistente}
-                catalogoHabilitado={catalogoHabilitado}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <OfertasWorkspace
+                  key={`ofertas:${organizationId}:${branchId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  branches={branches}
+                  products={organizationProducts}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  canManage={permissionCodes.includes("OFFER_MANAGE")}
+                  canSeeCosts={permissionCodes.includes("COST_READ")}
+                  crearPara={ofertaParaProducto}
+                  onCrearParaUsado={limpiarOfertaParaProducto}
+                  ofertaNueva={ofertaDelAsistente}
+                  onOfertaNuevaUsada={limpiarOfertaDelAsistente}
+                  catalogoHabilitado={catalogoHabilitado}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Categorías y laboratorios" ? (
-              <CatalogOptionsManager
-                key={`catalog-options:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                puedeAdministrar={administraCatalogo}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <CatalogOptionsManager
+                  key={`catalog-options:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  puedeAdministrar={administraCatalogo}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready ? (
               <PriceListsWorkspace
@@ -3034,55 +3059,63 @@ export function WorkspaceShell({
               />
             ) : null}
             {ready && view === "Listas de precios" && listEditingProduct ? (
-              <Products
-                key={`${branchId}:${listEditingProduct.id}`}
-                branchId={branchId}
-                branchName={
-                  branches.find((item) => item.id === branchId)?.name ??
-                  "la sucursal seleccionada"
-                }
-                token={accessToken!}
-                organizationId={organizationId!}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                initialProduct={listEditingProduct}
-                onEditorClose={() => setListEditingProduct(undefined)}
-                done={() => void refresh()}
-                error={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Products
+                  key={`${branchId}:${listEditingProduct.id}`}
+                  branchId={branchId}
+                  branchName={
+                    branches.find((item) => item.id === branchId)?.name ??
+                    "la sucursal seleccionada"
+                  }
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  initialProduct={listEditingProduct}
+                  onEditorClose={() => setListEditingProduct(undefined)}
+                  done={() => void refresh()}
+                  error={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Inventario" ? (
-              <Inventory
-                key={`inventory:${organizationId}:${branchId}`}
-                inicio={inicioInventario}
-                colaDelAsistente={colaDelAsistente}
-                datoDeLaCola={datoDeLaCola}
-                onPosicionCola={moverColaDelAsistente}
-                puedeAjustar={permissionCodes.includes("INVENTORY_ADJUST")}
-                puedeRegistrarDeuda={permissionCodes.includes("PAYABLE_MANAGE")}
-                onCuentasPorPagar={
-                  puedeVer("Cuentas por pagar")
-                    ? (deudaId) => {
-                        if (deudaId)
-                          setPayableInvoice({ id: deudaId, conNota: false });
-                        setPage("Cuentas por pagar");
-                      }
-                    : undefined
-                }
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                done={() => void refresh()}
-                error={setMessage}
-                onPurchase={(id) => {
-                  setInitialPurchaseId(id);
-                  setPage("Compras");
-                }}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Inventory
+                  key={`inventory:${organizationId}:${branchId}`}
+                  inicio={inicioInventario}
+                  colaDelAsistente={colaDelAsistente}
+                  datoDeLaCola={datoDeLaCola}
+                  onPosicionCola={moverColaDelAsistente}
+                  puedeAjustar={permissionCodes.includes("INVENTORY_ADJUST")}
+                  puedeMover={permissionCodes.includes("INVENTORY_MANAGE")}
+                  veProveedores={permissionCodes.includes("PARTY_READ")}
+                  puedeRegistrarDeuda={permissionCodes.includes(
+                    "PAYABLE_MANAGE",
+                  )}
+                  onCuentasPorPagar={
+                    puedeVer("Cuentas por pagar")
+                      ? (deudaId) => {
+                          if (deudaId)
+                            setPayableInvoice({ id: deudaId, conNota: false });
+                          setPage("Cuentas por pagar");
+                        }
+                      : undefined
+                  }
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  done={() => void refresh()}
+                  error={setMessage}
+                  onPurchase={(id) => {
+                    setInitialPurchaseId(id);
+                    setPage("Compras");
+                  }}
+                />
+              </Contencion>
             ) : null}
             {ready && (view === "Ventas" || salesVisited) ? (
               <PantallaDeFondo
@@ -3098,6 +3131,8 @@ export function WorkspaceShell({
                     fiado: permissionCodes.includes("SALE_ACCOUNT"),
                     anular: permissionCodes.includes("SALE_CANCEL"),
                     devolver: permissionCodes.includes("SALE_RETURN"),
+                    clientes: permissionCodes.includes("PARTY_READ"),
+                    cuentas: permissionCodes.includes("ACCOUNT_READ"),
                   }}
                   userKey={email}
                   allowWithoutSession={allowWithoutSession}
@@ -3124,6 +3159,7 @@ export function WorkspaceShell({
                     branches.find((item) => item.id === branchId)?.name ?? ""
                   }
                   puntosHabilitados={puntosHabilitados}
+                  catalogoHabilitado={catalogoHabilitado}
                   premiosHabilitados={Boolean(
                     catalogoHabilitado && juegosHabilitados,
                   )}
@@ -3186,104 +3222,115 @@ export function WorkspaceShell({
               </PantallaDeFondo>
             ) : null}
             {ready && view === "Clientes" ? (
-              <CustomersWorkspace
-                key={`customers:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                puntos={
-                  puntosHabilitados
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <CustomersWorkspace
+                  key={`customers:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  puntos={
+                    puntosHabilitados
+                      ? {
+                          puedeAjustar:
+                            permissionCodes.includes("POINTS_MANAGE"),
+                        }
+                      : undefined
+                  }
+                  altaDelAsistente={clienteDelAsistente}
+                  onAltaDelAsistenteUsada={limpiarClienteDelAsistente}
+                  products={products}
+                  {...(puedeVer("Mascotas")
                     ? {
-                        puedeAjustar: permissionCodes.includes("POINTS_MANAGE"),
-                      }
-                    : undefined
-                }
-                altaDelAsistente={clienteDelAsistente}
-                onAltaDelAsistenteUsada={limpiarClienteDelAsistente}
-                products={products}
-                {...(puedeVer("Mascotas")
-                  ? {
-                      onVerMascota: (id: string) => {
-                        setMascotaParaVer(id);
-                        setPage("Mascotas");
-                      },
-                    }
-                  : {})}
-                {...(puedeVer("Trabajos")
-                  ? {
-                      optica: {
-                        ...(branchId ? { branchId } : {}),
-                        empresa: nombreParaImprimir,
-                        veCostos: permissionCodes.includes("COST_READ"),
-                        onAbrirTrabajo: (id: string) => {
-                          setTrabajoParaVer(id);
-                          setPage("Trabajos");
+                        onVerMascota: (id: string) => {
+                          setMascotaParaVer(id);
+                          setPage("Mascotas");
                         },
-                      },
-                    }
-                  : {})}
-              />
+                      }
+                    : {})}
+                  {...(puedeVer("Trabajos")
+                    ? {
+                        optica: {
+                          ...(branchId ? { branchId } : {}),
+                          empresa: nombreParaImprimir,
+                          veCostos: permissionCodes.includes("COST_READ"),
+                          onAbrirTrabajo: (id: string) => {
+                            setTrabajoParaVer(id);
+                            setPage("Trabajos");
+                          },
+                        },
+                      }
+                    : {})}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Trabajos" ? (
-              <TrabajosWorkspace
-                key={`trabajos:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                {...(branchId ? { branchId } : {})}
-                sucursal={
-                  branches.find((item) => item.id === branchId)?.name ?? ""
-                }
-                empresa={nombreParaImprimir}
-                veCostos={permissionCodes.includes("COST_READ")}
-                administra={permissionCodes.includes("ORGANIZATION_MANAGE")}
-                {...(trabajoParaVer ? { trabajoInicial: trabajoParaVer } : {})}
-                onTrabajoInicialUsado={limpiarTrabajoParaVer}
-                {...(permissionCodes.includes("SALE_MANAGE") &&
-                puedeVer("Ventas")
-                  ? {
-                      onCobrar: (trabajo: CobroParaVentas) => {
-                        // Una venta a medio armar no se pisa ni se mezcla.
-                        if (pendingSale)
-                          return setMessage(
-                            "Hay una venta sin terminar en Ventas. Cobrala o vaciala y volvé a cobrar el trabajo.",
-                          );
-                        setVentaDelAsistente({
-                          clienteId: trabajo.clienteId,
-                          renglones: [],
-                          avisos: [],
-                          trabajo,
-                        });
-                        setSalesScreen("pos");
-                        setPage("Ventas");
-                      },
-                    }
-                  : {})}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <TrabajosWorkspace
+                  key={`trabajos:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  {...(branchId ? { branchId } : {})}
+                  sucursal={
+                    branches.find((item) => item.id === branchId)?.name ?? ""
+                  }
+                  empresa={nombreParaImprimir}
+                  veCostos={permissionCodes.includes("COST_READ")}
+                  administra={permissionCodes.includes("ORGANIZATION_MANAGE")}
+                  {...(trabajoParaVer
+                    ? { trabajoInicial: trabajoParaVer }
+                    : {})}
+                  onTrabajoInicialUsado={limpiarTrabajoParaVer}
+                  {...(permissionCodes.includes("SALE_MANAGE") &&
+                  puedeVer("Ventas")
+                    ? {
+                        onCobrar: (trabajo: CobroParaVentas) => {
+                          // Una venta a medio armar no se pisa ni se mezcla.
+                          if (pendingSale)
+                            return setMessage(
+                              "Hay una venta sin terminar en Ventas. Cobrala o vaciala y volvé a cobrar el trabajo.",
+                            );
+                          setVentaDelAsistente({
+                            clienteId: trabajo.clienteId,
+                            renglones: [],
+                            avisos: [],
+                            trabajo,
+                          });
+                          setSalesScreen("pos");
+                          setPage("Ventas");
+                        },
+                      }
+                    : {})}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Mascotas" ? (
-              <MascotasWorkspace
-                key={`mascotas:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                {...(mascotaParaVer ? { mascotaInicial: mascotaParaVer } : {})}
-                onMascotaInicialUsada={limpiarMascotaParaVer}
-                empresa={nombreParaImprimir}
-                {...(permissionCodes.includes("SALE_MANAGE") &&
-                puedeVer("Ventas")
-                  ? {
-                      onCobrar: (clienteId: string) => {
-                        setVentaDelAsistente({
-                          clienteId,
-                          renglones: [],
-                          avisos: [],
-                        });
-                        setSalesScreen("pos");
-                        setPage("Ventas");
-                      },
-                    }
-                  : {})}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <MascotasWorkspace
+                  key={`mascotas:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  {...(mascotaParaVer
+                    ? { mascotaInicial: mascotaParaVer }
+                    : {})}
+                  onMascotaInicialUsada={limpiarMascotaParaVer}
+                  empresa={nombreParaImprimir}
+                  {...(permissionCodes.includes("SALE_MANAGE") &&
+                  puedeVer("Ventas")
+                    ? {
+                        onCobrar: (clienteId: string) => {
+                          setVentaDelAsistente({
+                            clienteId,
+                            renglones: [],
+                            avisos: [],
+                          });
+                          setSalesScreen("pos");
+                          setPage("Ventas");
+                        },
+                      }
+                    : {})}
+                />
+              </Contencion>
             ) : null}
             {ready &&
             (view === "Cuentas corrientes" ||
@@ -3412,137 +3459,151 @@ export function WorkspaceShell({
               />
             ) : null}
             {ready && view === "Administración" ? (
-              <Administration
-                key={`administracion:${administrationTab}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                initialTab={administrationTab}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Administration
+                  key={`administracion:${administrationTab}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  initialTab={administrationTab}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Tesorería" ? (
-              <TesoreriaWorkspace
-                key={`tesoreria:${email}:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                permissionCodes={permissionCodes}
-                onIrACaja={
-                  canOpenView("Caja", permissionCodes)
-                    ? () => volverA("Caja")
-                    : undefined
-                }
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <TesoreriaWorkspace
+                  key={`tesoreria:${email}:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  permissionCodes={permissionCodes}
+                  onIrACaja={
+                    canOpenView("Caja", permissionCodes)
+                      ? () => volverA("Caja")
+                      : undefined
+                  }
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Contabilidad" ? (
-              <ContabilidadWorkspace
-                key={`contabilidad:${email}:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                permissionCodes={permissionCodes}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <ContabilidadWorkspace
+                  key={`contabilidad:${email}:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  permissionCodes={permissionCodes}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Cuentas por pagar" ? (
-              <SupplierPayablesWorkspace
-                key={`payables:${email}:${organizationId}:${branchId}:${JSON.stringify(permissionCodes)}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                branchName={
-                  branches.find((b) => b.id === branchId)?.name ??
-                  "Sucursal actual"
-                }
-                userKey={email}
-                initialPurchaseId={payablePurchaseId}
-                onInitialConsumed={consumePayablePurchase}
-                initialInvoice={payableInvoice}
-                onInitialInvoiceConsumed={consumePayableInvoice}
-                onPurchase={(id) => {
-                  setInitialPurchaseId(id);
-                  setPage("Compras");
-                }}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <SupplierPayablesWorkspace
+                  key={`payables:${email}:${organizationId}:${branchId}:${JSON.stringify(permissionCodes)}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  branchName={
+                    branches.find((b) => b.id === branchId)?.name ??
+                    "Sucursal actual"
+                  }
+                  userKey={email}
+                  initialPurchaseId={payablePurchaseId}
+                  onInitialConsumed={consumePayablePurchase}
+                  initialInvoice={payableInvoice}
+                  onInitialInvoiceConsumed={consumePayableInvoice}
+                  onPurchase={(id) => {
+                    setInitialPurchaseId(id);
+                    setPage("Compras");
+                  }}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Compras" ? (
-              <PurchasesWorkspace
-                key={`purchases:${email}:${organizationId}:${branchId}`}
-                inicio={inicioCompras}
-                facturaDelAsistente={facturaDelAsistente}
-                onFacturaDelAsistenteUsada={limpiarFacturaDelAsistente}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                toolbarTarget={purchaseToolbarTarget}
-                branchName={
-                  branches.find((b) => b.id === branchId)?.name ??
-                  "Sucursal actual"
-                }
-                branches={branches}
-                userKey={email}
-                canBuy={permissionCodes.includes("PURCHASE_MANAGE")}
-                canReceiveGoods={permissionCodes.includes("PURCHASE_RECEIVE")}
-                canRegisterDebt={permissionCodes.includes("PAYABLE_MANAGE")}
-                stockLots={stock}
-                onChanged={() => void refresh()}
-                initialPurchaseId={initialPurchaseId}
-                onInitialConsumed={consumeInitialPurchase}
-                onCreateProduct={createProductForPurchase}
-                onRegisterDebt={(id) => {
-                  setPayablePurchaseId(id);
-                  setPage("Cuentas por pagar");
-                }}
-                onCreditNote={(invoiceId) => {
-                  setPayableInvoice({ id: invoiceId, conNota: true });
-                  setPage("Cuentas por pagar");
-                }}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <PurchasesWorkspace
+                  key={`purchases:${email}:${organizationId}:${branchId}`}
+                  inicio={inicioCompras}
+                  facturaDelAsistente={facturaDelAsistente}
+                  onFacturaDelAsistenteUsada={limpiarFacturaDelAsistente}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  toolbarTarget={purchaseToolbarTarget}
+                  branchName={
+                    branches.find((b) => b.id === branchId)?.name ??
+                    "Sucursal actual"
+                  }
+                  branches={branches}
+                  userKey={email}
+                  canBuy={permissionCodes.includes("PURCHASE_MANAGE")}
+                  canReceiveGoods={permissionCodes.includes("PURCHASE_RECEIVE")}
+                  canRegisterDebt={permissionCodes.includes("PAYABLE_MANAGE")}
+                  stockLots={stock}
+                  onChanged={() => void refresh()}
+                  initialPurchaseId={initialPurchaseId}
+                  onInitialConsumed={consumeInitialPurchase}
+                  onCreateProduct={createProductForPurchase}
+                  onRegisterDebt={(id) => {
+                    setPayablePurchaseId(id);
+                    setPage("Cuentas por pagar");
+                  }}
+                  onCreditNote={(invoiceId) => {
+                    setPayableInvoice({ id: invoiceId, conNota: true });
+                    setPage("Cuentas por pagar");
+                  }}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Compras" && purchaseNewProduct ? (
-              <Products
-                key={`purchase-product:${purchaseNewProduct.key}`}
-                branchId={branchId}
-                branchName={
-                  branches.find((item) => item.id === branchId)?.name ??
-                  "la sucursal seleccionada"
-                }
-                token={accessToken!}
-                organizationId={organizationId!}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                initialNewProduct={purchaseNewProduct.draft}
-                onSaved={(id) => purchaseNewProduct.resolve(id)}
-                onEditorClose={() => {
-                  purchaseNewProduct.resolve();
-                  setPurchaseNewProduct(undefined);
-                }}
-                done={() => void refresh()}
-                error={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Products
+                  key={`purchase-product:${purchaseNewProduct.key}`}
+                  branchId={branchId}
+                  branchName={
+                    branches.find((item) => item.id === branchId)?.name ??
+                    "la sucursal seleccionada"
+                  }
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  initialNewProduct={purchaseNewProduct.draft}
+                  onSaved={(id) => purchaseNewProduct.resolve(id)}
+                  onEditorClose={() => {
+                    purchaseNewProduct.resolve();
+                    setPurchaseNewProduct(undefined);
+                  }}
+                  done={() => void refresh()}
+                  error={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Transferencias" ? (
-              <Transferencias
-                toolbarTarget={transferToolbarTarget}
-                key={`transferencias:${organizationId}:${branchId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                branches={branches}
-                products={operationalProducts}
-                revisionDeDatos={revisionDeDatos}
-                sharedProducts={organizationProducts}
-                stock={stock}
-                alcance={alcance}
-                sePuedePreparar={vistaHabilitada(
-                  "Transferencias",
-                  empresas.modulosApagados,
-                  empresas.rubro,
-                )}
-                veCostos={permissionCodes.includes("COST_READ")}
-                done={() => void refresh()}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Transferencias
+                  toolbarTarget={transferToolbarTarget}
+                  key={`transferencias:${organizationId}:${branchId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  branches={branches}
+                  products={operationalProducts}
+                  revisionDeDatos={revisionDeDatos}
+                  sharedProducts={organizationProducts}
+                  stock={stock}
+                  alcance={alcance}
+                  sePuedePreparar={vistaHabilitada(
+                    "Transferencias",
+                    empresas.modulosApagados,
+                    empresas.rubro,
+                  )}
+                  veCostos={permissionCodes.includes("COST_READ")}
+                  done={() => void refresh()}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready &&
             (view === "Reportes" || visitedReportsScope === organizationId) ? (
@@ -3622,11 +3683,15 @@ function Home({
   cajaLeida,
   onNavigate,
   canReadCatalog,
+  canReadSales,
+  canReadCash,
   onVender,
 }: {
   active: boolean;
   canReadReports: boolean;
   canReadCatalog: boolean;
+  canReadSales: boolean;
+  canReadCash: boolean;
   /** Lleva un producto del buscador a Ventas; sin él no puede vender. */
   onVender?: (productId: string) => void;
   branchName: string;
@@ -3733,7 +3798,7 @@ function Home({
     number
   > | null>(null);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !canReadCatalog) return;
     let current = true;
     void metricasDeProductos(token, organizationId, branchId)
       .then((valor) => {
@@ -3745,7 +3810,15 @@ function Home({
     return () => {
       current = false;
     };
-  }, [active, token, organizationId, branchId, revisionDeStock, memoria]);
+  }, [
+    active,
+    canReadCatalog,
+    token,
+    organizationId,
+    branchId,
+    revisionDeStock,
+    memoria,
+  ]);
   const minimoDe = useMinimoDe();
   // Sin respuesta ni copia armada todavía no se sabe: "—" y no "Sin productos"
   // (SISTEMA-194).
@@ -3891,26 +3964,33 @@ function Home({
           </div>
         )}
         <DashboardOverview
-          metrics={dashboardMetrics(summary, session, cajaLeida)}
+          metrics={metricasVisibles(
+            dashboardMetrics(summary, session, cajaLeida),
+            { reportes: canReadReports, caja: canReadCash },
+          )}
           salesTrend={summary?.salesTrend}
           loading={summaryLoading}
         />
         <div
-          className="dashboard-entrada grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]"
+          className={`dashboard-entrada grid gap-3 ${canReadCatalog && canReadSales ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]" : ""}`}
           style={{ "--orden": 8 } as CSSProperties}
         >
-          <DashboardInventoryAlerts
-            counts={alertasDeInventario}
-            onNavigate={onNavigate}
-          />
-          <DashboardRecentSales
-            active={active}
-            token={token}
-            organizationId={organizationId}
-            branchId={branchId}
-            onOpenHistory={onOpenSalesHistory}
-            skeleton={enLinea}
-          />
+          {canReadCatalog ? (
+            <DashboardInventoryAlerts
+              counts={alertasDeInventario}
+              onNavigate={onNavigate}
+            />
+          ) : null}
+          {canReadSales ? (
+            <DashboardRecentSales
+              active={active}
+              token={token}
+              organizationId={organizationId}
+              branchId={branchId}
+              onOpenHistory={onOpenSalesHistory}
+              skeleton={enLinea}
+            />
+          ) : null}
         </div>
       </div>
     );
@@ -4053,6 +4133,8 @@ function Inventory({
   datoDeLaCola,
   onPosicionCola,
   puedeAjustar = true,
+  puedeMover = true,
+  veProveedores = true,
   puedeRegistrarDeuda = false,
   onCuentasPorPagar,
 }: {
@@ -4065,6 +4147,10 @@ function Inventory({
   inicio: InicioInventario;
   /** Ajustar stock con su propio permiso (SISTEMA-152). */
   puedeAjustar?: boolean;
+  /** Recibir, devolver y abrir cajas (INVENTORY_MANAGE, SISTEMA-216). */
+  puedeMover?: boolean;
+  /** Sin PARTY_READ la API no da los proveedores: no se piden. */
+  veProveedores?: boolean;
   token: string;
   organizationId: string;
   branchId: string;
@@ -4373,9 +4459,18 @@ function Inventory({
     "inventario.recibir.producto",
     "",
   );
-  const [inventoryMode, setInventoryMode] = useEnPantalla<
+  const [modoElegido, setInventoryMode] = useEnPantalla<
     "receive" | "adjust" | "return"
   >("inventario.modo", "receive");
+  // Sólo lo que la persona puede hacer; la API lo vuelve a controlar.
+  const modos = [
+    ...(puedeMover ? [["receive", "Recibir"] as const] : []),
+    ...(puedeAjustar ? [["adjust", "Ajustar"] as const] : []),
+    ...(puedeMover ? [["return", "Devolver"] as const] : []),
+  ];
+  const inventoryMode = modos.some(([modo]) => modo === modoElegido)
+    ? modoElegido
+    : modos[0]?.[0];
   // Abrir cajas (SISTEMA-103).
   const [splitLot, setSplitLot] = useState<StockLot | null>(null);
   const splitProduct = splitLot
@@ -4503,6 +4598,7 @@ function Inventory({
   const returnQuantityInputRef = useRef<HTMLInputElement>(null);
   const returnLotSelectRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
+    if (!veProveedores) return;
     void getParties(token, organizationId, "suppliers")
       .then(setSuppliers)
       .catch((cause: unknown) =>
@@ -4512,7 +4608,7 @@ function Inventory({
             : "No se pudieron cargar los proveedores.",
         ),
       );
-  }, [organizationId, token]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [organizationId, token, veProveedores]); // eslint-disable-line react-hooks/exhaustive-deps
   // La deuda del ingreso (SISTEMA-211): lo mismo que al recibir una compra. Se
   // propone según la cuenta corriente y el plazo del proveedor.
   const [deudaElegida, setDeudaElegida] = useEnPantalla<
@@ -4997,7 +5093,7 @@ function Inventory({
     }
   };
   return (
-    <div className="workspace-split grid gap-6">
+    <div className={`${modos.length ? "workspace-split" : ""} grid gap-6`}>
       {/* Los dos bloques empiezan y terminan a la misma altura (SISTEMA-211). */}
       <div className="flex min-w-0 flex-col gap-3">
         {splitLot && splitProduct && (
@@ -5049,11 +5145,11 @@ function Inventory({
             organizationId={organizationId}
             branchId={branchId}
             done={done}
-            onAdjust={adjustLot}
-            onReceive={receiveLot}
-            onReturn={returnLot}
-            onSplit={setSplitLot}
-            onReceiveProduct={receiveProduct}
+            onAdjust={puedeAjustar ? adjustLot : undefined}
+            onReceive={puedeMover ? receiveLot : undefined}
+            onReturn={puedeMover ? returnLot : undefined}
+            onSplit={puedeMover ? setSplitLot : undefined}
+            onReceiveProduct={puedeMover ? receiveProduct : undefined}
             canSplit={(lot) =>
               Boolean(
                 productoPorId(products, lot.productId)?.splitTargetProductId,
@@ -5098,59 +5194,54 @@ function Inventory({
           </p>
         )}
       </div>
-      <div className="flex min-w-0 flex-col">
-        {cola && renglonCola ? (
-          <section
-            aria-label="Lo que leyó el asistente"
-            className="mb-3 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm"
-          >
-            <p className="font-semibold text-teal-900">
-              Del asistente · {accionDeLaCola(cola, renglonCola)}
-            </p>
-            <p className="mt-0.5 text-teal-800">
-              {textoDelPaso(cola, posicionCola)}
-            </p>
-            {faltaCola ? (
-              <p className="mt-1 text-xs text-amber-800">{faltaCola}</p>
-            ) : (
-              <p className="mt-1 text-xs text-teal-700">
-                Revisalo y registralo: pasa solo al siguiente.
+      {modos.length ? (
+        <div className="flex min-w-0 flex-col">
+          {cola && renglonCola ? (
+            <section
+              aria-label="Lo que leyó el asistente"
+              className="mb-3 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm"
+            >
+              <p className="font-semibold text-teal-900">
+                Del asistente · {accionDeLaCola(cola, renglonCola)}
               </p>
-            )}
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Boton
-                icono={<SkipForward size={15} />}
-                onClick={() => avanzarCola(false)}
-              >
-                Saltear
-              </Boton>
-              <Boton
-                variante="suave"
-                icono={<X size={15} />}
-                onClick={() => terminarCola("Dejaste la lista del asistente.")}
-              >
-                Dejar de cargar
-              </Boton>
-            </div>
-          </section>
-        ) : null}
-        <div className="flex grow flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div
-            className={`grid ${puedeAjustar ? "grid-cols-3" : "grid-cols-2"} gap-1 border-b border-slate-100 p-2`}
-          >
-            {[
-              ["receive", "Recibir"],
-              ["adjust", "Ajustar"],
-              ["return", "Devolver"],
-            ]
-              .filter(([mode]) => mode !== "adjust" || puedeAjustar)
-              .map(([mode, label]) => (
+              <p className="mt-0.5 text-teal-800">
+                {textoDelPaso(cola, posicionCola)}
+              </p>
+              {faltaCola ? (
+                <p className="mt-1 text-xs text-amber-800">{faltaCola}</p>
+              ) : (
+                <p className="mt-1 text-xs text-teal-700">
+                  Revisalo y registralo: pasa solo al siguiente.
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Boton
+                  icono={<SkipForward size={15} />}
+                  onClick={() => avanzarCola(false)}
+                >
+                  Saltear
+                </Boton>
+                <Boton
+                  variante="suave"
+                  icono={<X size={15} />}
+                  onClick={() =>
+                    terminarCola("Dejaste la lista del asistente.")
+                  }
+                >
+                  Dejar de cargar
+                </Boton>
+              </div>
+            </section>
+          ) : null}
+          <div className="flex grow flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div
+              className={`grid ${modos.length === 3 ? "grid-cols-3" : modos.length === 2 ? "grid-cols-2" : ""} gap-1 border-b border-slate-100 p-2`}
+            >
+              {modos.map(([mode, label]) => (
                 <button
                   key={mode}
                   type="button"
-                  onClick={() =>
-                    setInventoryMode(mode as "receive" | "adjust" | "return")
-                  }
+                  onClick={() => setInventoryMode(mode)}
                   className={`rounded-md px-2 py-2 text-xs font-semibold transition ${
                     inventoryMode === mode
                       ? "bg-teal-700 text-white shadow-sm"
@@ -5160,344 +5251,345 @@ function Inventory({
                   {label}
                 </button>
               ))}
-          </div>
-          {inventoryMode === "receive" ? (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void unaVez(save);
-              }}
-              className="inventory-side-form p-5"
-            >
-              <h2 className="font-semibold">Recibir mercadería</h2>
-              <InventoryScanField
-                value={scannedCode}
-                status={scanStatus}
-                error={scanError}
-                inputRef={scannerInputRef}
-                onChange={(value) => {
-                  setScannedCode(value);
-                  setScanStatus("");
-                  setScanError(false);
+            </div>
+            {inventoryMode === "receive" ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void unaVez(save);
                 }}
-                onSubmit={selectScannedProduct}
-              />
-              <InventorySearchSelect
-                label="Proveedor"
-                value={receiveSupplierId}
-                options={[noSupplierOption, ...supplierOptions]}
-                placeholder="Elegí el proveedor"
-                onChange={elegirProveedorDelIngreso}
-              />
-              <InventorySearchSelect
-                label="Producto"
-                value={productId}
-                options={productOptions}
-                onQueryChange={buscarProducto}
-                onChange={(id) => {
-                  setProductId(id);
-                  setRecibido("");
-                  setScanStatus("");
-                  setScanError(false);
-                  if (id) window.requestAnimationFrame(enfocarLoteOCantidad);
-                }}
-              />
-              {recibeSinLote ? (
-                <p className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                  {recibeSinVencimiento
-                    ? "Este producto no lleva lote ni vencimiento."
-                    : "Este producto no lleva lote."}
-                </p>
-              ) : (
-                <InventoryLotInput
-                  value={lotNumber}
-                  lots={receiveLots}
-                  productSelected={Boolean(productId)}
-                  onChange={setLotNumber}
-                  onPick={pickReceiveLot}
-                  inputRef={lotInputRef}
+                className="inventory-side-form p-5"
+              >
+                <h2 className="font-semibold">Recibir mercadería</h2>
+                <InventoryScanField
+                  value={scannedCode}
+                  status={scanStatus}
+                  error={scanError}
+                  inputRef={scannerInputRef}
+                  onChange={(value) => {
+                    setScannedCode(value);
+                    setScanStatus("");
+                    setScanError(false);
+                  }}
+                  onSubmit={selectScannedProduct}
                 />
-              )}
-              <Input
-                label="Cantidad"
-                type="number"
-                value={quantity}
-                onChange={setQuantity}
-                inputRef={receiveQuantityInputRef}
-              />
-              <MoneyInput
-                label="Costo unitario"
-                value={cost}
-                onChange={setCost}
-              />
-              {costFromProduct !== null && cost && (
-                <p className="mt-1 text-xs text-slate-500">
-                  {(() => {
-                    try {
-                      return typedCostMinor(cost) === costFromProduct;
-                    } catch {
-                      return false;
-                    }
-                  })()
-                    ? "Costo cargado en Productos."
-                    : `Distinto del cargado en Productos (${money(costFromProduct)}): al confirmar, éste pasa a ser el costo actual.`}
-                </p>
-              )}
-              {/* Por mes y año, como en Compras: los lotes vencen a fin de mes. */}
-              {recibeSinVencimiento ? null : (
-                <div className="mt-4 block text-sm">
-                  <span aria-hidden="true">Vencimiento</span>
-                  <div className="mt-1">
-                    <SelectorVencimiento
-                      label="Vencimiento"
-                      value={expiresAt}
-                      onChange={setExpiresAt}
-                      className="h-10 w-full border px-3"
-                    />
-                  </div>
-                </div>
-              )}
-              {puedeRegistrarDeuda ? (
-                proveedorDelIngreso ? (
-                  <ReceiptDebtFields
-                    angosto
-                    value={deuda}
-                    estimated={minorComoTexto(importeDelIngreso)}
-                    reparto={vencimientosDelIngreso}
-                    onChange={setDeudaElegida}
-                  />
-                ) : (
-                  // Mismo lugar que ocupa la deuda: elegir el proveedor no corre
-                  // los botones.
-                  <p className="border-t border-slate-100 pt-3 text-xs text-slate-500">
-                    Con un proveedor elegido, podés dejar la deuda en Cuentas
-                    por pagar.
+                <InventorySearchSelect
+                  label="Proveedor"
+                  value={receiveSupplierId}
+                  options={[noSupplierOption, ...supplierOptions]}
+                  placeholder="Elegí el proveedor"
+                  onChange={elegirProveedorDelIngreso}
+                />
+                <InventorySearchSelect
+                  label="Producto"
+                  value={productId}
+                  options={productOptions}
+                  onQueryChange={buscarProducto}
+                  onChange={(id) => {
+                    setProductId(id);
+                    setRecibido("");
+                    setScanStatus("");
+                    setScanError(false);
+                    if (id) window.requestAnimationFrame(enfocarLoteOCantidad);
+                  }}
+                />
+                {recibeSinLote ? (
+                  <p className="mt-4 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                    {recibeSinVencimiento
+                      ? "Este producto no lleva lote ni vencimiento."
+                      : "Este producto no lleva lote."}
                   </p>
-                )
-              ) : null}
-              <InventoryFormActions
-                submitLabel="Confirmar recepción"
-                enviando={enviando}
-                canClear={Boolean(
-                  receiveSupplierId ||
-                  productId ||
-                  scannedCode ||
-                  lotNumber ||
-                  quantity ||
-                  cost ||
-                  expiresAt,
+                ) : (
+                  <InventoryLotInput
+                    value={lotNumber}
+                    lots={receiveLots}
+                    productSelected={Boolean(productId)}
+                    onChange={setLotNumber}
+                    onPick={pickReceiveLot}
+                    inputRef={lotInputRef}
+                  />
                 )}
-                onClear={() => {
-                  clearReceiveItem();
-                  elegirProveedorDelIngreso("");
-                  setRecibido("");
-                  focusScanner();
-                }}
-              />
-              {/* Van al final: su alto varía y no debe correr los campos. */}
-              {recibido ? (
-                <div
-                  role="status"
-                  className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
-                >
-                  <p>{recibido}</p>
-                  {onCuentasPorPagar ? (
-                    <button
-                      type="button"
-                      className="mt-1 font-medium underline"
-                      onClick={() => onCuentasPorPagar(deudaRecibida.current)}
-                    >
-                      Ver en Cuentas por pagar
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-              <InventoryPendingPurchase
-                token={token}
-                organizationId={organizationId}
-                branchId={branchId}
-                productId={productId}
-                supplierId={receiveSupplierId}
-                onOpen={onPurchase}
-              />
-            </form>
-          ) : null}
-          {inventoryMode === "adjust" ? (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void unaVez(adjust);
-              }}
-              className="inventory-side-form p-5"
-            >
-              <h2 className="font-semibold">Ajuste de stock</h2>
-              <InventoryScanField
-                value={scannedCode}
-                status={scanStatus}
-                error={scanError}
-                inputRef={scannerInputRef}
-                onChange={(value) => {
-                  setScannedCode(value);
-                  setScanStatus("");
-                  setScanError(false);
-                }}
-                onSubmit={selectScannedProduct}
-              />
-              <InventoryLotPicker
-                stock={stock}
-                productOptions={stockProductOptions}
-                onProductQueryChange={buscarConStock}
-                productId={adjustmentProductId}
-                lotId={adjustmentLotId}
-                lotInputRef={adjustmentLotSelectRef}
-                onProductChange={(id) => {
-                  setAdjustmentProductId(id);
-                  chooseAdjustmentLot("");
-                }}
-                onLotChange={(id) => {
-                  chooseAdjustmentLot(id);
-                  if (id)
-                    window.requestAnimationFrame(() =>
-                      adjustmentQuantityInputRef.current?.focus(),
-                    );
-                }}
-              />
-              <StockAdjustmentQuantity
-                direction={adjustmentDirection}
-                onDirectionChange={chooseAdjustmentDirection}
-                value={adjustmentQuantity}
-                onChange={setAdjustmentQuantity}
-                inputRef={adjustmentQuantityInputRef}
-              />
-              <InventorySearchSelect
-                label="Proveedor"
-                value={adjustmentSupplierId}
-                options={adjustmentSupplierOptions}
-                disabled={!adjustmentLotId}
-                placeholder={
-                  adjustmentLotId
-                    ? "Elegí el proveedor"
-                    : "Elegí primero el lote"
-                }
-                onChange={setAdjustmentSupplierId}
-              />
-              {adjustmentDirection === "add" ? (
-                <StockAdjustmentCost
-                  lastCostMinor={adjustmentLot?.unitCostMinor}
-                  mode={adjustmentCostMode}
-                  onModeChange={setAdjustmentCostMode}
-                  value={adjustmentCost}
-                  onChange={setAdjustmentCost}
+                <Input
+                  label="Cantidad"
+                  type="number"
+                  value={quantity}
+                  onChange={setQuantity}
+                  inputRef={receiveQuantityInputRef}
                 />
-              ) : null}
-              <Input
-                label="Motivo"
-                value={adjustmentReason}
-                onChange={setAdjustmentReason}
-              />
-              <InventoryFormActions
-                submitLabel="Registrar ajuste"
-                enviando={enviando}
-                canClear={Boolean(
-                  adjustmentProductId ||
-                  scannedCode ||
-                  adjustmentQuantity ||
-                  adjustmentReason,
+                <MoneyInput
+                  label="Costo unitario"
+                  value={cost}
+                  onChange={setCost}
+                />
+                {costFromProduct !== null && cost && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {(() => {
+                      try {
+                        return typedCostMinor(cost) === costFromProduct;
+                      } catch {
+                        return false;
+                      }
+                    })()
+                      ? "Costo cargado en Productos."
+                      : `Distinto del cargado en Productos (${money(costFromProduct)}): al confirmar, éste pasa a ser el costo actual.`}
+                  </p>
                 )}
-                onClear={() => {
-                  clearAdjustForm();
-                  focusScanner();
-                }}
-              />
-            </form>
-          ) : null}
-          {inventoryMode === "return" ? (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void unaVez(returnToSupplier);
-              }}
-              className="inventory-side-form p-5"
-            >
-              <div>
-                <h2 className="font-semibold">Devolución a proveedor</h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Da salida al lote; usalo para vencidos, daños o reclamos al
-                  proveedor.
-                </p>
-              </div>
-              <InventoryScanField
-                value={scannedCode}
-                status={scanStatus}
-                error={scanError}
-                inputRef={scannerInputRef}
-                onChange={(value) => {
-                  setScannedCode(value);
-                  setScanStatus("");
-                  setScanError(false);
-                }}
-                onSubmit={selectScannedProduct}
-              />
-              <InventoryLotPicker
-                stock={stock}
-                productOptions={stockProductOptions}
-                onProductQueryChange={buscarConStock}
-                productId={returnProductId}
-                lotId={returnLotId}
-                lotInputRef={returnLotSelectRef}
-                onProductChange={(id) => {
-                  setReturnProductId(id);
-                  chooseReturnLot("");
-                }}
-                onLotChange={(id) => {
-                  chooseReturnLot(id);
-                  if (id)
-                    window.requestAnimationFrame(() =>
-                      returnQuantityInputRef.current?.focus(),
-                    );
-                }}
-              />
-              <Input
-                label="Cantidad"
-                type="number"
-                value={returnQuantity}
-                onChange={setReturnQuantity}
-                inputRef={returnQuantityInputRef}
-              />
-              <InventorySearchSelect
-                label="Proveedor"
-                value={returnSupplierId}
-                options={returnSupplierOptions}
-                disabled={!returnLotId}
-                placeholder={
-                  returnLotId ? "Elegí el proveedor" : "Elegí primero el lote"
-                }
-                onChange={setReturnSupplierId}
-              />
-              <Input
-                label="Motivo"
-                value={returnReason}
-                onChange={setReturnReason}
-              />
-              <InventoryFormActions
-                submitLabel="Confirmar devolución"
-                enviando={enviando}
-                canClear={Boolean(
-                  returnProductId ||
-                  scannedCode ||
-                  returnQuantity ||
-                  returnSupplierId ||
-                  returnReason,
+                {/* Por mes y año, como en Compras: los lotes vencen a fin de mes. */}
+                {recibeSinVencimiento ? null : (
+                  <div className="mt-4 block text-sm">
+                    <span aria-hidden="true">Vencimiento</span>
+                    <div className="mt-1">
+                      <SelectorVencimiento
+                        label="Vencimiento"
+                        value={expiresAt}
+                        onChange={setExpiresAt}
+                        className="h-10 w-full border px-3"
+                      />
+                    </div>
+                  </div>
                 )}
-                onClear={() => {
-                  clearReturnForm();
-                  focusScanner();
+                {puedeRegistrarDeuda ? (
+                  proveedorDelIngreso ? (
+                    <ReceiptDebtFields
+                      angosto
+                      value={deuda}
+                      estimated={minorComoTexto(importeDelIngreso)}
+                      reparto={vencimientosDelIngreso}
+                      onChange={setDeudaElegida}
+                    />
+                  ) : (
+                    // Mismo lugar que ocupa la deuda: elegir el proveedor no corre
+                    // los botones.
+                    <p className="border-t border-slate-100 pt-3 text-xs text-slate-500">
+                      Con un proveedor elegido, podés dejar la deuda en Cuentas
+                      por pagar.
+                    </p>
+                  )
+                ) : null}
+                <InventoryFormActions
+                  submitLabel="Confirmar recepción"
+                  enviando={enviando}
+                  canClear={Boolean(
+                    receiveSupplierId ||
+                    productId ||
+                    scannedCode ||
+                    lotNumber ||
+                    quantity ||
+                    cost ||
+                    expiresAt,
+                  )}
+                  onClear={() => {
+                    clearReceiveItem();
+                    elegirProveedorDelIngreso("");
+                    setRecibido("");
+                    focusScanner();
+                  }}
+                />
+                {/* Van al final: su alto varía y no debe correr los campos. */}
+                {recibido ? (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
+                  >
+                    <p>{recibido}</p>
+                    {onCuentasPorPagar ? (
+                      <button
+                        type="button"
+                        className="mt-1 font-medium underline"
+                        onClick={() => onCuentasPorPagar(deudaRecibida.current)}
+                      >
+                        Ver en Cuentas por pagar
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+                <InventoryPendingPurchase
+                  token={token}
+                  organizationId={organizationId}
+                  branchId={branchId}
+                  productId={productId}
+                  supplierId={receiveSupplierId}
+                  onOpen={onPurchase}
+                />
+              </form>
+            ) : null}
+            {inventoryMode === "adjust" ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void unaVez(adjust);
                 }}
-              />
-            </form>
-          ) : null}
+                className="inventory-side-form p-5"
+              >
+                <h2 className="font-semibold">Ajuste de stock</h2>
+                <InventoryScanField
+                  value={scannedCode}
+                  status={scanStatus}
+                  error={scanError}
+                  inputRef={scannerInputRef}
+                  onChange={(value) => {
+                    setScannedCode(value);
+                    setScanStatus("");
+                    setScanError(false);
+                  }}
+                  onSubmit={selectScannedProduct}
+                />
+                <InventoryLotPicker
+                  stock={stock}
+                  productOptions={stockProductOptions}
+                  onProductQueryChange={buscarConStock}
+                  productId={adjustmentProductId}
+                  lotId={adjustmentLotId}
+                  lotInputRef={adjustmentLotSelectRef}
+                  onProductChange={(id) => {
+                    setAdjustmentProductId(id);
+                    chooseAdjustmentLot("");
+                  }}
+                  onLotChange={(id) => {
+                    chooseAdjustmentLot(id);
+                    if (id)
+                      window.requestAnimationFrame(() =>
+                        adjustmentQuantityInputRef.current?.focus(),
+                      );
+                  }}
+                />
+                <StockAdjustmentQuantity
+                  direction={adjustmentDirection}
+                  onDirectionChange={chooseAdjustmentDirection}
+                  value={adjustmentQuantity}
+                  onChange={setAdjustmentQuantity}
+                  inputRef={adjustmentQuantityInputRef}
+                />
+                <InventorySearchSelect
+                  label="Proveedor"
+                  value={adjustmentSupplierId}
+                  options={adjustmentSupplierOptions}
+                  disabled={!adjustmentLotId}
+                  placeholder={
+                    adjustmentLotId
+                      ? "Elegí el proveedor"
+                      : "Elegí primero el lote"
+                  }
+                  onChange={setAdjustmentSupplierId}
+                />
+                {adjustmentDirection === "add" ? (
+                  <StockAdjustmentCost
+                    lastCostMinor={adjustmentLot?.unitCostMinor}
+                    mode={adjustmentCostMode}
+                    onModeChange={setAdjustmentCostMode}
+                    value={adjustmentCost}
+                    onChange={setAdjustmentCost}
+                  />
+                ) : null}
+                <Input
+                  label="Motivo"
+                  value={adjustmentReason}
+                  onChange={setAdjustmentReason}
+                />
+                <InventoryFormActions
+                  submitLabel="Registrar ajuste"
+                  enviando={enviando}
+                  canClear={Boolean(
+                    adjustmentProductId ||
+                    scannedCode ||
+                    adjustmentQuantity ||
+                    adjustmentReason,
+                  )}
+                  onClear={() => {
+                    clearAdjustForm();
+                    focusScanner();
+                  }}
+                />
+              </form>
+            ) : null}
+            {inventoryMode === "return" ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void unaVez(returnToSupplier);
+                }}
+                className="inventory-side-form p-5"
+              >
+                <div>
+                  <h2 className="font-semibold">Devolución a proveedor</h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Da salida al lote; usalo para vencidos, daños o reclamos al
+                    proveedor.
+                  </p>
+                </div>
+                <InventoryScanField
+                  value={scannedCode}
+                  status={scanStatus}
+                  error={scanError}
+                  inputRef={scannerInputRef}
+                  onChange={(value) => {
+                    setScannedCode(value);
+                    setScanStatus("");
+                    setScanError(false);
+                  }}
+                  onSubmit={selectScannedProduct}
+                />
+                <InventoryLotPicker
+                  stock={stock}
+                  productOptions={stockProductOptions}
+                  onProductQueryChange={buscarConStock}
+                  productId={returnProductId}
+                  lotId={returnLotId}
+                  lotInputRef={returnLotSelectRef}
+                  onProductChange={(id) => {
+                    setReturnProductId(id);
+                    chooseReturnLot("");
+                  }}
+                  onLotChange={(id) => {
+                    chooseReturnLot(id);
+                    if (id)
+                      window.requestAnimationFrame(() =>
+                        returnQuantityInputRef.current?.focus(),
+                      );
+                  }}
+                />
+                <Input
+                  label="Cantidad"
+                  type="number"
+                  value={returnQuantity}
+                  onChange={setReturnQuantity}
+                  inputRef={returnQuantityInputRef}
+                />
+                <InventorySearchSelect
+                  label="Proveedor"
+                  value={returnSupplierId}
+                  options={returnSupplierOptions}
+                  disabled={!returnLotId}
+                  placeholder={
+                    returnLotId ? "Elegí el proveedor" : "Elegí primero el lote"
+                  }
+                  onChange={setReturnSupplierId}
+                />
+                <Input
+                  label="Motivo"
+                  value={returnReason}
+                  onChange={setReturnReason}
+                />
+                <InventoryFormActions
+                  submitLabel="Confirmar devolución"
+                  enviando={enviando}
+                  canClear={Boolean(
+                    returnProductId ||
+                    scannedCode ||
+                    returnQuantity ||
+                    returnSupplierId ||
+                    returnReason,
+                  )}
+                  onClear={() => {
+                    clearReturnForm();
+                    focusScanner();
+                  }}
+                />
+              </form>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -5514,6 +5606,9 @@ type PermisosDeVenta = {
   fiado: boolean;
   anular: boolean;
   devolver: boolean;
+  /** Ver los clientes y sus cuentas: sin esto la API no los da. */
+  clientes: boolean;
+  cuentas: boolean;
 };
 const TODOS_LOS_PERMISOS_DE_VENTA: PermisosDeVenta = {
   descuento: true,
@@ -5522,6 +5617,8 @@ const TODOS_LOS_PERMISOS_DE_VENTA: PermisosDeVenta = {
   fiado: true,
   anular: true,
   devolver: true,
+  clientes: true,
+  cuentas: true,
 };
 
 function Sales({
@@ -5548,6 +5645,7 @@ function Sales({
   storeName,
   branchName = "",
   puntosHabilitados = false,
+  catalogoHabilitado = false,
   premiosHabilitados = false,
   ventaDelAsistente,
   onVentaDelAsistenteUsada,
@@ -5573,6 +5671,8 @@ function Sales({
   puntosHabilitados?: boolean;
   /** Canjear premios de los juegos del catálogo (SISTEMA-132). */
   premiosHabilitados?: boolean;
+  /** Con catálogo online, avisa si se vende algo reservado por un pedido. */
+  catalogoHabilitado?: boolean;
   /** Para el ticket provisorio sin conexión (SISTEMA-64). */
   cajero?: string;
   storeName?: string;
@@ -5646,6 +5746,9 @@ function Sales({
   const [paymentAmount, setPaymentAmount] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
+  // El aviso salió al confirmar: sólo ahí el botón dice "Reintentar". Si salió
+  // al elegir un medio, reintentar cobraría con otro (SISTEMA-216).
+  const [errorAlConfirmar, setErrorAlConfirmar] = useState(false);
   // Venta armada que espera el pago con QR (SISTEMA-136).
   const [cobroMp, setCobroMp] = useState<{
     venta: VentaParaCobrar;
@@ -6501,6 +6604,7 @@ function Sales({
     (account) => account.id === customerId,
   );
   const cuentaDeLaVenta = cuentaParaCobrar(creditAccount, trabajoEnVenta);
+  const { clientes: veClientes, cuentas: veCuentas } = permisosVenta;
   useEffect(() => {
     if (!active) return;
     let current = true;
@@ -6508,28 +6612,39 @@ function Sales({
     const unsubscribe = subscribeSalesDataRefresh(() => {
       const requested = ++revision;
       const isCurrent = () => current && requested === revision;
-      void getParties(token, organizationId, "customers")
-        .then((items) => {
-          if (isCurrent()) setCustomers(items);
-        })
-        .catch(() => {
-          if (isCurrent())
-            error(
-              "No se pudo actualizar el listado de clientes. Volvé a entrar a Ventas para reintentar.",
-            );
-        });
-      void getCustomerAccounts(token, organizationId, branchId)
-        .then((items) => {
-          if (isCurrent()) setCreditAccounts(items);
-        })
-        // Si falla siguen las de antes: el crédito lo decide la API al vender.
-        .catch(() => {});
+      if (veClientes)
+        void getParties(token, organizationId, "customers")
+          .then((items) => {
+            if (isCurrent()) setCustomers(items);
+          })
+          .catch(() => {
+            if (isCurrent())
+              error(
+                "No se pudo actualizar el listado de clientes. Volvé a entrar a Ventas para reintentar.",
+              );
+          });
+      if (veCuentas)
+        void getCustomerAccounts(token, organizationId, branchId)
+          .then((items) => {
+            if (isCurrent()) setCreditAccounts(items);
+          })
+          // Si falla siguen las de antes: el crédito lo decide la API al vender.
+          .catch(() => {});
     });
     return () => {
       current = false;
       unsubscribe();
     };
-  }, [active, token, organizationId, branchId, receipt, error]);
+  }, [
+    active,
+    token,
+    organizationId,
+    branchId,
+    receipt,
+    error,
+    veClientes,
+    veCuentas,
+  ]);
   useEffect(() => {
     setPayments((current) =>
       current.filter((payment) => payment.method !== "ACCOUNT"),
@@ -6813,7 +6928,7 @@ function Sales({
   // Mientras se escribe, el primer resultado vendible queda elegido para Enter.
   const selectedCatalogProduct =
     productoPorId(products, productId) ??
-    (searchTerm
+    (searchTerm && !aElegir
       ? (exactBarcodeProduct ??
         packSale?.product ??
         catalogRows.find(
@@ -6880,6 +6995,7 @@ function Sales({
     window.requestAnimationFrame(() => productSearchRef.current?.focus());
   const selectCatalogProduct = (id: string | undefined) => {
     if (!id) return;
+    setAElegir("");
     setCombinacionElegida("");
     setProductId(id);
     setDetailQuantity(1);
@@ -6930,19 +7046,36 @@ function Sales({
   // ese producto (con sus otras presentaciones) y queda marcado en la lista.
   const mostrarEnBuscador = (id: string) => {
     const producto = productoPorId(products, id);
-    if (!producto) return;
+    if (!producto) return elegirCuandoLlegue(id);
     setProductQuery(producto.name);
     setCatalogCategoryId("");
     selectCatalogProduct(id);
     setCombinacionElegida(id);
     focusProductSearch();
   };
+  // Con conexión el producto puede no haber llegado, o estar con el stock de
+  // antes de abrir la caja. Mientras tanto no queda nada elegido: «Agregar»
+  // cargaba la caja entera en lugar del blíster (SISTEMA-216).
+  const elegirCuandoLlegue = (id: string) => {
+    setProductId("");
+    setAElegir(id);
+    if (conCatalogoDeTrabajo)
+      void asegurarProductos([id]).catch(() =>
+        setAElegir((actual) => (actual === id ? "" : actual)),
+      );
+  };
+  const llegoElQueSeElige =
+    !!aElegir &&
+    !!productoPorId(products, aElegir) &&
+    (!conCatalogoDeTrabajo || catalogoDeVenta.listo(aElegir));
   useEffect(() => {
-    if (!aElegir || !productoPorId(products, aElegir)) return;
-    setAElegir("");
-    mostrarEnBuscador(aElegir);
-  }, [products, aElegir]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (llegoElQueSeElige) mostrarEnBuscador(aElegir);
+  }, [llegoElQueSeElige, aElegir]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (errorDePrecios) setAElegir("");
+  }, [errorDePrecios]);
   const clearCatalogSelection = () => {
+    setAElegir("");
     setProductId("");
     setProductQuery("");
     setDetailQuantity(1);
@@ -7156,6 +7289,7 @@ function Sales({
       productId,
       resultadoVigente,
       !!exactBarcodeProduct || !!packSale,
+      !!aElegir,
     );
     if (accion === "codigo") {
       scanIntoSale(productQuery, detailQuantity);
@@ -7377,7 +7511,7 @@ function Sales({
         lines.flatMap((line) => (line.description ? [] : [line.productId])),
       ),
     ];
-    if (!ids.length || !navigator.onLine) return;
+    if (!catalogoHabilitado || !ids.length || !navigator.onLine) return;
     void reservasDelCatalogo(token, organizationId, branchId, ids).then(
       (reservas) =>
         setAvisoReservas({
@@ -7425,6 +7559,7 @@ function Sales({
   };
   // Registra el importe actual y sigue con otro medio, precargando lo que resta.
   const splitPayment = (nextMethod: typeof method) => {
+    setErrorAlConfirmar(false);
     const next = paymentsWithAmount();
     if (!next) return;
     const nextPaid = next.reduce(
@@ -7454,6 +7589,7 @@ function Sales({
   const confirmCheckout = () => {
     if (submitting) return;
     setCheckoutError("");
+    setErrorAlConfirmar(true);
     if (paid >= total) return void complete(payments);
     const next = paymentsWithAmount();
     if (!next) return;
@@ -7477,6 +7613,7 @@ function Sales({
   };
   const selectPaymentMethod = (value: typeof method) => {
     setCheckoutError("");
+    setErrorAlConfirmar(false);
     if (value === "ACCOUNT") {
       try {
         setPayments(prepareAccountPayment(total, payments, cuentaDeLaVenta));
@@ -7579,6 +7716,7 @@ function Sales({
       if (shortcut) {
         event.preventDefault();
         event.stopPropagation();
+        if (shortcut.action === "checkout") aplicarCampoEnEdicion();
         runSalesShortcut.current(shortcut);
         return;
       }
@@ -8341,7 +8479,7 @@ function Sales({
             setCajaAbierta(message);
             done();
             // Queda elegido lo abierto (el blíster), listo para agregar.
-            mostrarEnBuscador(targetProductId);
+            elegirCuandoLlegue(targetProductId);
           }}
         />
       )}
@@ -8375,7 +8513,7 @@ function Sales({
             setAbriendoEnNueva(undefined);
             setCajaAbierta(message);
             done();
-            setAElegir(targetProductId);
+            elegirCuandoLlegue(targetProductId);
           }}
         />
       )}
@@ -8425,6 +8563,7 @@ function Sales({
                 autoComplete="off"
                 onChange={(event) => {
                   setProductQuery(event.target.value);
+                  setAElegir("");
                   setProductId("");
                   setDetailQuantity(1);
                 }}
@@ -9542,6 +9681,7 @@ function Sales({
               : undefined
           }
           errorMessage={checkoutError || undefined}
+          reintentar={errorAlConfirmar}
           submitting={submitting}
           confirmDisabled={
             submitting ||

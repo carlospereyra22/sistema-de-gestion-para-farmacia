@@ -13,7 +13,7 @@ import type { DestinoPublicoDiseno } from "@gestion/contracts";
 import { EnlaceDeDestino } from "./destino-diseno";
 import { getCategoriasCatalogo } from "./lib/api";
 import { bajarAlCatalogo, rutaConFiltros } from "./lib/diseno";
-import { filtrosDeDestino } from "./lib/filtros";
+import { filtrosDeDestino, SIN_FILTROS } from "./lib/filtros";
 
 const CELULAR = "(max-width: 767px)";
 
@@ -249,6 +249,24 @@ export function MenuDeCategorias({
           </p>
         ) : (
           <ul>
+            <li className="border-b border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  cerrar();
+                  navigate(rutaConFiltros(slug, SIN_FILTROS, conCatalogo));
+                  if (conCatalogo) bajarAlCatalogo();
+                }}
+                className={`${RENGLON} font-semibold`}
+              >
+                Ver todo
+                <ChevronRight
+                  size={15}
+                  aria-hidden
+                  className="shrink-0 text-slate-400"
+                />
+              </button>
+            </li>
             {categorias.map((categoria) => (
               <li key={categoria.id}>
                 <button

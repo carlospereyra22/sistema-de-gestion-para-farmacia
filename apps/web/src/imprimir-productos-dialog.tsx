@@ -374,7 +374,7 @@ export function ImprimirProductosDialog({
               Imprimir productos
             </h2>
             <p className="text-xs text-slate-500">
-              Un pedido de cotización para mandarle a las droguerías.
+              {t("Un pedido de cotización para mandarle a las droguerías.")}
             </p>
           </div>
           <button
@@ -504,12 +504,14 @@ export function ImprimirProductosDialog({
                 La hoja
               </h3>
               <label className="block text-sm">
-                <span className="text-slate-600">Droguería (opcional)</span>
+                <span className="text-slate-600">
+                  {t("Droguería (opcional)")}
+                </span>
                 <input
                   value={destinatario}
                   maxLength={120}
                   onChange={(e) => setDestinatario(e.target.value)}
-                  placeholder="Ej.: Droguería del Sud"
+                  placeholder={t("Ej.: Droguería del Sud")}
                   className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm"
                 />
               </label>

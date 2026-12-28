@@ -67,6 +67,13 @@ const proveedorParaLaWeb = <T extends { minimumPurchaseMinor: bigint | null }>(
   minimumPurchaseMinor: proveedor.minimumPurchaseMinor?.toString() ?? null,
 });
 
+/** El mismo alta que volvió a llegar: misma empresa y mismo nombre. */
+const esLaMismaAlta = (
+  previo: { organizationId: string; name: string },
+  organizationId: string,
+  name: string,
+) => previo.organizationId === organizationId && previo.name === name.trim();
+
 @Injectable()
 export class PartiesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -250,6 +257,11 @@ export class PartiesService {
     billing: CustomerBillingDto = {},
     terms = { accountEnabled: false, accountTermDays: null as number | null },
     profile: SupplierProfile & { minimumPurchaseMinor?: string | null } = {},
+    /**
+     * Id con el que se crea, elegido por la PC (SISTEMA-216): si la respuesta
+     * se pierde y el alta vuelve a llegar, es el mismo y no otro repetido.
+     */
+    id?: string,
   ) {
     // Proveedores con su propio permiso (SISTEMA-152).
     await this.assert(
@@ -267,12 +279,26 @@ export class PartiesService {
       throw new NotFoundException("La lista de precios no está disponible.");
     return type === "customers"
       ? this.prisma.$transaction(async (tx) => {
+          const previo = id
+            ? await tx.customer.findUnique({ where: { id } })
+            : null;
+          if (previo) {
+            if (!esLaMismaAlta(previo, organizationId, name))
+              throw new ConflictException(
+                "Ese cliente ya existe con otros datos.",
+              );
+            return {
+              ...previo,
+              creditLimitMinor: previo.creditLimitMinor?.toString() ?? null,
+            };
+          }
           await assertCustomerDocumentAvailable(tx, organizationId, [
             document,
             billing?.billingTaxId,
           ]);
           const customer = await tx.customer.create({
             data: {
+              ...(id ? { id } : {}),
               organizationId,
               name: name.trim(),
               document: document?.trim(),
@@ -298,8 +324,19 @@ export class PartiesService {
           this.validateSupplierTerms(terms);
           const fields = supplierProfile({ ...profile, name });
           const minimo = compraMinima(profile.minimumPurchaseMinor) ?? null;
+          const previo = id
+            ? await tx.supplier.findUnique({ where: { id } })
+            : null;
+          if (previo) {
+            if (!esLaMismaAlta(previo, organizationId, name))
+              throw new ConflictException(
+                "Ese proveedor ya existe con otros datos.",
+              );
+            return proveedorParaLaWeb(previo);
+          }
           const supplier = await tx.supplier.create({
             data: {
+              ...(id ? { id } : {}),
               organizationId,
               name: name.trim(),
               taxId: document?.trim(),
@@ -365,8 +402,20 @@ export class PartiesService {
         contexto,
       );
       if (registrada) return registrada;
-      if (await tx.customer.findUnique({ where: { id: op.clientOperationId } }))
-        throw new ConflictException("Ese cliente ya existe con otros datos.");
+      const previo = await tx.customer.findUnique({
+        where: { id: op.clientOperationId },
+      });
+      if (previo) {
+        if (!esLaMismaAlta(previo, organizationId, name))
+          throw new ConflictException("Ese cliente ya existe con otros datos.");
+        // Se creó con conexión y la respuesta se perdió (SISTEMA-216).
+        return guardarOperacionSinConexion(tx, contexto, {
+          organizationId,
+          branchId,
+          actorId,
+          entityId: previo.id,
+        });
+      }
       let priceListId = op.cuerpo.priceListId;
       if (
         priceListId &&
@@ -684,12 +733,22 @@ export class PartiesService {
       if (op.tipo === "ALTA") {
         // Su id es la clave de la PC: las compras y deudas hechas sin conexión
         // con este proveedor lo encuentran.
-        if (
-          await tx.supplier.findUnique({ where: { id: op.clientOperationId } })
-        )
-          throw new ConflictException(
-            "Ese proveedor ya existe con otros datos.",
-          );
+        const previo = await tx.supplier.findUnique({
+          where: { id: op.clientOperationId },
+        });
+        if (previo) {
+          if (!esLaMismaAlta(previo, organizationId, op.cuerpo.name))
+            throw new ConflictException(
+              "Ese proveedor ya existe con otros datos.",
+            );
+          // Se creó con conexión y la respuesta se perdió (SISTEMA-216).
+          return guardarOperacionSinConexion(tx, contexto, {
+            organizationId,
+            branchId,
+            actorId,
+            entityId: previo.id,
+          });
+        }
         const {
           name,
           document,

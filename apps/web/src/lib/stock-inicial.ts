@@ -30,6 +30,8 @@ export type StockInicial = {
   quantity: number;
   unitCostMinor: number;
   expiresAt?: string;
+  /** Clave del ingreso (SISTEMA-216): la pone `createCatalogProduct`. */
+  requestId?: string;
 };
 
 /** Lo que se manda, o undefined si no se cargó ninguna cantidad. */

@@ -112,6 +112,37 @@ async function comprobarWebs(ambiente, pedir = fetch) {
   ]);
 }
 
+/**
+ * Una foto de celular pesa de 2 a 5 MB (SISTEMA-216): nginx las cortaba en 1 MB y
+ * en la PC no se veía. Va sin sesión: si pasa, contesta la API y no guarda nada.
+ */
+async function comprobarArchivos(ambiente, pedir = fetch) {
+  const nadie = "00000000-0000-4000-8000-000000000000";
+  const url = `${SITIOS[ambiente].gestion[0]}/api/v1/organizations/${nadie}/branches/${nadie}/purchases/leer-foto`;
+  let estado = 0;
+  try {
+    const r = await pedir(url, {
+      method: "POST",
+      headers: { "content-type": "image/jpeg" },
+      body: new Uint8Array(5 * 1024 * 1024),
+      signal: AbortSignal.timeout(60_000),
+    });
+    estado = r.status;
+  } catch {
+    // Sin respuesta: queda en 0.
+  }
+  return {
+    nombre: "Mandar fotos y archivos de varios MB",
+    estado: estado === 401 ? "OK" : "FALLA",
+    detalle:
+      estado === 401
+        ? ""
+        : estado === 413
+          ? "el servidor los rechaza por el tamaño: deploy/docker/tope-de-archivos.sh"
+          : "no contestó lo esperado",
+  };
+}
+
 function informe(ambiente, resultados) {
   const orden = { FALLA: 0, FALTA: 1, OK: 2 };
   const renglones = [...resultados]
@@ -135,13 +166,15 @@ async function principal(ambiente) {
     console.log("Uso: node deploy/ambientes/comprobar.cjs test|produccion");
     return 1;
   }
-  const [salida, webs] = await Promise.all([
+  const [salida, webs, archivos] = await Promise.all([
     correrEnElServidor(ambiente),
     comprobarWebs(ambiente),
+    comprobarArchivos(ambiente),
   ]);
   const sonda = /^SONDA (.+)$/m.exec(salida);
   const { texto, codigo } = informe(ambiente, [
     ...webs,
+    archivos,
     leerContenedores(salida, ambiente),
     leerTareas(salida),
     ...(sonda
@@ -163,4 +196,10 @@ if (require.main === module)
     process.exitCode = codigo;
   });
 
-module.exports = { comprobarWebs, informe, leerContenedores, leerTareas };
+module.exports = {
+  comprobarArchivos,
+  comprobarWebs,
+  informe,
+  leerContenedores,
+  leerTareas,
+};

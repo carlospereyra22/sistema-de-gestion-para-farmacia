@@ -3,6 +3,7 @@ import {
   getMedicineCatalogStatus,
   type MedicineCatalogStatus,
 } from "./lib/api";
+import { useTextosDelRubro } from "./lib/empresas";
 import { useRecordado } from "./lib/recordado";
 
 const timeZone = "America/Argentina/Buenos_Aires";
@@ -13,6 +14,7 @@ export function CatalogUpdateStatusView({
   /** Sin definir: todavía no contestó. Nulo: no se pudo consultar. */
   status?: MedicineCatalogStatus | null;
 }) {
+  const t = useTextosDelRubro();
   const tooltipId = useId();
   const checked = status?.lastCheckedAt;
   const valid = checked && Number.isFinite(Date.parse(checked));
@@ -41,7 +43,9 @@ export function CatalogUpdateStatusView({
         role="tooltip"
         className="pointer-events-none invisible absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs text-slate-600 shadow-lg group-hover:visible group-focus-within:visible"
       >
-        <p className="font-semibold text-slate-800">Base de medicamentos</p>
+        <p className="font-semibold text-slate-800">
+          {t("Base de medicamentos")}
+        </p>
         <p className="mt-1">
           {valid
             ? `Última revisión: ${new Date(checked).toLocaleString("es-AR", { hourCycle: "h23", timeZone })}`
@@ -51,7 +55,8 @@ export function CatalogUpdateStatusView({
         </p>
         {status ? (
           <p className="mt-1">
-            {status.items.toLocaleString("es-AR")} medicamentos en la base
+            {status.items.toLocaleString("es-AR")} {t("medicamentos")} en la
+            base
           </p>
         ) : null}
         <p className="mt-1">

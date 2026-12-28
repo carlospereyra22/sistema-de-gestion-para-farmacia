@@ -310,7 +310,9 @@ export function StockMinimosConfig({
             <span className="text-slate-600">
               <ConAyuda
                 titulo="Mínimo general"
-                ayuda="Vale para todos los productos de la sucursal que no tengan un mínimo propio, de su laboratorio o de su categoría. Con 0 no avisa."
+                ayuda={t(
+                  "Vale para todos los productos de la sucursal que no tengan un mínimo propio, de su laboratorio o de su categoría. Con 0 no avisa.",
+                )}
               >
                 Mínimo general
               </ConAyuda>

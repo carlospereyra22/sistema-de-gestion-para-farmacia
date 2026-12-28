@@ -285,6 +285,13 @@ export type Pedido = {
   stockDeducted: boolean;
   /** Puntos que el cliente apartó (SISTEMA-129); se usan al venderlo. */
   pointsReserved?: number;
+  /** Cuánto se cobra descontando los puntos (SISTEMA-216). */
+  pagoConPuntos?: {
+    puntos: number;
+    descuentoMinor: string;
+    aCobrarMinor: string;
+    usados: boolean;
+  } | null;
   /**
    * Cómo paga el cliente (SISTEMA-129). Con forma de pago, entregarlo
    * registra la venta; null en los pedidos anteriores.
@@ -760,6 +767,20 @@ export async function cambiarUsuarioPortal(
   if (!response.ok)
     throw await error(response, "No se pudo cambiar el usuario.");
   return (await response.json()) as UsuarioPortal;
+}
+
+/** Pierde el acceso y sale de la lista; sus pedidos y su cliente quedan. */
+export async function eliminarUsuarioPortal(
+  token: string,
+  organizationId: string,
+  userId: string,
+): Promise<void> {
+  const response = await apiFetch(
+    gestion(organizationId, `usuarios/${userId}`),
+    { method: "DELETE", headers: conToken(token) },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo eliminar el usuario.");
 }
 
 export const PEDIDOS_POR_PAGINA = 10;

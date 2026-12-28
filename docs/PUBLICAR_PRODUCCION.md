@@ -107,7 +107,7 @@ Imágenes del catálogo en nginx (SISTEMA-189): `deploy/oracle/gestion-cache-ima
 `/etc/nginx/conf.d/gestion-cache-imagenes.conf` y tiene que estar **antes** que los otros dos,
 que usan su variable `$gestion_cache`. Está instalado en el VPS desde el 23/12/2026.
 
-Compresión en nginx (SISTEMA-74): `deploy/oracle/gestion-api.nginx` y `gestion-preprod-api.nginx` activan `gzip` para JSON (menos en `/auth/`). El publicador no instala la configuración de nginx: hay que copiarla al VPS, revisar con `sudo nginx -t` y recargar con `sudo systemctl reload nginx`, con autorización y fuera del horario de cobros.
+Compresión en nginx (SISTEMA-74): `deploy/oracle/gestion-api.nginx` y `gestion-preprod-api.nginx` activan `gzip` para JSON (menos en `/auth/`). El publicador sólo ajusta el tamaño de los archivos (SISTEMA-216); el resto de la configuración de nginx hay que copiarla al VPS, revisar con `sudo nginx -t` y recargar con `sudo systemctl reload nginx`, con autorización y fuera del horario de cobros.
 
 Los informes fechados de publicaciones anteriores se archivaron en
 `%LOCALAPPDATA%/FarmaciaJuncos/RespaldosLocales/catalogo-retirado/docs`.

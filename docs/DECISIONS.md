@@ -1098,3 +1098,25 @@ Pedido del usuario. A la izquierda ocupaban un cuarto de la pantalla y dejaban a
 Había dos reglas. Reportes y los pedidos de preventa lo daban por bueno todo ese día; Ventas, Productos y el catálogo lo
 comparaban con la hora UTC y lo vencían a las 21 del día anterior. Un pedido se tomaba con stock que después no se podía
 entregar. Quedó una sola, `valeDesde`, con el día de Argentina. Ver [Reglas](BUSINESS_RULES.md).
+
+## Dos operaciones a la vez se resuelven solas (28/12/2026, SISTEMA-216)
+
+Con dos cajas cobrando en el mismo instante la base rechaza una, y a esa cajera le aparecía «Otra operación modificó
+estos datos». Ahora el servidor la repite solo, hasta 8 veces, y el cartel queda para cuando ni así entra. La base ya
+había deshecho todo lo de la operación rechazada, así que no puede quedar una venta doble. Lo que se sincroniza de una PC
+sin conexión no se repite acá: ya tiene su propio reintento. Ver [Arquitectura](ARCHITECTURE.md).
+
+## El servidor acepta lo mismo que la PC (28/12/2026, SISTEMA-216)
+
+La API recibía archivos de hasta 10 MB, pero nginx cortaba en 1 MB: en la PC se podía mandar una foto de factura o un
+comprobante y en test y producción no. Desde ahora cada publicación ajusta nginx sola
+(`deploy/docker/tope-de-archivos.sh`) y el control de funciones manda 5 MB para comprobarlo. Por lo mismo, todo lo que
+manda la gestión acepta 1 MB en vez de 100 KB (una compra muy larga o elegir miles de productos daba error interno) y la
+lectura de una foto contesta antes de los 26 segundos en los que corta Netlify. Ver [Docker](DOCKER.md).
+
+## Una operación, una clave (28/12/2026, SISTEMA-216)
+
+Si internet se cortaba justo después de que el servidor guardara un ingreso de stock, la PC lo dejaba en su bandeja con
+otra clave y al volver se sumaba de nuevo. Pasaba también en ajustes, devoluciones al proveedor, movimientos de caja,
+transferencias y altas. Ahora la clave es la misma por los dos caminos y el servidor la reconoce. No hizo falta cambiar
+la base: se usa el registro de operaciones sin conexión. Ver [Sin internet](OFFLINE.md).

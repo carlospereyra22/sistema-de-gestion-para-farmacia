@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const {
+  comprobarArchivos,
   comprobarWebs,
   informe,
   leerContenedores,
@@ -133,6 +134,19 @@ test("producción factura de verdad y test nunca", async () => {
   );
 });
 
+test("Google anda sólo si acepta el sitio del catálogo de ese ambiente", async () => {
+  let pedida = "";
+  const pedir = (status) => async (url) => {
+    if (!url.startsWith("https://accounts.google.com/")) return { status: 200 };
+    pedida = new URL(url).searchParams.get("origin");
+    return { status };
+  };
+  assert.equal((await estados({ pedir: pedir(200) })).google, "OK");
+  assert.equal(pedida, "https://e-commerce.cosmostec.com.ar");
+  assert.equal((await estados({ pedir: pedir(403) })).google, "FALLA");
+  assert.equal((await estados({ pedir: pedir(503) })).google, "OK");
+});
+
 test("distingue una cuenta sin cargar de algo que se rompió", async () => {
   const sinCargar = await estados({
     entorno: { MP_APP_ID: "", SMTP_HOST: " ", CATALOGO_ORIGIN: "" },
@@ -220,6 +234,21 @@ test("una web que abre pero no llega al sistema es una falla", async () => {
   );
   const mal = await comprobarWebs("test", responder("text/html"));
   assert.ok(mal.every(({ estado }) => estado === "FALLA"));
+});
+
+test("si el servidor rechaza una foto de 5 MB, es una falla", async () => {
+  const pesos = [];
+  const responder =
+    (status) =>
+    async (_url, { body }) => {
+      pesos.push(body.length);
+      return { status };
+    };
+  assert.equal((await comprobarArchivos("test", responder(401))).estado, "OK");
+  const corta = await comprobarArchivos("test", responder(413));
+  assert.equal(corta.estado, "FALLA");
+  assert.match(corta.detalle, /tamaño/);
+  assert.ok(pesos.every((peso) => peso > 4e6));
 });
 
 test("el informe pone primero lo que falla y sale con su código", () => {

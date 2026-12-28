@@ -6,6 +6,10 @@ it("al escanear, Enter pide el código exacto aunque siga visible la página ant
     expect(entradaDeVenta(codigo, "", true, false)).toBe("codigo");
   }
 });
+it("mientras llega el blíster de la caja abierta no agrega la caja", () => {
+  expect(entradaDeVenta("7790000079403", "", true, true, true)).toBe("esperar");
+  expect(entradaDeVenta("Actron", "caja", true, false, true)).toBe("esperar");
+});
 it("sólo permite elegir el primer resultado vigente o la selección explícita", () => {
   expect(entradaDeVenta("ibu", "", false, false)).toBe("esperar");
   expect(entradaDeVenta("ibu", "", true, false)).toBe("seleccion");

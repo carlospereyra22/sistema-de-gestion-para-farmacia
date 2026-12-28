@@ -5,7 +5,10 @@ export function entradaDeVenta(
   seleccionado: string,
   vigente: boolean,
   exacto: boolean,
+  /** Falta que llegue el producto elegido: el blíster de la caja que se abrió. */
+  porLlegar = false,
 ) {
+  if (porLlegar) return "esperar";
   if (seleccionado) return "seleccion";
   const codigo = texto.trim();
   if (exacto || /^(?:\d{6,}|SG\d{12})$/i.test(codigo)) return "codigo";

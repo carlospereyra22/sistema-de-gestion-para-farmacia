@@ -5,6 +5,7 @@ import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { AuditService } from "../src/audit/audit.service";
 import { AccountsService } from "../src/accounts/accounts.service";
+import { JuegosTicketsService } from "../src/accounts/juegos-tickets.service";
 import { PuntosService } from "../src/accounts/puntos.service";
 import { SalesService } from "../src/sales/sales.service";
 import { NotasCreditoService } from "../src/sales/notas-credito.service";
@@ -167,6 +168,7 @@ describe("Puntos de clientes", () => {
           }) as unknown as PrismaService;
           const audit = new AuditService(scoped);
           const puntos = new PuntosService(scoped, audit);
+          const tickets = new JuegosTicketsService(scoped);
           const accounts = new AccountsService(scoped, audit, puntos);
           const sales = new SalesService(
             scoped,
@@ -175,6 +177,7 @@ describe("Puntos de clientes", () => {
             undefined,
             accounts,
             puntos,
+            tickets,
           );
           const notas = new NotasCreditoService(
             scoped,
@@ -184,6 +187,8 @@ describe("Puntos de clientes", () => {
             app.get(EmisionFiscalService),
             app.get(NotasFiscalesService),
             puntos,
+            undefined,
+            tickets,
           );
           const saldo = async () =>
             (await puntos.saldoDe(scoped, org.id, customer.id)).saldo;
@@ -231,6 +236,19 @@ describe("Puntos de clientes", () => {
               minRedeemPoints: 0,
               maxRedeemPercentBps: 5000,
               expiryMonths: 6,
+            });
+
+            await tx.organization.update({
+              where: { id: org.id },
+              data: { juegosEnabled: true },
+            });
+            await tx.juegosConfiguracion.create({
+              data: {
+                organizationId: org.id,
+                ticketsActivos: true,
+                ticketCadaMinor: 10000n,
+                ticketsEnFarmacia: true,
+              },
             });
 
             // 1. Efectivo en Centro: 10 % de $200 = 20 puntos de $1.
@@ -330,6 +348,24 @@ describe("Puntos de clientes", () => {
               cashSessionId: sesiones.get(centro!.id),
             });
             expect(await saldo()).toBe(30);
+            // Los tickets de juego también: de 2 queda 1, y nada más sin
+            // devoluciones nuevas (SISTEMA-216).
+            const ticketsDeLaVenta = async () =>
+              (
+                await tx.juegoTicketMovimiento.aggregate({
+                  where: { saleId: efectivo.id },
+                  _sum: { tickets: true },
+                })
+              )._sum.tickets;
+            expect(await ticketsDeLaVenta()).toBe(1);
+            await tickets.revertirVenta(scoped, {
+              org: org.id,
+              branchId: centro!.id,
+              saleId: efectivo.id,
+              actorId: user.id,
+              porDevolucion: true,
+            });
+            expect(await ticketsDeLaVenta()).toBe(1);
 
             // 7. Pedido del catálogo con puntos apartados: el disponible baja
             // y la venta del pedido los usa aunque no estén "libres".
@@ -505,11 +541,25 @@ describe("Puntos de clientes", () => {
               points: 15,
               note: "Bienvenida",
             });
+            // La respuesta se perdió y vuelve a llegar: resta una sola vez.
+            const repetido = {
+              points: -5,
+              note: "Corrección",
+              requestId: randomUUID(),
+            };
+            for (const saldo of [10, 10])
+              expect(
+                await puntos.ajustar(user.id, org.id, customer.id, repetido),
+              ).toEqual({ id: repetido.requestId, saldo });
+            await puntos.ajustar(user.id, org.id, customer.id, {
+              points: 5,
+              note: "Bienvenida",
+            });
             const ficha = await puntos.cliente(user.id, org.id, customer.id);
             expect(ficha).toMatchObject({ saldo: 15, disponible: 15 });
             expect(ficha.movimientos[0]).toMatchObject({
               type: "ADJUSTMENT",
-              points: 15,
+              points: 5,
             });
           }
           throw rollback;

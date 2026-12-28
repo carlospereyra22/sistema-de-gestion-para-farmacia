@@ -31,6 +31,7 @@ import {
   IsISO8601,
   IsObject,
   validate,
+  IsDefined,
 } from "class-validator";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { HistorialQueryDto } from "../common/db/historial-query.dto";
@@ -153,6 +154,7 @@ class DraftContentDto {
 }
 class SaveDraftDto {
   @IsUUID() operationId!: string;
+  @IsDefined()
   @ValidateNested()
   @Type(() => DraftContentDto)
   content!: DraftContentDto;

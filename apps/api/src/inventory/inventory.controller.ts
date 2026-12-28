@@ -30,6 +30,7 @@ import {
   IsObject,
   ValidateNested,
   validate,
+  IsDefined,
 } from "class-validator";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
@@ -75,6 +76,16 @@ class AdjustStockDto {
   @IsOptional() @IsUUID() supplierId?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) unitCostMinor?: number;
 }
+/**
+ * Clave de la operación (SISTEMA-216): si la respuesta se pierde y vuelve a
+ * llegar, no suma ni resta dos veces.
+ */
+class ReceiveStockConClaveDto extends ReceiveStockDto {
+  @IsOptional() @IsUUID() requestId?: string;
+}
+class AdjustStockConClaveDto extends AdjustStockDto {
+  @IsOptional() @IsUUID() requestId?: string;
+}
 /** Abrir cajas (SISTEMA-103). */
 class SplitStockDto {
   @IsUUID() requestId!: string;
@@ -105,6 +116,8 @@ class SupplierReturnDto {
   @IsString() lotId!: string;
   @Type(() => Number) @IsInt() @Min(1) quantity!: number;
   @IsString() @IsNotEmpty() reason!: string;
+  /** Clave de la operación (SISTEMA-216). */
+  @IsOptional() @IsUUID() requestId?: string;
 }
 
 // --- Inventario sin conexión (SISTEMA-79) ---
@@ -115,14 +128,20 @@ class LoteOfflineDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(100) number?: string;
 }
 class AjusteOfflineDto {
-  @ValidateNested() @Type(() => LoteOfflineDto) lote!: LoteOfflineDto;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => LoteOfflineDto)
+  lote!: LoteOfflineDto;
   @IsInt() quantity!: number;
   @IsString() @IsNotEmpty() reason!: string;
   @IsOptional() @IsUUID() supplierId?: string | null;
   @IsOptional() @IsInt() @Min(0) unitCostMinor?: number;
 }
 class DevolucionOfflineDto {
-  @ValidateNested() @Type(() => LoteOfflineDto) lote!: LoteOfflineDto;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => LoteOfflineDto)
+  lote!: LoteOfflineDto;
   @ValidateIf((_object, value: unknown) => value !== null)
   @IsUUID()
   supplierId!: string | null;
@@ -130,7 +149,10 @@ class DevolucionOfflineDto {
   @IsString() @IsNotEmpty() reason!: string;
 }
 class EdicionLoteOfflineDto {
-  @ValidateNested() @Type(() => LoteOfflineDto) lote!: LoteOfflineDto;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => LoteOfflineDto)
+  lote!: LoteOfflineDto;
   @IsOptional() @IsString() @MinLength(1) @MaxLength(100) number?: string;
   @IsOptional()
   @ValidateIf((_object, value: unknown) => value !== null)
@@ -142,7 +164,10 @@ class EdicionLoteOfflineDto {
 }
 /** Abrir cajas sin conexión (SISTEMA-103). */
 class AperturaOfflineDto {
-  @ValidateNested() @Type(() => LoteOfflineDto) lote!: LoteOfflineDto;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => LoteOfflineDto)
+  lote!: LoteOfflineDto;
   @IsInt() @Min(1) @Max(1000000) boxes!: number;
   @IsOptional() @IsUUID() targetProductId?: string;
   @IsOptional() @IsInt() @Min(2) @Max(1000) factor?: number;
@@ -390,13 +415,12 @@ export class InventoryController {
     @Req() request: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
-    @Body() body: ReceiveStockDto,
+    @Body() body: ReceiveStockConClaveDto,
   ) {
     return this.inventory.receive(request.auth!.sub, {
       ...body,
       organizationId,
       branchId,
-      expiresAt: body.expiresAt ? new Date(body.expiresAt) : undefined,
     });
   }
 
@@ -405,7 +429,7 @@ export class InventoryController {
     @Req() request: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
-    @Body() body: AdjustStockDto,
+    @Body() body: AdjustStockConClaveDto,
   ) {
     return this.inventory.adjust(request.auth!.sub, {
       ...body,

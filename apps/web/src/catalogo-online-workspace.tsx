@@ -76,7 +76,8 @@ export function CatalogoOnlineWorkspace({
   const pestanas = pestanasVisibles(
     canSeeOrders,
     canConfigure,
-    juegosHabilitados,
+    // Canjear premios es de quien vende (SISTEMA-216): sólo mirar no alcanza.
+    juegosHabilitados && (canConfigure || canManageOrders),
     canSeeMessages,
     contactos?.enUso ?? false,
   );

@@ -29,7 +29,10 @@ import type {
 } from "@gestion/contracts";
 
 import { Boton } from "./boton";
-import { useBotonMovible } from "./boton-asistente-movible";
+import {
+  useBotonMovible,
+  useLugarParaElBoton,
+} from "./boton-asistente-movible";
 import { BotonEncabezado } from "./boton-encabezado";
 import { botonTexto } from "./lib/botones";
 import {
@@ -820,6 +823,8 @@ export function AsistenteGestion({
     setMensajes([{ id: nuevoId(), quien: "asistente", texto: BIENVENIDA }]);
     ultimaActividad.current = null;
   };
+
+  useLugarParaElBoton(Boolean(estado?.activo) && !enEncabezado && !punto);
 
   if (!estado?.activo) return null;
   const alternar = () => {

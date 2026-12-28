@@ -397,6 +397,13 @@ de la farmacia (más alto o más bajo); vacío, usa el de la farmacia. Vale seg�
 "Aplica a" de la configuración. La portada, con el usuario ingresado, ya manda
 su mínimo, y la API lo exige al confirmar.
 
+**Eliminar un usuario** (SISTEMA-216, `DELETE usuarios/:userId`): pierde el acceso
+en el momento (se cierran sus sesiones) y sale de la lista. La fila queda con
+`deletedAt`, sin correo, contraseña ni Google, porque sus pedidos y mensajes la
+nombran; la ficha en Clientes no cambia. El correo queda libre: si el registro
+está abierto, esa persona puede volver a crearse un usuario. Para que no pueda,
+se usa **Desactivar**.
+
 Público, bajo `catalogo/:slug/`: `GET` (portada),
 `GET productos?q&categoria&laboratorio&oferta&productos&stock&pagina&ids`
 (categoría, laboratorio, oferta y productos: uno o varios ids separados por coma),
@@ -1239,7 +1246,8 @@ el catálogo se ve como antes.
   velocidades y las redes siempre fijas, SISTEMA-198), logo grande que se achica al bajar,
   buscador con botón, pestaña con todas las categorías, enlaces que abren una lista (hasta 12),
   mayúsculas, "De punta a punta" (barra, menú y pie con todo el ancho, aunque el contenido sea
-  más angosto) y la cuenta y el carrito como íconos.
+  más angosto) y la cuenta y el carrito como íconos. Al Catálogo se llega desde el menú de la
+  cuenta y, sin ingresar, desde Categorías → "Ver todo" (SISTEMA-216).
 - **Redes**: Facebook, Instagram, TikTok y YouTube, en Encabezado y en "Pie y más" (son las
   mismas). Sólo se acepta `https` del sitio de cada red. Son de la farmacia: cambiar de diseño
   no las borra.
@@ -1335,3 +1343,10 @@ publicados y para la vista previa: el diseño guardado no se toca, se resuelve a
 
 Lo que una sección necesita para verse está en la tarjeta **«Falta completar»** del editor, con el
 botón que lleva a cargarlo. Reemplaza al aviso amarillo «No se va a ver».
+
+## Cortes de internet del cliente (SISTEMA-216)
+
+Todo pasa por `pedirPublico` (`apps/catalogo/src/lib/api.ts`). En un corte corto las consultas se repiten solas (al
+segundo, a los 3 y, si el teléfono sabe que no hay internet, apenas vuelve, hasta 15 segundos por vez). Lo que se envía,
+como un pedido o un mensaje, no se repite solo: avisa «No hay conexión» y, si el cliente insiste, el `requestId` evita el
+duplicado. Ningún pedido espera más de 30 segundos (2 minutos si es un archivo).

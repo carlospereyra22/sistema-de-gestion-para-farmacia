@@ -3,6 +3,7 @@ import {
   contextoSinConexion,
   guardarOperacionSinConexion,
   operacionYaRegistrada,
+  unaSolaVezConClave,
 } from "../common/offline/registro-sin-conexion";
 import { verificarOperacionDeOtro } from "../sales/operacion-firmada";
 import { camposPisados } from "../parties/proveedor-sin-conexion";
@@ -266,18 +267,20 @@ export class InventoryService {
     );
   }
 
-  /** Permiso de stock y si ve costos: el mostrador consulta stock sin costos. */
+  /**
+   * Permiso de stock y si ve costos: el mostrador consulta stock sin costos.
+   * Alcanza con vender: sin las existencias Ventas no funciona (SISTEMA-216).
+   */
   private async puedeVerStock(
     actorId: string,
     organizationId: string,
     branchId: string,
   ) {
-    await this.assert(actorId, organizationId, "INVENTORY_READ");
-    const seesCosts = (await this.permissionCodes(actorId, organizationId)).has(
-      "COST_READ",
-    );
+    const permisos = await this.permissionCodes(actorId, organizationId);
+    if (!permisos.has("SALE_MANAGE"))
+      await this.assert(actorId, organizationId, "INVENTORY_READ");
     await this.branch(organizationId, branchId);
-    return seesCosts;
+    return permisos.has("COST_READ");
   }
 
   /**
@@ -804,8 +807,11 @@ export class InventoryService {
       lotNumber: string;
       quantity: number;
       unitCostMinor: number;
-      expiresAt?: Date;
+      /** Como llegó en el pedido: es parte de la huella de la operación. */
+      expiresAt?: string | Date;
       debt?: DeudaDelIngreso;
+      /** Clave de la operación (SISTEMA-216): repetida, no suma otra vez. */
+      requestId?: string;
     },
   ) {
     await this.assert(actorId, input.organizationId, "INVENTORY_MANAGE");
@@ -821,8 +827,46 @@ export class InventoryService {
       throw new NotFoundException(
         "El producto no está disponible en esta empresa.",
       );
+    const { requestId, organizationId, branchId, ...cuerpo } = input;
     return this.prisma.$transaction(
-      (tx) => this.recibirConDeudaEnTx(tx, actorId, product.name, input),
+      (tx) =>
+        unaSolaVezConClave<
+          Awaited<ReturnType<InventoryService["recibirConDeudaEnTx"]>>
+        >(
+          tx,
+          {
+            // Con deuda ya la reconoce la clave de la deuda, que además
+            // contesta cuál es.
+            clave: cuerpo.debt ? undefined : requestId,
+            kind: KIND_INVENTARIO.INGRESO,
+            negocio: { tipo: "INGRESO", cuerpo },
+            organizationId,
+            branchId,
+            actorId,
+          },
+          async () => {
+            const lote = await this.recibirConDeudaEnTx(
+              tx,
+              actorId,
+              product.name,
+              {
+                ...cuerpo,
+                organizationId,
+                branchId,
+                expiresAt: cuerpo.expiresAt
+                  ? new Date(cuerpo.expiresAt)
+                  : undefined,
+              },
+            );
+            return { entityId: lote.id, resultado: lote };
+          },
+          async (id) => {
+            const lote = await tx.productLot.findUniqueOrThrow({
+              where: { id: id! },
+            });
+            return { ...lote, unitCostMinor: lote.unitCostMinor.toString() };
+          },
+        ),
       { timeout: 15000 },
     );
   }
@@ -940,6 +984,8 @@ export class InventoryService {
       reason: string;
       supplierId?: string | null;
       unitCostMinor?: number;
+      /** Clave de la operación (SISTEMA-216): repetida, no ajusta otra vez. */
+      requestId?: string;
     },
   ) {
     await this.assert(actorId, input.organizationId, "INVENTORY_ADJUST");
@@ -951,8 +997,29 @@ export class InventoryService {
       throw new ForbiddenException(
         "La variación de cantidad no puede ser 0: no modificaría el stock. Ingresá un número positivo para sumar unidades o negativo para restarlas. Para dejar el lote en cero, restá su cantidad actual.",
       );
+    const { requestId, ...ajuste } = input;
+    const { organizationId, branchId, lotId, ...cuerpo } = ajuste;
     return this.prisma.$transaction((tx) =>
-      this.ajustarEnTx(tx, actorId, input),
+      unaSolaVezConClave<Awaited<ReturnType<InventoryService["ajustarEnTx"]>>>(
+        tx,
+        {
+          clave: requestId,
+          kind: KIND_INVENTARIO.AJUSTE,
+          negocio: { tipo: "AJUSTE", cuerpo: { ...cuerpo, lote: { lotId } } },
+          organizationId,
+          branchId,
+          actorId,
+        },
+        async () => ({
+          entityId: lotId,
+          resultado: await this.ajustarEnTx(tx, actorId, ajuste),
+        }),
+        async () =>
+          tx.productLot.findUniqueOrThrow({
+            where: { id: lotId },
+            select: { id: true, quantity: true },
+          }),
+      ),
     );
   }
 
@@ -1170,11 +1237,34 @@ export class InventoryService {
       lotId: string;
       quantity: number;
       reason: string;
+      /** Clave de la operación (SISTEMA-216): repetida, no devuelve otra vez. */
+      requestId?: string;
     },
   ) {
     await this.assert(actorId, input.organizationId, "INVENTORY_MANAGE");
+    const { requestId, ...devolucion } = input;
+    const { organizationId, branchId, lotId, ...cuerpo } = devolucion;
     return this.prisma.$transaction((tx) =>
-      this.devolverEnTx(tx, actorId, input),
+      unaSolaVezConClave<Awaited<ReturnType<InventoryService["devolverEnTx"]>>>(
+        tx,
+        {
+          clave: requestId,
+          kind: KIND_INVENTARIO.DEVOLUCION,
+          negocio: {
+            tipo: "DEVOLUCION",
+            cuerpo: { ...cuerpo, lote: { lotId } },
+          },
+          organizationId,
+          branchId,
+          actorId,
+        },
+        async () => {
+          const hecha = await this.devolverEnTx(tx, actorId, devolucion);
+          return { entityId: hecha?.id ?? null, resultado: hecha };
+        },
+        async (id) =>
+          id ? tx.supplierReturn.findUniqueOrThrow({ where: { id } }) : null,
+      ),
     );
   }
 
@@ -1494,6 +1584,19 @@ export class InventoryService {
         return devolucion?.id ?? null;
       }
       case "APERTURA": {
+        // Ya llegó con conexión y la respuesta se perdió (SISTEMA-216): la
+        // clave es la misma y no se abren más cajas.
+        await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`split:${organizationId}:${op.clientOperationId}`}, 0))`;
+        const hecha = await tx.stockSplit.findUnique({
+          where: {
+            organizationId_requestId: {
+              organizationId,
+              requestId: op.clientOperationId,
+            },
+          },
+          select: { sourceLotId: true },
+        });
+        if (hecha) return hecha.sourceLotId;
         // Abrir cajas (SISTEMA-103): hasta las cajas vendibles que haya al
         // llegar; el resto queda como aviso.
         const lote = await this.loteDe(

@@ -6,6 +6,7 @@ import {
   RUTA_COMPROBANTES_PEDIDO,
   RUTA_CONSTANCIA_ARCA,
   RUTA_CAMBIOS_DE_PRECIOS,
+  RUTA_DE_LA_GESTION,
   RUTA_FOTOS_PRODUCTO,
   RUTA_STICKERS,
 } from "./rutas-con-cuerpo-grande";
@@ -59,6 +60,17 @@ describe("rutas del chat con cuerpo grande (DRO-39)", () => {
     const liviano = conAvisoDePeso((_req, _res, siga) => siga(), "x");
     liviano({} as Request, {} as Response, next as NextFunction);
     expect(next).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe("lo que manda la gestión acepta 1 MB (SISTEMA-216)", () => {
+  it("cualquier pedido de una empresa; lo público sigue en 100 KB", () => {
+    for (const ruta of ["branches/x/purchases", "catalogo-online/productos"])
+      expect(
+        RUTA_DE_LA_GESTION.test(`/api/v1/organizations/${ID}/${ruta}`),
+      ).toBe(true);
+    for (const ruta of ["auth/login", "catalogo/juncos/pedidos"])
+      expect(RUTA_DE_LA_GESTION.test(`/api/v1/${ruta}`)).toBe(false);
   });
 });
 

@@ -157,6 +157,7 @@ describe("final account settlement", () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
         isolationLevel: "Serializable",
+        unaSolaVez: false,
       });
       expect(
         tx.customerAccountMovement.create.mock.calls[0]![0].data,

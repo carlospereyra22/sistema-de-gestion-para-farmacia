@@ -761,7 +761,11 @@ export function productosConPendientes(
 }
 
 /** Nombre de la operación para el panel de sincronización. */
-export function operacionCatalogoTexto(item: VentaPendiente) {
+export function operacionCatalogoTexto(
+  item: VentaPendiente,
+  /** Las palabras del rubro: el nombre escrito queda como está. */
+  t: (texto: string) => string = (texto) => texto,
+) {
   const op = operacionDe(item);
   if (!op) return "Producto";
   switch (op.tipo) {
@@ -782,17 +786,19 @@ export function operacionCatalogoTexto(item: VentaPendiente) {
     case "ELIMINAR":
       return "Eliminación de producto";
     case "OPCION":
-      return `${op.cuerpo.type === "categories" ? "Categoría" : "Laboratorio"} nuevo · ${op.cuerpo.name.trim()}`;
+      return `${op.cuerpo.type === "categories" ? "Categoría nueva" : t("Laboratorio nuevo")} · ${op.cuerpo.name.trim()}`;
     case "OPCION_EDICION":
-      return `${op.cuerpo.type === "categories" ? "Categoría" : "Laboratorio"} editado · ${op.cuerpo.name.trim()}`;
+      return `${op.cuerpo.type === "categories" ? "Categoría editada" : t("Laboratorio editado")} · ${op.cuerpo.name.trim()}`;
     case "OPCION_BAJA":
-      return `${op.cuerpo.type === "categories" ? "Categoría" : "Laboratorio"} eliminado`;
+      return op.cuerpo.type === "categories"
+        ? "Categoría eliminada"
+        : t("Laboratorio eliminado");
     case "OPCION_ICONO":
       return "Ícono de categoría";
     case "LOGO":
       return op.cuerpo.dataUrl
-        ? "Logo de laboratorio"
-        : "Quitar logo de laboratorio";
+        ? t("Logo de laboratorio")
+        : t("Quitar logo de laboratorio");
     case "LISTA_ALTA":
       return `Lista de precios nueva · ${op.cuerpo.name.trim()}`;
     case "LISTA_EDICION":
