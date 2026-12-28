@@ -3124,6 +3124,7 @@ export function WorkspaceShell({
                     branches.find((item) => item.id === branchId)?.name ?? ""
                   }
                   puntosHabilitados={puntosHabilitados}
+                  catalogoHabilitado={catalogoHabilitado}
                   premiosHabilitados={Boolean(
                     catalogoHabilitado && juegosHabilitados,
                   )}
@@ -5548,6 +5549,7 @@ function Sales({
   storeName,
   branchName = "",
   puntosHabilitados = false,
+  catalogoHabilitado = false,
   premiosHabilitados = false,
   ventaDelAsistente,
   onVentaDelAsistenteUsada,
@@ -5573,6 +5575,8 @@ function Sales({
   puntosHabilitados?: boolean;
   /** Canjear premios de los juegos del catálogo (SISTEMA-132). */
   premiosHabilitados?: boolean;
+  /** Con catálogo online, avisa si se vende algo reservado por un pedido. */
+  catalogoHabilitado?: boolean;
   /** Para el ticket provisorio sin conexión (SISTEMA-64). */
   cajero?: string;
   storeName?: string;
@@ -7377,7 +7381,7 @@ function Sales({
         lines.flatMap((line) => (line.description ? [] : [line.productId])),
       ),
     ];
-    if (!ids.length || !navigator.onLine) return;
+    if (!catalogoHabilitado || !ids.length || !navigator.onLine) return;
     void reservasDelCatalogo(token, organizationId, branchId, ids).then(
       (reservas) =>
         setAvisoReservas({
