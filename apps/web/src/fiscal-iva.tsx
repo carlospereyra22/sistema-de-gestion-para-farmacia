@@ -7,6 +7,7 @@ import { Boton } from "./boton";
 import { StatusLabel } from "./data-table";
 import { Espera } from "./espera";
 import type { ContextoFiscal } from "./lib/alta-fiscal";
+import { useTextosDelRubro } from "./lib/empresas";
 import { fechaDelInstante } from "./lib/finanzas";
 import { useRecordado } from "./lib/recordado";
 import { useReintento } from "./lib/use-reintento";
@@ -25,6 +26,7 @@ export function IvaDeProductos({
   tarea,
 }: ContextoFiscal) {
   const navegar = useNavigate();
+  const t = useTextosDelRubro();
   const [grupos, setGrupos] =
     useRecordado<IvaDeLosProductos>("iva-de-productos");
   const { fallo, setFallo, intento, reintentar } = useReintento();
@@ -63,7 +65,7 @@ export function IvaDeProductos({
               className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-3 text-sm"
             >
               <span className="min-w-0 flex-1 basis-40 text-slate-700">
-                {esMedicamento ? "Medicamentos" : "Otros productos"}
+                {esMedicamento ? "Medicamentos" : t("Otros productos")}
                 <span className="block tabular-nums text-slate-500">
                   {cantidad.toLocaleString("es-AR")}{" "}
                   {cantidad === 1 ? "producto" : "productos"}
@@ -79,8 +81,9 @@ export function IvaDeProductos({
         </ul>
       ) : (
         <p className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">
-          Todavía no hay productos. Al cargarlos, los medicamentos quedan
-          exentos y el resto al 21 %.
+          {t(
+            "Todavía no hay productos. Al cargarlos, los medicamentos quedan exentos y el resto al 21 %.",
+          )}
         </p>
       )}
       <div className="max-w-3xl space-y-2 text-sm leading-6 text-slate-600">

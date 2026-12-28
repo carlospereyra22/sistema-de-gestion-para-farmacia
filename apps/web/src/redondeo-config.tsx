@@ -841,14 +841,17 @@ export function ReglaRedondeoDialog({
             <div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-2">
               <div className={etiqueta}>
                 <p className="mb-1">
-                  <ConAyuda titulo="Medicamentos con PVP" ayuda={AYUDA.pvp}>
-                    Medicamentos con PVP
+                  <ConAyuda
+                    titulo={t("Medicamentos con PVP")}
+                    ayuda={AYUDA.pvp}
+                  >
+                    {t("Medicamentos con PVP")}
                   </ConAyuda>
                 </p>
                 <ProductFilterSelect
                   compact
                   flotante
-                  label="Medicamentos con PVP"
+                  label={t("Medicamentos con PVP")}
                   icon={null}
                   value={regla.conPvp}
                   options={CON_PVP}

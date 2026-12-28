@@ -233,6 +233,10 @@ const PALABRAS: readonly (readonly [RegExp, string])[] = [
  */
 const TEXTOS_COMUNES: Readonly<Record<string, string>> = {
   medicamentos: "productos",
+  "Medicamentos con PVP": "Productos con PVP",
+  "Otros productos": "Productos",
+  "Todavía no hay productos. Al cargarlos, los medicamentos quedan exentos y el resto al 21 %.":
+    "Todavía no hay productos. Al cargarlos quedan al 21 %.",
   "Medicamentos sin actualización automática":
     "Productos sin actualización automática",
   "Páginas de medicamentos sin actualización automática":
