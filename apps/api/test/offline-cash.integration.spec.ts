@@ -257,6 +257,41 @@ describe("caja sin conexión (base local con rollback)", () => {
       ).rejects.toThrow("otros datos");
     }));
 
+  it("un movimiento que ya llegó con conexión no se registra otra vez, aunque la caja se haya cerrado", () =>
+    enRollback(async (tx, f) => {
+      const sesion = await f.cash.open(f.ana.id, f.org.id, f.branch.id, {
+        cashRegisterId: f.register.id,
+        openingAmountMinor: 50000,
+      });
+      const clave = randomUUID();
+      const movimiento = {
+        type: "OUT" as const,
+        amountMinor: 20000,
+        reason: "Pago de flete",
+      };
+      await f.cash.movement(f.ana.id, f.org.id, f.branch.id, sesion.id, {
+        ...movimiento,
+        clientOperationId: clave,
+      });
+      await f.cash.close(f.ana.id, f.org.id, f.branch.id, sesion.id, {
+        closingAmountMinor: 30000,
+      });
+      // La respuesta se perdió: la PC lo manda después como sin conexión.
+      const llegada = await f.caja(f.ana.id, {
+        tipo: "MOVIMIENTO",
+        clientOperationId: clave,
+        occurredAt: f.hace(1),
+        sessionId: sesion.id,
+        ...movimiento,
+      });
+      expect(llegada).toMatchObject({ entityId: sesion.id, offlineIssues: [] });
+      expect(
+        await tx.cashMovement.count({
+          where: { cashSessionId: sesion.id, type: "OUT" },
+        }),
+      ).toBe(1);
+    }));
+
   it("quien ya tiene otra caja abierta abre una más sin conexión, sin avisos", () =>
     enRollback(async (tx, f) => {
       const otra = await tx.cashRegister.create({

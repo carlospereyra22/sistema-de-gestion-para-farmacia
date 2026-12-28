@@ -1113,3 +1113,10 @@ comprobante y en test y producción no. Desde ahora cada publicación ajusta ngi
 (`deploy/docker/tope-de-archivos.sh`) y el control de funciones manda 5 MB para comprobarlo. Por lo mismo, todo lo que
 manda la gestión acepta 1 MB en vez de 100 KB (una compra muy larga o elegir miles de productos daba error interno) y la
 lectura de una foto contesta antes de los 26 segundos en los que corta Netlify. Ver [Docker](DOCKER.md).
+
+## Una operación, una clave (28/12/2026, SISTEMA-216)
+
+Si internet se cortaba justo después de que el servidor guardara un ingreso de stock, la PC lo dejaba en su bandeja con
+otra clave y al volver se sumaba de nuevo. Pasaba también en ajustes, devoluciones al proveedor, movimientos de caja,
+transferencias y altas. Ahora la clave es la misma por los dos caminos y el servidor la reconoce. No hizo falta cambiar
+la base: se usa el registro de operaciones sin conexión. Ver [Sin internet](OFFLINE.md).

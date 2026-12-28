@@ -78,6 +78,8 @@ class AjustePuntosDto {
   points!: number;
   @IsString() @MaxLength(300) note!: string;
   @IsOptional() @IsUUID() branchId?: string;
+  /** Clave del ajuste (SISTEMA-216): repetida, no suma ni resta otra vez. */
+  @IsOptional() @IsUUID() requestId?: string;
 }
 
 /** Puntos de clientes (SISTEMA-129). Ver docs/PUNTOS.md. */

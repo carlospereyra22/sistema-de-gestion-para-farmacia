@@ -32,6 +32,7 @@ import {
   type ListaPorPartes,
 } from "./copia-por-partes";
 import { cobrosConPendientes } from "./caja-sin-conexion";
+import { conClaveDeOperacion } from "./clave-de-operacion";
 import { productoPorId } from "./indice-productos";
 import {
   listasConPendientes,
@@ -2182,6 +2183,8 @@ async function createPartyEnLinea(
   priceListId?: string,
   billing?: CustomerBilling,
   supplierTerms?: SupplierProfileInput,
+  /** Id con el que se crea: repetido, no crea otro igual (SISTEMA-216). */
+  requestId?: string,
 ): Promise<{ id: string }> {
   const response = await fetch(
     `${apiBaseUrl}/organizations/${organizationId}/${type}`,
@@ -2197,6 +2200,7 @@ async function createPartyEnLinea(
         priceListId,
         ...(type === "customers" ? { billing } : {}),
         ...(type === "suppliers" ? supplierTerms : {}),
+        requestId,
       }),
     },
   );
@@ -2651,6 +2655,7 @@ async function receiveStockEnLinea(
     /** La deuda con el proveedor, en el mismo paso (SISTEMA-211). */
     debt?: import("./inventario-sin-conexion").DeudaDelIngreso;
   },
+  requestId: string,
 ): Promise<string | undefined> {
   const response = await fetch(
     `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/inventory/receipts`,
@@ -2660,7 +2665,7 @@ async function receiveStockEnLinea(
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, requestId }),
     },
   );
   if (!response.ok)
@@ -2681,10 +2686,15 @@ async function adjustStockEnLinea(
     supplierId: string | null;
     unitCostMinor?: number;
   },
+  requestId: string,
 ): Promise<void> {
   const response = await fetch(
     `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/inventory/adjustments`,
-    { method: "POST", headers: authJson(token), body: JSON.stringify(input) },
+    {
+      method: "POST",
+      headers: authJson(token),
+      body: JSON.stringify({ ...input, requestId }),
+    },
   );
   if (!response.ok)
     throw await responseError(response, "No se pudo ajustar el stock.");
@@ -2764,10 +2774,15 @@ async function createSupplierReturnEnLinea(
     quantity: number;
     reason: string;
   },
+  requestId: string,
 ): Promise<void> {
   const response = await fetch(
     `${apiBaseUrl}/organizations/${organizationId}/branches/${branchId}/inventory/supplier-returns`,
-    { method: "POST", headers: authJson(token), body: JSON.stringify(input) },
+    {
+      method: "POST",
+      headers: authJson(token),
+      body: JSON.stringify({ ...input, requestId }),
+    },
   );
   if (!response.ok)
     throw await responseError(
@@ -4733,7 +4748,20 @@ export async function createTransfer(
     items: { lotId: string; quantity: number }[];
   },
 ): Promise<DondeQuedo> {
-  const clientOperationId = crypto.randomUUID();
+  return conClaveDeOperacion(
+    ["transferencia", organizationId, branchId, input],
+    (clave) =>
+      prepararTransferencia(token, organizationId, branchId, input, clave),
+  );
+}
+
+function prepararTransferencia(
+  token: string,
+  organizationId: string,
+  branchId: string,
+  input: Parameters<typeof createTransfer>[3],
+  clientOperationId: string,
+): Promise<DondeQuedo> {
   return transferenciaConRespaldo(
     token,
     organizationId,
@@ -4763,10 +4791,16 @@ export async function createTransfer(
         throw new Error(
           "Sin conexión: un lote ya no está disponible en esta PC. Elegilo de nuevo.",
         );
-      await guardarOperacionTransferencia(organizationId, branchId, {
-        tipo: "PREPARAR",
-        cuerpo: { destinationBranchId: input.destinationBranchId, items },
-      });
+      await guardarOperacionTransferencia(
+        organizationId,
+        branchId,
+        {
+          tipo: "PREPARAR",
+          cuerpo: { destinationBranchId: input.destinationBranchId, items },
+        },
+        [],
+        clientOperationId,
+      );
     },
   );
 }
@@ -5597,6 +5631,45 @@ export async function createParty(
   /** Sucursal desde la que se da de alta: sin conexión, el cliente queda en la PC. */
   branchId?: string,
 ): Promise<{ id: string; donde?: DondeQuedo }> {
+  return conClaveDeOperacion(
+    [
+      "alta",
+      organizationId,
+      type,
+      name,
+      document,
+      priceListId,
+      billing,
+      supplierTerms,
+    ],
+    (clave) =>
+      altaDeClienteOProveedor(
+        token,
+        organizationId,
+        type,
+        name,
+        document,
+        priceListId,
+        billing,
+        supplierTerms,
+        branchId,
+        clave,
+      ),
+  );
+}
+
+async function altaDeClienteOProveedor(
+  token: string,
+  organizationId: string,
+  type: "customers" | "suppliers",
+  name: string,
+  document: string,
+  priceListId: string | undefined,
+  billing: CustomerBilling | undefined,
+  supplierTerms: SupplierProfileInput | undefined,
+  branchId: string | undefined,
+  clave: string,
+): Promise<{ id: string; donde?: DondeQuedo }> {
   const enLinea = () =>
     createPartyEnLinea(
       token,
@@ -5607,6 +5680,7 @@ export async function createParty(
       priceListId,
       billing,
       supplierTerms,
+      clave,
     );
   if (!branchId) return enLinea();
   if (token !== TOKEN_SIN_CONEXION)
@@ -5618,22 +5692,32 @@ export async function createParty(
   await puedeOperarSinConexion(token, organizationId);
   if (type === "suppliers") {
     // El proveedor nuevo se usa enseguida: su id es el de la PC (SISTEMA-73).
-    const alta = await guardarOperacionProveedor(organizationId, branchId, {
-      tipo: "ALTA",
-      cuerpo: {
-        ...supplierTerms,
-        name: name.trim(),
-        ...(document ? { document } : {}),
+    const alta = await guardarOperacionProveedor(
+      organizationId,
+      branchId,
+      {
+        tipo: "ALTA",
+        cuerpo: {
+          ...supplierTerms,
+          name: name.trim(),
+          ...(document ? { document } : {}),
+        },
       },
-    });
+      clave,
+    );
     return { id: alta.clientOperationId, donde: "PC" };
   }
-  const alta = await guardarAltaCliente(organizationId, branchId, {
-    name: name.trim(),
-    ...(document ? { document } : {}),
-    ...(priceListId ? { priceListId } : {}),
-    ...(billing ? { billing } : {}),
-  });
+  const alta = await guardarAltaCliente(
+    organizationId,
+    branchId,
+    {
+      name: name.trim(),
+      ...(document ? { document } : {}),
+      ...(priceListId ? { priceListId } : {}),
+      ...(billing ? { billing } : {}),
+    },
+    clave,
+  );
   return { id: alta.clientOperationId };
 }
 
@@ -6018,8 +6102,36 @@ export async function createCatalogProduct(
   /** Sucursal desde la que se da de alta: sin conexión, queda en la PC. */
   branchId?: string,
 ): Promise<{ id?: string; donde?: DondeQuedo }> {
+  return conClaveDeOperacion(["producto", organizationId, input], (clave) =>
+    conClaveDeOperacion(
+      ["su stock inicial", organizationId, input],
+      (ingreso) =>
+        altaDeProducto(token, organizationId, input, branchId, clave, ingreso),
+    ),
+  );
+}
+
+async function altaDeProducto(
+  token: string,
+  organizationId: string,
+  input: Parameters<typeof createCatalogProductEnLinea>[2],
+  branchId: string | undefined,
+  clave: string,
+  claveDelIngreso: string,
+): Promise<{ id?: string; donde?: DondeQuedo }> {
+  // El producto nace con el mismo id en el servidor y en la PC. Con un código
+  // interno ya propuesto, el id es ése: el código sale de él.
+  const id = input.productId ?? clave;
   const enLinea = () =>
-    createCatalogProductEnLinea(token, organizationId, input);
+    createCatalogProductEnLinea(token, organizationId, {
+      ...input,
+      productId: id,
+      ...(input.stockInicial
+        ? {
+            stockInicial: { ...input.stockInicial, requestId: claveDelIngreso },
+          }
+        : {}),
+    });
   if (!branchId) return enLinea();
   return conRespaldoEnLaPc(
     token,
@@ -6032,9 +6144,8 @@ export async function createCatalogProduct(
     enLinea,
     async () => {
       // El producto nuevo se usa enseguida: su id es el de la PC.
-      // Con un código interno ya propuesto, el id es ese: el código sale de él.
-      const { productId, stockInicial, ...cuerpo } = input;
-      const id = productId ?? crypto.randomUUID();
+      const { stockInicial, ...cuerpo } = input;
+      delete cuerpo.productId;
       await guardarOperacionCatalogo(
         organizationId,
         branchId,
@@ -6044,10 +6155,12 @@ export async function createCatalogProduct(
       // El stock inicial va detrás, como un ingreso: se manda en ese orden.
       if (stockInicial) {
         const { branchId: sucursal, ...ingreso } = stockInicial;
-        await guardarOperacionInventario(organizationId, sucursal, {
-          tipo: "INGRESO",
-          cuerpo: { ...ingreso, productId: id },
-        });
+        await guardarOperacionInventario(
+          organizationId,
+          sucursal,
+          { tipo: "INGRESO", cuerpo: { ...ingreso, productId: id } },
+          claveDelIngreso,
+        );
       }
       return { id, donde: "PC" as const };
     },
@@ -6324,23 +6437,31 @@ export async function receiveStock(
   branchId: string,
   input: Parameters<typeof receiveStockEnLinea>[3],
 ): Promise<string | undefined> {
-  return conRespaldoEnLaPc(
-    token,
+  const enEspera = await inventarioEnEspera(
     organizationId,
-    await inventarioEnEspera(
-      organizationId,
-      branchId,
-      undefined,
-      input.productId,
-    ),
-    () => receiveStockEnLinea(token, organizationId, branchId, input),
-    async () => {
-      await guardarOperacionInventario(organizationId, branchId, {
-        tipo: "INGRESO",
-        cuerpo: input,
-      });
-      return undefined;
-    },
+    branchId,
+    undefined,
+    input.productId,
+  );
+  return conClaveDeOperacion(
+    ["ingreso", organizationId, branchId, input],
+    (clave) =>
+      conRespaldoEnLaPc(
+        token,
+        organizationId,
+        enEspera,
+        () =>
+          receiveStockEnLinea(token, organizationId, branchId, input, clave),
+        async () => {
+          await guardarOperacionInventario(
+            organizationId,
+            branchId,
+            { tipo: "INGRESO", cuerpo: input },
+            clave,
+          );
+          return undefined;
+        },
+      ),
   );
 }
 
@@ -6350,18 +6471,33 @@ export async function adjustStock(
   branchId: string,
   input: Parameters<typeof adjustStockEnLinea>[3],
 ): Promise<void> {
-  return conRespaldoEnLaPc(
-    token,
+  const enEspera = await inventarioEnEspera(
     organizationId,
-    await inventarioEnEspera(organizationId, branchId, input.lotId, undefined),
-    () => adjustStockEnLinea(token, organizationId, branchId, input),
-    async () => {
-      const { lotId, ...cuerpo } = input;
-      await guardarOperacionInventario(organizationId, branchId, {
-        tipo: "AJUSTE",
-        cuerpo: { ...cuerpo, lote: loteDeLaOperacion(lotId) },
-      });
-    },
+    branchId,
+    input.lotId,
+    undefined,
+  );
+  return conClaveDeOperacion(
+    ["ajuste", organizationId, branchId, input],
+    (clave) =>
+      conRespaldoEnLaPc(
+        token,
+        organizationId,
+        enEspera,
+        () => adjustStockEnLinea(token, organizationId, branchId, input, clave),
+        async () => {
+          const { lotId, ...cuerpo } = input;
+          await guardarOperacionInventario(
+            organizationId,
+            branchId,
+            {
+              tipo: "AJUSTE",
+              cuerpo: { ...cuerpo, lote: loteDeLaOperacion(lotId) },
+            },
+            clave,
+          );
+        },
+      ),
   );
 }
 
@@ -6395,16 +6531,21 @@ export async function splitBoxes(
       return { boxes: hecho.boxes, units: hecho.units, enLaPc: false };
     },
     async () => {
-      const { lotId, boxes, targetProductId, factor } = input;
-      await guardarOperacionInventario(organizationId, branchId, {
-        tipo: "APERTURA",
-        cuerpo: {
-          lote: loteDeLaOperacion(lotId),
-          boxes,
-          targetProductId,
-          factor,
+      const { requestId, lotId, boxes, targetProductId, factor } = input;
+      await guardarOperacionInventario(
+        organizationId,
+        branchId,
+        {
+          tipo: "APERTURA",
+          cuerpo: {
+            lote: loteDeLaOperacion(lotId),
+            boxes,
+            targetProductId,
+            factor,
+          },
         },
-      });
+        requestId,
+      );
       return { boxes, units: boxes * factor, enLaPc: true };
     },
   );
@@ -6416,18 +6557,40 @@ export async function createSupplierReturn(
   branchId: string,
   input: Parameters<typeof createSupplierReturnEnLinea>[3],
 ): Promise<void> {
-  return conRespaldoEnLaPc(
-    token,
+  const enEspera = await inventarioEnEspera(
     organizationId,
-    await inventarioEnEspera(organizationId, branchId, input.lotId, undefined),
-    () => createSupplierReturnEnLinea(token, organizationId, branchId, input),
-    async () => {
-      const { lotId, ...cuerpo } = input;
-      await guardarOperacionInventario(organizationId, branchId, {
-        tipo: "DEVOLUCION",
-        cuerpo: { ...cuerpo, lote: loteDeLaOperacion(lotId) },
-      });
-    },
+    branchId,
+    input.lotId,
+    undefined,
+  );
+  return conClaveDeOperacion(
+    ["devolución", organizationId, branchId, input],
+    (clave) =>
+      conRespaldoEnLaPc(
+        token,
+        organizationId,
+        enEspera,
+        () =>
+          createSupplierReturnEnLinea(
+            token,
+            organizationId,
+            branchId,
+            input,
+            clave,
+          ),
+        async () => {
+          const { lotId, ...cuerpo } = input;
+          await guardarOperacionInventario(
+            organizationId,
+            branchId,
+            {
+              tipo: "DEVOLUCION",
+              cuerpo: { ...cuerpo, lote: loteDeLaOperacion(lotId) },
+            },
+            clave,
+          );
+        },
+      ),
   );
 }
 

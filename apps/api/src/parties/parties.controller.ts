@@ -52,6 +52,8 @@ class CreatePartyDto {
   @IsString() @MinLength(2) name!: string;
   @IsOptional() @IsString() document?: string;
   @IsOptional() @IsString() priceListId?: string;
+  /** Id con el que se crea (SISTEMA-216): repetido, no crea otro igual. */
+  @IsOptional() @IsUUID() requestId?: string;
 }
 class CreateCustomerDto extends CreatePartyDto {
   @IsOptional()
@@ -101,6 +103,8 @@ class CreateSupplierDto extends OmitType(SupplierProfileDto, [
   @IsOptional() @IsString() document?: string;
   @IsOptional() @IsBoolean() accountEnabled?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(3650) accountTermDays?: number | null;
+  /** Id con el que se crea (SISTEMA-216): repetido, no crea otro igual. */
+  @IsOptional() @IsUUID() requestId?: string;
 }
 /** Alta o edición de un cliente hecha sin conexión (SISTEMA-70). */
 class OfflineCustomerDto {
@@ -324,6 +328,9 @@ export class PartiesController {
       body.document,
       body.priceListId,
       body.billing,
+      undefined,
+      undefined,
+      body.requestId,
     );
   }
   @Post("suppliers") createSupplier(
@@ -344,6 +351,7 @@ export class PartiesController {
         accountTermDays: body.accountTermDays ?? null,
       },
       body,
+      body.requestId,
     );
   }
   @Patch("suppliers/:supplierId/terms") updateSupplierTerms(

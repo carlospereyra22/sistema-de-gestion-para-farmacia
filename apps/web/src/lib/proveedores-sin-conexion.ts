@@ -165,12 +165,14 @@ export function guardarOperacionProveedor(
   organizationId: string,
   branchId: string,
   datos: DatosProveedor,
+  /** La del envío con conexión, si se intentó antes (SISTEMA-216). */
+  clientOperationId: string = crypto.randomUUID(),
 ) {
   return guardarEnLaPc<OperacionProveedor>(
     organizationId,
     branchId,
     "PROVEEDOR",
-    { ...datos, clientOperationId: crypto.randomUUID() } as Omit<
+    { ...datos, clientOperationId } as Omit<
       OperacionProveedor,
       "occurredAt" | "deviceId"
     >,

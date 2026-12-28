@@ -7,6 +7,7 @@ import type { EnvironmentService } from "../src/config/environment.service";
 import { CatalogService } from "../src/catalog/catalog.service";
 import { CatalogOfflineService } from "../src/catalog/catalogo-sin-conexion.service";
 import { InventoryService } from "../src/inventory/inventory.service";
+import { PartiesService } from "../src/parties/parties.service";
 import { PriceListUpdates } from "../src/catalog/price-list-updates";
 import type { OperacionCatalogoSinConexion } from "../src/catalog/producto-sin-conexion";
 import type { OperacionInventarioSinConexion } from "../src/inventory/inventario-sin-conexion";
@@ -19,6 +20,7 @@ describe("productos e inventario sin conexión (esquema aislado)", () => {
   let catalogo: CatalogService;
   let offline: CatalogOfflineService;
   let inventario: InventoryService;
+  let partes: PartiesService;
   const schema = `catalogo_offline_${randomUUID().replaceAll("-", "")}`;
   const org = randomUUID();
   const sucursal = randomUUID();
@@ -46,10 +48,11 @@ describe("productos e inventario sin conexión (esquema aislado)", () => {
   const deInventario = (
     datos: SinBase<OperacionInventarioSinConexion>,
     minutos = 30,
+    id = randomUUID(),
   ) =>
     inventario.inventoryOffline(usuario, org, sucursal, {
       ...datos,
-      clientOperationId: randomUUID(),
+      clientOperationId: id,
       occurredAt: hace(minutos),
       deviceId: pc,
     } as OperacionInventarioSinConexion);
@@ -94,6 +97,7 @@ describe("productos e inventario sin conexión (esquema aislado)", () => {
     catalogo = app.get(CatalogService);
     offline = app.get(CatalogOfflineService);
     inventario = app.get(InventoryService);
+    partes = app.get(PartiesService);
     await db.organization.create({ data: { id: org, name: "Sin conexión" } });
     await db.branch.create({
       data: { id: sucursal, organizationId: org, name: "Central", code: "CEN" },
@@ -113,6 +117,8 @@ describe("productos e inventario sin conexión (esquema aislado)", () => {
         "INVENTORY_READ",
         "INVENTORY_MANAGE",
         "INVENTORY_ADJUST",
+        "PARTY_MANAGE",
+        "SUPPLIER_MANAGE",
       ].map((code) =>
         db.permission.upsert({
           where: { code },
@@ -182,6 +188,243 @@ describe("productos e inventario sin conexión (esquema aislado)", () => {
         where: { productId: id, primary: true },
       }),
     ).toMatchObject({ code: "7790000000028" });
+  });
+
+  // SISTEMA-216: el servidor guardó y la respuesta se perdió. La PC la vuelve a
+  // mandar con conexión, o la deja en su bandeja y llega como sin conexión.
+  describe("la respuesta se perdió: con la misma clave se aplica una sola vez", () => {
+    const aca = { organizationId: org, branchId: sucursal };
+    const unidades = async (lotId: string) =>
+      (await db.productLot.findUniqueOrThrow({ where: { id: lotId } }))
+        .quantity;
+    const ingreso = (lotNumber: string) => ({
+      productId: existente,
+      supplierId: proveedor as string | null,
+      lotNumber,
+      quantity: 10,
+      unitCostMinor: 500,
+      expiresAt: "2099-01-31",
+    });
+
+    it("ingreso de stock", async () => {
+      const cuerpo = ingreso("PERDIDA-1");
+      const requestId = randomUUID();
+      const pedido = { ...cuerpo, ...aca, requestId };
+      const lote = await inventario.receive(usuario, pedido);
+      expect(await inventario.receive(usuario, pedido)).toMatchObject({
+        id: lote.id,
+        quantity: 10,
+      });
+      const llegada = await deInventario(
+        { tipo: "INGRESO", cuerpo },
+        5,
+        requestId,
+      );
+      expect(llegada).toMatchObject({ entityId: lote.id, offlineIssues: [] });
+      expect(await unidades(lote.id)).toBe(10);
+      // La misma carga a propósito, con otra clave, sí suma.
+      await inventario.receive(usuario, { ...pedido, requestId: randomUUID() });
+      expect(await unidades(lote.id)).toBe(20);
+      // La misma clave con otros datos no se acepta.
+      await expect(
+        inventario.receive(usuario, { ...pedido, quantity: 7 }),
+      ).rejects.toThrow("otros datos");
+    });
+
+    it("dos envíos iguales a la vez", async () => {
+      const pedido = {
+        ...ingreso("PERDIDA-2"),
+        ...aca,
+        requestId: randomUUID(),
+      };
+      const [a, b] = await Promise.all([
+        inventario.receive(usuario, pedido),
+        inventario.receive(usuario, pedido),
+      ]);
+      expect(a.id).toBe(b.id);
+      expect(await unidades(a.id)).toBe(10);
+    });
+
+    it("ajuste y devolución al proveedor", async () => {
+      const lote = await inventario.receive(usuario, {
+        ...ingreso("PERDIDA-3"),
+        ...aca,
+      });
+      const ajuste = {
+        quantity: -2,
+        reason: "Rotura",
+        supplierId: proveedor,
+      };
+      const claveAjuste = randomUUID();
+      const pedidoAjuste = {
+        ...ajuste,
+        ...aca,
+        lotId: lote.id,
+        requestId: claveAjuste,
+      };
+      await inventario.adjust(usuario, pedidoAjuste);
+      await inventario.adjust(usuario, pedidoAjuste);
+      await deInventario(
+        { tipo: "AJUSTE", cuerpo: { ...ajuste, lote: { lotId: lote.id } } },
+        5,
+        claveAjuste,
+      );
+      expect(await unidades(lote.id)).toBe(8);
+
+      const devolucion = {
+        supplierId: proveedor,
+        quantity: 3,
+        reason: "Vencido",
+      };
+      const claveDevolucion = randomUUID();
+      const pedidoDevolucion = {
+        ...devolucion,
+        ...aca,
+        lotId: lote.id,
+        requestId: claveDevolucion,
+      };
+      const hecha = await inventario.supplierReturn(usuario, pedidoDevolucion);
+      expect(
+        (await inventario.supplierReturn(usuario, pedidoDevolucion))?.id,
+      ).toBe(hecha?.id);
+      await deInventario(
+        {
+          tipo: "DEVOLUCION",
+          cuerpo: { ...devolucion, lote: { lotId: lote.id } },
+        },
+        5,
+        claveDevolucion,
+      );
+      expect(await unidades(lote.id)).toBe(5);
+    });
+
+    it("abrir cajas", async () => {
+      const chico = await catalogo.create(usuario, org, {
+        name: "Ibuprofeno 400 blíster",
+        priceMinor: 100,
+      });
+      const lote = await inventario.receive(usuario, {
+        ...ingreso("PERDIDA-4"),
+        ...aca,
+      });
+      const apertura = { boxes: 2, targetProductId: chico.id, factor: 5 };
+      const requestId = randomUUID();
+      await inventario.split(usuario, org, sucursal, {
+        ...apertura,
+        lotId: lote.id,
+        requestId,
+      });
+      await deInventario(
+        { tipo: "APERTURA", cuerpo: { ...apertura, lote: { lotId: lote.id } } },
+        5,
+        requestId,
+      );
+      expect(await unidades(lote.id)).toBe(8);
+    });
+
+    it("alta de un producto con su stock inicial", async () => {
+      const productId = randomUUID();
+      const requestId = randomUUID();
+      const producto = {
+        name: "Alta perdida",
+        barcode: ean("779000000777"),
+        priceMinor: 900,
+      };
+      const stock = {
+        supplierId: null,
+        lotNumber: "PERDIDA-5",
+        quantity: 4,
+        unitCostMinor: 300,
+      };
+      const alta = () =>
+        catalogo.create(
+          usuario,
+          org,
+          { ...producto, productId },
+          { ...stock, branchId: sucursal, requestId },
+        );
+      expect((await alta()).id).toBe(productId);
+      expect((await alta()).id).toBe(productId);
+      const llegada = await deCatalogo(
+        { tipo: "ALTA", cuerpo: producto },
+        5,
+        productId,
+      );
+      expect(llegada).toMatchObject({ entityId: productId, offlineIssues: [] });
+      await deInventario(
+        { tipo: "INGRESO", cuerpo: { ...stock, productId } },
+        4,
+        requestId,
+      );
+      expect(
+        await db.product.count({
+          where: { organizationId: org, name: "Alta perdida" },
+        }),
+      ).toBe(1);
+      const lotes = await db.productLot.findMany({ where: { productId } });
+      expect(lotes.map((l) => l.quantity)).toEqual([4]);
+    });
+
+    it("alta de un cliente y de un proveedor", async () => {
+      const cliente = randomUUID();
+      const nuevoProveedor = randomUUID();
+      const altaCliente = () =>
+        partes.create(
+          usuario,
+          org,
+          "customers",
+          "Ana Perdida",
+          "30111222",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          cliente,
+        );
+      const altaProveedor = () =>
+        partes.create(
+          usuario,
+          org,
+          "suppliers",
+          "Droguería Perdida",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          nuevoProveedor,
+        );
+      const base = { occurredAt: hace(5), deviceId: pc };
+      expect((await altaCliente()).id).toBe(cliente);
+      expect((await altaCliente()).id).toBe(cliente);
+      expect(
+        await partes.createCustomerOffline(usuario, org, sucursal, {
+          ...base,
+          clientOperationId: cliente,
+          cuerpo: { name: "Ana Perdida", document: "30111222" },
+        }),
+      ).toMatchObject({ entityId: cliente, offlineIssues: [] });
+      expect((await altaProveedor()).id).toBe(nuevoProveedor);
+      expect((await altaProveedor()).id).toBe(nuevoProveedor);
+      expect(
+        await partes.supplierOffline(usuario, org, sucursal, {
+          ...base,
+          tipo: "ALTA",
+          clientOperationId: nuevoProveedor,
+          cuerpo: { name: "Droguería Perdida" },
+        }),
+      ).toMatchObject({ entityId: nuevoProveedor, offlineIssues: [] });
+      expect(
+        await db.customer.count({
+          where: { organizationId: org, name: "Ana Perdida" },
+        }),
+      ).toBe(1);
+      expect(
+        await db.supplier.count({
+          where: { organizationId: org, name: "Droguería Perdida" },
+        }),
+      ).toBe(1);
+    });
   });
 
   it("alta con un código que otra PC ya usó: se crea sin ese código y con aviso", async () => {

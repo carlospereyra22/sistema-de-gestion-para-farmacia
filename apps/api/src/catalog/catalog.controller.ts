@@ -89,7 +89,11 @@ class ProponerCodigoInternoDto {
   @IsOptional() @IsUUID() productId?: string;
 }
 export class CreateProductDto {
-  /** Id propuesto con el código interno; sólo vale si se genera el código. */
+  /**
+   * Id con el que se crea: el propuesto con el código interno o el que eligió
+   * la PC, para no crear dos veces el mismo si se pierde la respuesta
+   * (SISTEMA-216).
+   */
   @IsOptional() @IsUUID() productId?: string;
   @IsOptional() @IsBoolean() generateInternalBarcode?: boolean;
   @IsOptional() @IsString() @MaxLength(120) brand?: string;
@@ -157,6 +161,8 @@ class StockInicialDto {
   @IsInt() @Min(1) quantity!: number;
   @IsInt() @Min(0) unitCostMinor!: number;
   @IsOptional() @IsDateString() expiresAt?: string;
+  /** Clave del ingreso: la misma que usa la PC si queda en su bandeja. */
+  @IsOptional() @IsUUID() requestId?: string;
 }
 /** Sin conexión no lleva stock: el ingreso viaja como otra operación. */
 class AltaDeProductoDto extends CreateProductDto {
@@ -935,16 +941,6 @@ export class CatalogController {
     @Body() body: AltaDeProductoDto,
   ) {
     const { stockInicial, ...producto } = body;
-    return this.catalog.create(
-      request.auth!.sub,
-      id,
-      producto,
-      stockInicial && {
-        ...stockInicial,
-        expiresAt: stockInicial.expiresAt
-          ? new Date(stockInicial.expiresAt)
-          : undefined,
-      },
-    );
+    return this.catalog.create(request.auth!.sub, id, producto, stockInicial);
   }
 }

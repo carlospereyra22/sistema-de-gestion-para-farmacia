@@ -549,7 +549,13 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
     actor: string,
     org: string,
     customerId: string,
-    input: { points: number; note: string; branchId?: string },
+    input: {
+      points: number;
+      note: string;
+      branchId?: string;
+      /** Clave del ajuste (SISTEMA-216): es el id del movimiento. */
+      requestId?: string;
+    },
   ) {
     await this.permiso(actor, org, ["POINTS_MANAGE"]);
     const nota = input.note?.trim() ?? "";
@@ -576,7 +582,25 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
           throw new NotFoundException("El cliente no está disponible.");
         await this.bloquearCliente(tx, customerId);
         const antes = await this.saldoTx(tx, org, customerId);
+        // Ya se había guardado y la respuesta se perdió: no se repite.
+        const previo = input.requestId
+          ? await tx.customerPointsMovement.findUnique({
+              where: { id: input.requestId },
+            })
+          : null;
+        if (previo) {
+          if (
+            previo.organizationId !== org ||
+            previo.customerId !== customerId ||
+            previo.points !== input.points
+          )
+            throw new ConflictException(
+              "Este ajuste ya se registró con otros datos.",
+            );
+          return { id: previo.id, saldo: antes };
+        }
         const comun = {
+          id: input.requestId,
           org,
           customerId,
           branchId: input.branchId ?? null,
@@ -636,6 +660,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
   private async agregar(
     tx: Prisma.TransactionClient,
     datos: {
+      id?: string;
       org: string;
       customerId: string;
       branchId: string | null;
@@ -656,6 +681,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
     const at = datos.at ?? new Date();
     return tx.customerPointsMovement.create({
       data: {
+        id: datos.id,
         organizationId: datos.org,
         customerId: datos.customerId,
         branchId: datos.branchId,
@@ -679,6 +705,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
   private async restar(
     tx: Prisma.TransactionClient,
     datos: {
+      id?: string;
       org: string;
       customerId: string;
       branchId: string | null;
@@ -711,6 +738,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
       });
     return tx.customerPointsMovement.create({
       data: {
+        id: datos.id,
         organizationId: datos.org,
         customerId: datos.customerId,
         branchId: datos.branchId,

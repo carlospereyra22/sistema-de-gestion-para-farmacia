@@ -54,6 +54,8 @@ import {
 import { eliminarProducto, resumenDeEliminacion } from "./eliminar-producto";
 import { decodeProductImage, saveProductImage } from "./product-image";
 import { recibirStockEnTx } from "../inventory/recibir-stock";
+import { KIND_INVENTARIO } from "../inventory/inventario-sin-conexion";
+import { unaSolaVezConClave } from "../common/offline/registro-sin-conexion";
 import { abrirCajasEnTx } from "../inventory/stock-split";
 import {
   huellaAperturaNueva,
@@ -2809,7 +2811,10 @@ export class CatalogService {
     actorId: string,
     organizationId: string,
     input: {
-      /** Id propuesto junto con el código interno ya impreso (SISTEMA-164). */
+      /**
+       * Id con el que se crea: el del código interno ya impreso (SISTEMA-164) o
+       * el que eligió la PC (SISTEMA-216).
+       */
       productId?: string;
       generateInternalBarcode?: boolean;
       brand?: string;
@@ -2856,7 +2861,9 @@ export class CatalogService {
       lotNumber: string;
       quantity: number;
       unitCostMinor: number;
-      expiresAt?: Date;
+      /** Como llegó en el pedido: es parte de la huella del ingreso. */
+      expiresAt?: string | Date;
+      requestId?: string;
     },
   ) {
     await this.assert(actorId, organizationId, "CATALOG_MANAGE");
@@ -2871,17 +2878,28 @@ export class CatalogService {
       )
         throw new NotFoundException("La sucursal no está disponible.");
     }
-    const id = input.generateInternalBarcode ? input.productId : undefined;
-    if (
-      id &&
-      (await this.prisma.product.findUnique({
-        where: { id },
-        select: { id: true },
-      }))
-    )
+    const id = input.productId;
+    const previo = id
+      ? await this.prisma.product.findUnique({
+          where: { id },
+          select: { id: true, organizationId: true, name: true, active: true },
+        })
+      : null;
+    if (previo) {
+      // El mismo alta otra vez: la primera se guardó y la respuesta se perdió.
+      // Con un código interno propuesto el id no cambia aunque se corrija algo
+      // antes de reintentar: ahí se avisa en vez de darlo por guardado.
+      if (
+        !input.generateInternalBarcode &&
+        previo.organizationId === organizationId &&
+        previo.active &&
+        previo.name === input.name.trim()
+      )
+        return { id: previo.id };
       throw new ConflictException(
         "Este producto ya se guardó. Cerrá el formulario y buscalo en Productos.",
       );
+    }
     const preparado = await this.prepararAlta(
       this.prisma,
       organizationId,
@@ -2902,12 +2920,35 @@ export class CatalogService {
             preparado,
             id,
           );
-          if (stockInicial)
-            await recibirStockEnTx(tx, actorId, {
-              ...stockInicial,
-              organizationId,
-              productId: creado.id,
-            });
+          if (stockInicial) {
+            const { branchId, requestId, ...unidades } = stockInicial;
+            const cuerpo = { ...unidades, productId: creado.id };
+            // Con la misma clave que tendría en la bandeja de la PC: si llega
+            // de nuevo por ahí, no suma otra vez (SISTEMA-216).
+            await unaSolaVezConClave(
+              tx,
+              {
+                clave: requestId,
+                kind: KIND_INVENTARIO.INGRESO,
+                negocio: { tipo: "INGRESO", cuerpo },
+                organizationId,
+                branchId,
+                actorId,
+              },
+              async () => {
+                const lote = await recibirStockEnTx(tx, actorId, {
+                  ...cuerpo,
+                  organizationId,
+                  branchId,
+                  expiresAt: cuerpo.expiresAt
+                    ? new Date(cuerpo.expiresAt)
+                    : undefined,
+                });
+                return { entityId: lote.id, resultado: undefined };
+              },
+              async () => undefined,
+            );
+          }
           return creado;
         }),
     );

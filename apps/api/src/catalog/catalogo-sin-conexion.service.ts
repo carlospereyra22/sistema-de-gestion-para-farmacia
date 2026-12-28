@@ -195,10 +195,21 @@ export class CatalogOfflineService {
     switch (op.tipo) {
       case "ALTA": {
         const id = op.clientOperationId;
-        if (await tx.product.findUnique({ where: { id } }))
+        const previo = await tx.product.findUnique({
+          where: { id },
+          select: { organizationId: true, name: true },
+        });
+        if (previo) {
+          // Se creó con conexión y la respuesta se perdió (SISTEMA-216).
+          if (
+            previo.organizationId === organizationId &&
+            previo.name === op.cuerpo.name.trim()
+          )
+            return id;
           throw new ConflictException(
             "Ese producto ya existe con otros datos.",
           );
+        }
         const cuerpo = { ...op.cuerpo };
         // Sin permiso de costos, el costo a mano no se guarda (SISTEMA-132).
         if (!(await this.catalog.veCostos(actorId, organizationId)))

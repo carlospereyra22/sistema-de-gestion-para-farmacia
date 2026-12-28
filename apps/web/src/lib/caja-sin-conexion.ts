@@ -256,12 +256,14 @@ export async function guardarOperacionCaja(
   organizationId: string,
   branchId: string,
   datos: Omit<OperacionCaja, "clientOperationId" | "occurredAt" | "deviceId">,
+  /** La del envío con conexión, si se intentó antes (SISTEMA-216). */
+  clientOperationId: string = crypto.randomUUID(),
 ): Promise<OperacionCaja> {
   const sesion = await leerSesion();
   if (!sesion) throw new Error("No hay una sesión abierta en esta PC.");
   const op: OperacionCaja = {
     ...datos,
-    clientOperationId: crypto.randomUUID(),
+    clientOperationId,
     occurredAt: ahoraSegunServidor().toISOString(),
     deviceId: idDeEstaPc(),
   };

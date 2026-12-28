@@ -541,11 +541,25 @@ describe("Puntos de clientes", () => {
               points: 15,
               note: "Bienvenida",
             });
+            // La respuesta se perdió y vuelve a llegar: resta una sola vez.
+            const repetido = {
+              points: -5,
+              note: "Corrección",
+              requestId: randomUUID(),
+            };
+            for (const saldo of [10, 10])
+              expect(
+                await puntos.ajustar(user.id, org.id, customer.id, repetido),
+              ).toEqual({ id: repetido.requestId, saldo });
+            await puntos.ajustar(user.id, org.id, customer.id, {
+              points: 5,
+              note: "Bienvenida",
+            });
             const ficha = await puntos.cliente(user.id, org.id, customer.id);
             expect(ficha).toMatchObject({ saldo: 15, disponible: 15 });
             expect(ficha.movimientos[0]).toMatchObject({
               type: "ADJUSTMENT",
-              points: 15,
+              points: 5,
             });
           }
           throw rollback;

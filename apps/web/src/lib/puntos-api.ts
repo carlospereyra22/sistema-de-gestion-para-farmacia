@@ -1,4 +1,5 @@
 import { apiFetch } from "./api-fetch";
+import { conClaveDeOperacion } from "./clave-de-operacion";
 import type { ReglasPuntos } from "./puntos-reglas";
 
 /**
@@ -168,13 +169,22 @@ export async function ajustarPuntos(
   customerId: string,
   datos: { points: number; note: string; branchId?: string },
 ): Promise<{ id: string; saldo: number }> {
-  const response = await apiFetch(
-    ruta(organizationId, `/clientes/${customerId}/ajustes`),
-    { method: "POST", headers: conToken(token), body: JSON.stringify(datos) },
+  return conClaveDeOperacion(
+    ["puntos", organizationId, customerId, datos],
+    async (requestId) => {
+      const response = await apiFetch(
+        ruta(organizationId, `/clientes/${customerId}/ajustes`),
+        {
+          method: "POST",
+          headers: conToken(token),
+          body: JSON.stringify({ ...datos, requestId }),
+        },
+      );
+      if (!response.ok)
+        throw await error(response, "No se pudo ajustar los puntos.");
+      return (await response.json()) as { id: string; saldo: number };
+    },
   );
-  if (!response.ok)
-    throw await error(response, "No se pudo ajustar los puntos.");
-  return (await response.json()) as { id: string; saldo: number };
 }
 
 /** Reglas para calcular en la web (vista previa; la API decide). */

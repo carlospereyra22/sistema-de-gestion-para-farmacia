@@ -1055,9 +1055,11 @@ export async function guardarAltaCliente(
   organizationId: string,
   branchId: string,
   cuerpo: CuerpoCliente,
+  /** La del envío con conexión, si se intentó antes (SISTEMA-216). */
+  clientOperationId: string = crypto.randomUUID(),
 ) {
   const op: OperacionCliente = {
-    clientOperationId: crypto.randomUUID(),
+    clientOperationId,
     occurredAt: ahoraSegunServidor().toISOString(),
     deviceId: idDeEstaPc(),
     cuerpo,

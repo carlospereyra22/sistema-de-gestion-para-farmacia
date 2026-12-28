@@ -482,6 +482,20 @@ Correrlo en el pase a test, antes de producción.
 Un microcorte ya no pasa la pantalla a la copia de la PC: se espera hasta 4 s y la conexión se
 vuelve a probar al segundo. Ver «Sin titileos» en `RENDIMIENTO.md`.
 
+## Si la respuesta se pierde (SISTEMA-216)
+
+El corte puede llegar justo después de que el servidor guardó: la PC no se entera, cree que no salió y la vuelve a
+mandar. Antes, un ingreso de stock, un ajuste, una devolución al proveedor, un movimiento de caja, una transferencia o
+un alta podían quedar **dos veces**.
+
+- Cada operación tiene **una sola clave**, la misma con conexión y en la bandeja de la PC. En la web la da
+  `conClaveDeOperacion` (`lib/clave-de-operacion.ts`): si falla, el reintento de lo mismo dentro de los 10 minutos usa
+  la misma; si sale bien, la próxima carga igual es otra.
+- En la API, el inventario usa `unaSolaVezConClave` (`common/offline/registro-sin-conexion.ts`), que anota la operación
+  en el mismo registro que las de sin conexión. En productos, clientes, proveedores, movimientos de caja y puntos la
+  clave es el id de lo que se crea. Repetida, devuelve lo que ya había; con otros datos, se rechaza.
+- **Una operación nueva que mueva stock o plata lleva su clave**, y si puede quedar en la PC, la guarda con esa misma.
+
 ## Estado de la primera copia (SISTEMA-181)
 
 Al entrar con conexión, la copia se actualiza en segundo plano sin mostrar

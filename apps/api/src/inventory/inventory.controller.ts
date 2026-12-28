@@ -76,6 +76,16 @@ class AdjustStockDto {
   @IsOptional() @IsUUID() supplierId?: string | null;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) unitCostMinor?: number;
 }
+/**
+ * Clave de la operación (SISTEMA-216): si la respuesta se pierde y vuelve a
+ * llegar, no suma ni resta dos veces.
+ */
+class ReceiveStockConClaveDto extends ReceiveStockDto {
+  @IsOptional() @IsUUID() requestId?: string;
+}
+class AdjustStockConClaveDto extends AdjustStockDto {
+  @IsOptional() @IsUUID() requestId?: string;
+}
 /** Abrir cajas (SISTEMA-103). */
 class SplitStockDto {
   @IsUUID() requestId!: string;
@@ -106,6 +116,8 @@ class SupplierReturnDto {
   @IsString() lotId!: string;
   @Type(() => Number) @IsInt() @Min(1) quantity!: number;
   @IsString() @IsNotEmpty() reason!: string;
+  /** Clave de la operación (SISTEMA-216). */
+  @IsOptional() @IsUUID() requestId?: string;
 }
 
 // --- Inventario sin conexión (SISTEMA-79) ---
@@ -403,13 +415,12 @@ export class InventoryController {
     @Req() request: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
-    @Body() body: ReceiveStockDto,
+    @Body() body: ReceiveStockConClaveDto,
   ) {
     return this.inventory.receive(request.auth!.sub, {
       ...body,
       organizationId,
       branchId,
-      expiresAt: body.expiresAt ? new Date(body.expiresAt) : undefined,
     });
   }
 
@@ -418,7 +429,7 @@ export class InventoryController {
     @Req() request: AuthenticatedRequest,
     @Param("organizationId") organizationId: string,
     @Param("branchId") branchId: string,
-    @Body() body: AdjustStockDto,
+    @Body() body: AdjustStockConClaveDto,
   ) {
     return this.inventory.adjust(request.auth!.sub, {
       ...body,

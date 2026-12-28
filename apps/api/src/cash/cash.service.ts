@@ -1693,7 +1693,18 @@ export class CashService {
             motivo: op.reason?.trim() ?? "",
             caja: register.name,
           };
-          if (session.closedAt) {
+          // Ya llegó con conexión y la respuesta se perdió (SISTEMA-216): es
+          // el mismo movimiento, aunque la caja se haya cerrado después.
+          const hecho = await tx.cashMovement.findUnique({
+            where: { id: op.clientOperationId },
+            select: { cashSessionId: true },
+          });
+          if (hecho) {
+            if (hecho.cashSessionId !== session.id)
+              throw new ConflictException(
+                "Este movimiento ya se registró en otra caja.",
+              );
+          } else if (session.closedAt) {
             // La caja se cerró antes de que llegara: no entra en ese cierre.
             avisos.push({ kind: "MOVIMIENTO_RETENIDO", detail: detalle });
           } else {
