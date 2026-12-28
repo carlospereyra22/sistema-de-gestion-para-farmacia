@@ -170,7 +170,7 @@ export function importePorRenglon(lines: readonly string[]) {
 export function invoiceEmptyMessage(lines: string[]) {
   return lines.some((line) => /\bremito\b/i.test(line))
     ? "Importá la factura: este remito no informa el importe de cada producto."
-    : "Importá una factura de droguería: no encontramos productos con precio en este PDF.";
+    : "Importá una factura del proveedor: no encontramos productos con precio en este PDF.";
 }
 
 /** Tabla con la forma que espera `previewPurchaseExcel` (sin fila de encabezado). */

@@ -106,7 +106,7 @@ describe("categorías, laboratorios y listas sin conexión (SISTEMA-80)", () => 
       path: "Dolor",
     });
     expect(operacionCatalogoTexto(bandeja[0]!)).toBe(
-      "Categoría editado · Dolor",
+      "Categoría editada · Dolor",
     );
   });
 

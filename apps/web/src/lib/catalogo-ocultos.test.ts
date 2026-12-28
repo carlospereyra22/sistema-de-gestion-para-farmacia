@@ -170,6 +170,10 @@ describe("productos ocultos del catálogo (SISTEMA-163)", () => {
       ["blister", "Blíster de caja abierta"],
       ["caja", null],
     ]);
+    // Otro rubro: cambia la palabra, no el nombre que cargaron (SISTEMA-216).
+    expect(
+      motivoOculto(productos[2]!, reglas, () => "Oculto por la marca"),
+    ).toBe("Oculto por la marca Bagó");
   });
 
   it("busca por palabras sin acentos, también por código", () => {

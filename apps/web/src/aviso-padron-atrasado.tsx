@@ -1,10 +1,12 @@
 import { TriangleAlert } from "lucide-react";
+import { useTextosDelRubro } from "./lib/empresas";
 
 /**
  * El padrón oficial, las listas o AlfaBeta no se actualizan hace más de un día (SISTEMA-165).
  * Se muestra hasta que una actualización sale bien.
  */
 export function AvisoPadronAtrasado({ desde }: { desde: string }) {
+  const t = useTextosDelRubro();
   return (
     <div
       role="status"
@@ -15,7 +17,7 @@ export function AvisoPadronAtrasado({ desde }: { desde: string }) {
       </span>
       <span className="min-w-0">
         <strong className="block text-xs font-semibold text-slate-700">
-          Precios de medicamentos sin actualizar
+          {t("Precios de medicamentos sin actualizar")}
         </strong>
         <span className="mt-1 block text-[11px] leading-5 text-slate-600">
           La última actualización completa fue el{" "}

@@ -437,7 +437,7 @@ export function OfertaEditor({
             <h3 className="text-lg font-semibold text-slate-900">
               {pasoActual.titulo}
             </h3>
-            <p className="text-sm text-slate-500">{pasoActual.ayuda}</p>
+            <p className="text-sm text-slate-500">{t(pasoActual.ayuda)}</p>
           </div>
           <div
             className={`grid items-start gap-5 px-6 pb-6 pt-4 ${conVistaPrevia ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""}`}

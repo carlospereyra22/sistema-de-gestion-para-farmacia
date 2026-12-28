@@ -176,6 +176,8 @@ export type ReglasDeOcultos = {
 export function motivoOculto(
   producto: ProductoParaOcultar,
   reglas: ReglasDeOcultos,
+  /** Las palabras del rubro: el nombre elegido queda como está. */
+  t: (texto: string) => string = (texto) => texto,
 ): string | null {
   if (reglas.productos.has(producto.id)) return "Oculto";
   const categoria = producto.category
@@ -186,7 +188,7 @@ export function motivoOculto(
     ? reglas.laboratorios.get(producto.laboratory.id)
     : undefined;
   if (laboratorio !== undefined)
-    return `Oculto por el laboratorio ${laboratorio}`;
+    return `${t("Oculto por el laboratorio")} ${laboratorio}`;
   if (reglas.blisteres.has(producto.id)) return "Blíster de caja abierta";
   return null;
 }

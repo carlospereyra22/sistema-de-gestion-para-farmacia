@@ -128,7 +128,7 @@ export function ProductCatalogToolbar({
             <button
               type="button"
               onClick={onPrint}
-              title="Pedido de cotización para las droguerías"
+              title={t("Pedido de cotización para las droguerías")}
               className="inline-flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-600 shadow-sm transition-colors hover:border-teal-300 hover:bg-teal-50"
             >
               <Printer size={16} className="shrink-0" />

@@ -1,5 +1,6 @@
 import { productoPorId } from "./lib/indice-productos";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTextosDelRubro } from "./lib/empresas";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import type { AlEscribir } from "./lib/buscar-al-escribir";
 import { Upload, ArrowLeft } from "lucide-react";
@@ -56,6 +57,7 @@ export function DistributionImportReview({
   /** Lo que se escribe al elegir una coincidencia, para buscar en el servidor. */
   onBuscar?: AlEscribir;
 }) {
+  const t = useTextosDelRubro();
   const [rows, setRows] = useState<Row[]>([]);
   const [raw, setRaw] = useState("");
   const [status, setStatus] = useState("");
@@ -152,7 +154,9 @@ export function DistributionImportReview({
       setStatus(
         result.rows.length
           ? `${result.rows.length} renglones detectados. Las coincidencias claras ya están seleccionadas. Revisá las excepciones y el total contra el PDF.`
-          : "No se detectaron renglones. Revisá el texto reconocido; no se cargó ningún medicamento.",
+          : t(
+              "No se detectaron renglones. Revisá el texto reconocido; no se cargó ningún medicamento.",
+            ),
       );
     } catch (error) {
       setStatus(

@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
 import { ChevronDown, Link2 } from "lucide-react";
+import { useTextosDelRubro } from "./lib/empresas";
 import { cambiarPermiso, textoDeLaCascada } from "./lib/permisos-en-cascada";
 import {
   modulesByCode,
@@ -20,14 +21,17 @@ export function RolePermissionPicker({
   /** Módulos de la farmacia (SISTEMA-152): lo que no tiene no se muestra. */
   modulos?: ModulosDeLaFarmacia;
 }): ReactElement {
+  const t = useTextosDelRubro();
   const secciones = seccionesDisponibles(modulos);
   const visibles = new Set(secciones.map(({ title }) => title));
   // Lo que se marcó o sacó solo (SISTEMA-163), debajo del módulo tocado.
   const [aviso, setAviso] = useState<{ modulo: string; texto: string }>();
   const nombre = (codigo: string) =>
-    secciones
-      .flatMap(({ permissions }) => permissions)
-      .find((p) => p.code === codigo)?.label ?? rolePermissionLabel(codigo);
+    t(
+      secciones
+        .flatMap(({ permissions }) => permissions)
+        .find((p) => p.code === codigo)?.label ?? rolePermissionLabel(codigo),
+    );
   return (
     <div className="space-y-2">
       {secciones.map((module) => {
@@ -45,7 +49,7 @@ export function RolePermissionPicker({
                 <Icon size={18} />
               </span>
               <span className="min-w-0 flex-1 text-sm font-medium text-slate-800">
-                {module.title}
+                {t(module.title)}
               </span>
               {module.permissions.length > 0 && (
                 <span className="text-xs tabular-nums text-slate-500">
@@ -61,7 +65,7 @@ export function RolePermissionPicker({
             <div className="space-y-2 border-t border-slate-100 px-3 py-3">
               {module.description && (
                 <p className="text-xs leading-5 text-slate-600">
-                  {module.description}
+                  {t(module.description)}
                 </p>
               )}
               {module.permissions.map(({ code, label }) => {
@@ -91,10 +95,10 @@ export function RolePermissionPicker({
                       }}
                     />
                     <span className="min-w-0 text-sm text-slate-700">
-                      <span className="block font-medium">{label}</span>
+                      <span className="block font-medium">{t(label)}</span>
                       {shared.length > 0 && (
                         <span className="mt-0.5 block text-xs leading-4 text-slate-500">
-                          También habilita: {shared.join(", ")}.
+                          También habilita: {t(shared.join(", "))}.
                         </span>
                       )}
                     </span>
