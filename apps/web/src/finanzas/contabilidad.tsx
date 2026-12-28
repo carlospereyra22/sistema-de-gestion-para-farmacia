@@ -334,7 +334,7 @@ export function ContabilidadWorkspace({
                   soloIcono={ICONO_SI_ES_ANGOSTO}
                   onClick={() => setVentana({ tipo: "generar" })}
                   ayuda={
-                    "Arma los asientos de ventas, cobros, compras, pagos, transferencias entre empresas e impuestos de un mes. Se puede repetir: no duplica."
+                    "Arma los asientos de ventas, cobros, compras, pagos, ajustes de stock, transferencias entre empresas e impuestos de un mes. Se puede repetir: no duplica."
                   }
                 >
                   Generar asientos
@@ -407,9 +407,9 @@ export function ContabilidadWorkspace({
                       `${item.cantidad} en ${periodoLargo(item.periodo)}`,
                   )
                   .join(", ")}
-                . Son ventas, cobros, compras, pagos o transferencias entre
-                empresas que todavía no están en el libro diario; generarlos no
-                duplica nada.
+                . Son ventas, cobros, compras, pagos, ajustes de stock o
+                transferencias entre empresas que todavía no están en el libro
+                diario; generarlos no duplica nada.
               </Aviso>
             </div>
           )}

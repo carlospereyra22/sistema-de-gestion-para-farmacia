@@ -48,7 +48,9 @@ export type CuentaSistema =
   | "COSTO_CUOTAS"
   // Mercadería que pasa entre empresas del mismo dueño (SISTEMA-203).
   | "CREDITOS_EMPRESAS"
-  | "DEUDAS_EMPRESAS";
+  | "DEUDAS_EMPRESAS"
+  // Roturas, vencidos y diferencias de conteo (SISTEMA-217).
+  | "MERMAS";
 
 export type CuentaDelPlan = {
   codigo: string;
@@ -302,6 +304,13 @@ export const PLAN_INICIAL: readonly CuentaDelPlan[] = [
     nombre: "Diferencias de caja",
     tipo: G,
     sistema: "DIFERENCIAS_CAJA",
+  },
+  {
+    codigo: "5.4.03",
+    nombre: "Mermas y diferencias de stock",
+    tipo: G,
+    sistema: "MERMAS",
+    buscaLugar: true,
   },
   { codigo: "5.5", nombre: "Gastos financieros", tipo: G },
   { codigo: "5.5.01", nombre: "Intereses pagados", tipo: G },

@@ -23,7 +23,7 @@ const pregunta: MensajeChat = {
   createdAt: "2026-12-23T12:00:00.000Z",
 };
 
-const ver = (recordado: [string, unknown][]) => {
+const ver = (recordado: [string, unknown][], puedeEnsenar = true) => {
   const memoria: MemoriaDePantallas = {
     inventario: {},
     compras: {},
@@ -38,6 +38,7 @@ const ver = (recordado: [string, unknown][]) => {
       <MensajesWorkspace
         token="t"
         organizationId="o"
+        puedeEnsenar={puedeEnsenar}
         onChatInicialUsado={() => undefined}
       />
     </Contexto.Provider>,
@@ -71,6 +72,22 @@ describe("ir a otra pantalla y volver a Mensajes", () => {
     ]);
     expect(html).toContain("Te lo separo");
     expect(html).toContain("No se envió. Reintentar");
+  });
+
+  it("enseñarle al asistente es sólo de quien administra (SISTEMA-217)", () => {
+    const respuesta: MensajeChat = {
+      ...pregunta,
+      id: "mensaje-2",
+      author: "STAFF",
+      authorName: "Leo",
+      body: "Sí, quedan tres",
+    };
+    const conversacion: [string, unknown][] = [
+      [JSON.stringify(["conversacion", "chat-1"]), [pregunta, respuesta]],
+    ];
+    expect(ver(conversacion)).toContain("Enseñar");
+    expect(ver(conversacion, false)).not.toContain("Enseñar");
+    expect(ver(conversacion, false)).toContain("Sí, quedan tres");
   });
 
   it("cada cliente tiene lo suyo: lo escrito a otro no aparece", () => {

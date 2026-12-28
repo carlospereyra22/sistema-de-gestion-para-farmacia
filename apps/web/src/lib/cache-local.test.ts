@@ -54,6 +54,7 @@ describe("copia local", () => {
       "branches/b1/inventory/pagina?pagina=1",
       "finanzas/tesoreria/vista-previa",
       "finanzas/contabilidad/vista-previa",
+      "reports/exportar/sales",
       "vinculo-arca/puntos",
       "vinculo-arca/puntos/b1/series",
     ])

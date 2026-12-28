@@ -7,6 +7,7 @@ import type {
   ReportPromotions,
   ReportStockLosses,
 } from "@gestion/contracts";
+import { AJUSTES_MANUALES } from "../inventory/lot-suppliers";
 import type { PrismaService } from "../prisma/prisma.service";
 import { divideRounded, sharePct } from "./report-math";
 import type { ReportRange } from "./report-period";
@@ -316,7 +317,7 @@ export class ReportFarmaciaData {
       WHERE m."organizationId" = ${organizationId}::uuid
         AND m."branchId" = ANY(${branchIds}::uuid[])
         AND m.type IN ('ADJUSTMENT_IN', 'ADJUSTMENT_OUT')
-        AND m."referenceType" = 'ADJUSTMENT'
+        AND m."referenceType" = ANY(${[...AJUSTES_MANUALES]}::text[])
         AND m."occurredAt" >= ${range.start} AND m."occurredAt" < ${range.end}
       GROUP BY p.id, p.name`;
   }

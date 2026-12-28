@@ -18,6 +18,8 @@ function take(entries: LotEntry[], quantity: number) {
 // Un ajuste con proveedor elegido, aunque sea Sin proveedor. Los anteriores no
 // dicen de quién son, y supplierId null no alcanzaría para distinguirlos.
 export const SUPPLIER_ADJUSTMENT = "ADJUSTMENT_SUPPLIER";
+/** Los ajustes hechos a mano: sin y con el proveedor elegido (SISTEMA-217). */
+export const AJUSTES_MANUALES = ["ADJUSTMENT", SUPPLIER_ADJUSTMENT] as const;
 
 // Apertura de cajas (SISTEMA-103): las unidades que entran al producto chico
 // conservan el proveedor de la caja que se abrió.

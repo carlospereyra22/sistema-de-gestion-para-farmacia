@@ -38,8 +38,12 @@ import {
 import { CatalogoPublicoService } from "./catalogo-publico.service";
 import { queEntreEnElMensaje } from "./catalogo-chat-prospecto";
 
-/** Lee y contesta los chats: quien administra los pedidos o el catálogo. */
-const PERMISOS_MENSAJES = [
+/**
+ * Lee y contesta los chats: quien atiende los pedidos del catálogo (SISTEMA-217)
+ * o los administra. Cada uno, los de sus sucursales.
+ */
+export const PERMISOS_MENSAJES = [
+  "SALE_MANAGE",
   "PREVENTA_MANAGE",
   "CATALOGO_ONLINE_MANAGE",
 ] as const;

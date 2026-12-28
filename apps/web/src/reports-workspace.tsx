@@ -39,6 +39,7 @@ import {
 } from "./lib/report-view";
 import { EmpresasContext, useEmpresas } from "./lib/empresas";
 import { ReportEmpresasTab } from "./report-empresas";
+import { ReportExportar } from "./report-exportar";
 import { ReportFiltersBar } from "./report-filters-bar";
 import { workspaceLocation } from "./lib/workspace-location";
 import { ReportOverviewTab } from "./report-overview";
@@ -175,41 +176,54 @@ export function ReportsWorkspace({
 
   return (
     <div className="space-y-4">
-      <nav
-        ref={pestanas}
-        role="tablist"
-        aria-label="Reportes"
-        className="flex gap-1 overflow-x-auto rounded-xl border border-niebla-913 bg-white p-1"
-      >
-        {reportTabs.map((tab) => {
-          const Icon = tabIcons[tab.id];
-          const allowed = todas || isTabAllowed(tab.id, options?.access);
-          const active = view.tab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              title={allowed ? undefined : restricted[tab.id]?.text}
-              onClick={() => {
-                setView({ ...view, tab: tab.id });
-              }}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-[background-color,color,box-shadow] duration-200 ease-out ${
-                active
-                  ? "bg-marca-970 text-marca-535 ring-1 ring-inset ring-marca-908"
-                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-              }`}
-            >
-              <Icon size={16} aria-hidden />
-              {tab.label}
-              {allowed ? null : (
-                <Lock size={13} className="text-slate-400" aria-hidden />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      <div className="flex items-center gap-2">
+        <nav
+          ref={pestanas}
+          role="tablist"
+          aria-label="Reportes"
+          className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-xl border border-niebla-913 bg-white p-1"
+        >
+          {reportTabs.map((tab) => {
+            const Icon = tabIcons[tab.id];
+            const allowed = todas || isTabAllowed(tab.id, options?.access);
+            const active = view.tab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                title={allowed ? undefined : restricted[tab.id]?.text}
+                onClick={() => {
+                  setView({ ...view, tab: tab.id });
+                }}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-[background-color,color,box-shadow] duration-200 ease-out ${
+                  active
+                    ? "bg-marca-970 text-marca-535 ring-1 ring-inset ring-marca-908"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <Icon size={16} aria-hidden />
+                {tab.label}
+                {allowed ? null : (
+                  <Lock size={13} className="text-slate-400" aria-hidden />
+                )}
+              </button>
+            );
+          })}
+        </nav>
+        {!todas &&
+        options?.access.export &&
+        options.branches.length > 0 &&
+        isTabAllowed(view.tab, options.access) ? (
+          <ReportExportar
+            key={`${organizationId}:${view.tab}`}
+            token={token}
+            organizationId={organizationId}
+            view={{ ...view, branchId }}
+          />
+        ) : null}
+      </div>
 
       {todas ? (
         <>

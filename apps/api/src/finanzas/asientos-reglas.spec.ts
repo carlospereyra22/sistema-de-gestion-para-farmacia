@@ -1,5 +1,6 @@
 import {
   asientoDeAjusteDeCuenta,
+  asientoDeAjusteDeStock,
   asientoDeCobro,
   asientoDeDevolucion,
   asientoDeDiferenciaDeCaja,
@@ -142,6 +143,17 @@ describe("asientos automáticos", () => {
     expect(resumen(asientoDeDiferenciaDeCaja(caja, 80n))).toEqual([
       "CAJA D80",
       "DIFERENCIAS_CAJA H80",
+    ]);
+  });
+
+  it("ajuste de stock: la baja es un gasto y lo que se repone, al revés", () => {
+    expect(resumen(asientoDeAjusteDeStock(-500n))).toEqual([
+      "MERMAS D500",
+      "MERCADERIAS H500",
+    ]);
+    expect(resumen(asientoDeAjusteDeStock(500n))).toEqual([
+      "MERCADERIAS D500",
+      "MERMAS H500",
     ]);
   });
 

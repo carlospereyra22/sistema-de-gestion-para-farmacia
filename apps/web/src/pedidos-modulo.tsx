@@ -52,6 +52,7 @@ export function PedidosModulo({
     verPedidos: boolean;
     verPreventa: boolean;
     configurarCatalogo: boolean;
+    verMensajes?: boolean;
     previstos?: PedidosPrevistos;
   };
   canManageCatalog: boolean;
@@ -63,6 +64,7 @@ export function PedidosModulo({
   /** Chat del catálogo (SISTEMA-135): la pestaña Mensajes del catálogo. */
   mensajes?: {
     puedeVer: boolean;
+    puedeEnsenar: boolean;
     sinLeer: number;
     ir?: { chatId?: string };
     onIrUsado: () => void;
@@ -155,6 +157,7 @@ export function PedidosModulo({
           incrustado
           juegosHabilitados={juegosHabilitados}
           canSeeMessages={mensajes?.puedeVer ?? false}
+          canTeachAssistant={mensajes?.puedeEnsenar ?? false}
           mensajesSinLeer={mensajes?.sinLeer ?? 0}
           irAMensajes={mensajes?.ir}
           onIrAMensajesUsado={mensajes?.onIrUsado}

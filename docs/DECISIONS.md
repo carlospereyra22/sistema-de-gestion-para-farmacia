@@ -1120,3 +1120,22 @@ Si internet se cortaba justo después de que el servidor guardara un ingreso de 
 otra clave y al volver se sumaba de nuevo. Pasaba también en ajustes, devoluciones al proveedor, movimientos de caja,
 transferencias y altas. Ahora la clave es la misma por los dos caminos y el servidor la reconoce. No hizo falta cambiar
 la base: se usa el registro de operaciones sin conexión. Ver [Sin internet](OFFLINE.md).
+
+## Lo que se tira también es una pérdida (28/12/2026, SISTEMA-217)
+
+Los ajustes manuales de stock no llegaban a Contabilidad: Mercaderías quedaba más alta de lo que hay. Desde ahora una
+baja va a «Mermas y diferencias de stock» al costo del lote. Una suma con costo cargado no lleva asiento: es mercadería
+que entra. Los asientos salen al tocar «Generar», también para los meses abiertos; un mes cerrado no se toca. De paso,
+Reportes no contaba los ajustes hechos desde la pantalla, sólo los viejos: ahora sí. Ver [Finanzas](FINANZAS.md).
+
+## Contesta los mensajes quien atiende los pedidos (28/12/2026, SISTEMA-217)
+
+Un empleado podía aceptar un pedido y no contestarle al cliente que preguntaba por él. Se usa el mismo permiso, sin uno
+nuevo que el dueño tenga que prender. Enseñarle al asistente sigue siendo de quien administra: lo que aprende se lo
+contesta a todos. Ver [Catálogo online](CATALOGO_ONLINE.md).
+
+## «Exportar reportes» baja un Excel (28/12/2026, SISTEMA-217)
+
+El permiso existía y no hacía nada. Se hizo el botón en vez de sacar el permiso. Es un Excel y no un CSV, para que los
+importes y las fechas se abran bien. Lo arma el servidor, que vuelve a controlar permisos. Ver
+[Reportes](REPORTS_PLAN.md).

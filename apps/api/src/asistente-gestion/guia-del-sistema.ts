@@ -307,7 +307,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
     ],
     texto: [
       "Catálogo online (menú lateral): la página donde los clientes ven productos y hacen pedidos.",
-      "Pestañas: «Mensajes» (el chat con los clientes), «Pedidos», «Usuarios del portal» (quién puede entrar), «Vitrina» y «Configuración».",
+      "Pestañas: «Mensajes» (el chat con los clientes; contesta quien acepta los pedidos o administra), «Pedidos», «Usuarios del portal» (quién puede entrar), «Vitrina» y «Configuración».",
       "Publicarlo: «Configuración» → «Cobros»: prendé una forma de pago y guardala. Después, en «General», prendé «Catálogo publicado» y guardá. El link para los clientes está ahí mismo.",
       "Los banners y avisos se cargan en «Vitrina»; el diseño, en «Configuración» → «Apariencia y productos».",
       "Sacar a un usuario del catálogo: «Usuarios del portal» → en su renglón, «Desactivar» (no entra hasta activarlo) o «Eliminar» (sale de la lista; sus pedidos y su cliente quedan).",
@@ -359,7 +359,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
     ],
     texto: [
       "Contabilidad (menú lateral, en Finanzas): si la empresa gana o pierde, qué tiene y qué debe. Pestañas: «Libro diario», «Sumas y saldos», «Plan de cuentas», «Impuestos» y «Guía», entre otras.",
-      "Una vez por mes: «Generar asientos» arma los del período con lo ya cargado. Lo que no pasa por el sistema, como los sueldos: «Nuevo asiento». Para que nadie cambie un mes terminado: «Períodos» → «Cerrar».",
+      "Una vez por mes: «Generar asientos» arma los del período con lo ya cargado. Lo que no pasa por el sistema, como los sueldos: «Nuevo asiento». Las roturas y los vencidos que se restan en Inventario → «Ajustar» también van, a la cuenta Mermas y diferencias de stock. Para que nadie cambie un mes terminado: «Períodos» → «Cerrar».",
       "«Impuestos» muestra cuánto falta para el tope del monotributo o, si es responsable inscripto, la posición de IVA. Es una ayuda: lo que se presenta lo define el contador.",
       "Darle acceso al contador: «Contador» → elegí qué puede hacer → «Generar link» y pasáselo. Vale 7 días y una sola vez; no ve ventas, stock ni clientes.",
     ].join("\n"),
@@ -664,7 +664,8 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "mas vendidos",
     ],
     texto: [
-      "Reportes (menú lateral): ventas, rentabilidad, productos, inventario, compras y clientes por período, con filtros y para exportar.",
+      "Reportes (menú lateral): ventas, rentabilidad, productos, inventario, compras y clientes por período, con filtros.",
+      "Bajar una pestaña a Excel: arriba a la derecha, «Exportar» (con el permiso «Exportar reportes»). Lleva los mismos filtros que la pantalla.",
     ].join("\n"),
   },
   {

@@ -115,12 +115,14 @@ export function pestanasDePedidos(acceso: {
   verPedidos: boolean;
   verPreventa: boolean;
   configurarCatalogo: boolean;
+  /** Los mensajes del catálogo están en su pestaña (SISTEMA-217). */
+  verMensajes?: boolean;
 }): PestanaPedidos[] {
   return (["pedidos", "preventa", "catalogo"] as const).filter((id) =>
     id === "pedidos"
       ? acceso.verPedidos
       : id === "preventa"
         ? acceso.verPreventa
-        : acceso.configurarCatalogo,
+        : acceso.configurarCatalogo || Boolean(acceso.verMensajes),
   );
 }

@@ -18,7 +18,9 @@ import {
   argentineToday,
   branchChoices,
   presetRange,
+  reportTabs,
   resolveBranchId,
+  type ReportView,
 } from "./report-view";
 import { apiBaseUrl, getReportSummary } from "./api";
 
@@ -211,6 +213,29 @@ export async function getReportTab<K extends keyof ReportTabResponses>(
   if (!response.ok)
     throw await reportError(response, `No se pudo cargar ${tabNames[tab]}.`);
   return (await response.json()) as ReportTabResponses[K];
+}
+
+/** «Ventas 2026-12-01 a 2026-12-28.xlsx» */
+export function nombreDelExcel(
+  view: Pick<ReportView, "tab" | "from" | "to">,
+): string {
+  const pestana = reportTabs.find(({ id }) => id === view.tab)!.label;
+  return `${pestana} ${view.from === view.to ? view.from : `${view.from} a ${view.to}`}.xlsx`;
+}
+
+/** El Excel de una pestaña con sus filtros (SISTEMA-217). Sólo con conexión. */
+export async function exportarReporte(
+  token: string,
+  organizationId: string,
+  view: ReportView,
+): Promise<Blob> {
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/reports/exportar/${view.tab}?${reportQuery(view)}`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!response.ok)
+    throw await reportError(response, "No se pudo exportar el reporte.");
+  return response.blob();
 }
 
 /** Períodos que la PC guarda para ver reportes sin conexión. */

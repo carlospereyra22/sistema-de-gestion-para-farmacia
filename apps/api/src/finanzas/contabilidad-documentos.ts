@@ -1,9 +1,11 @@
 import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { cashMovementCategory } from "../cash/cash-movement-category";
+import { AJUSTES_MANUALES } from "../inventory/lot-suppliers";
 import { nombreDeEmpresa } from "../transfers/empresas-del-dueno";
 import {
   asientoDeAjusteDeCuenta,
+  asientoDeAjusteDeStock,
   asientoDeCobro,
   asientoDeDevolucion,
   asientoDeDiferenciaDeCaja,
@@ -60,8 +62,8 @@ export function idDelMes(
 /**
  * Documentos de un período que llevan asiento (SISTEMA-151): ventas,
  * anulaciones, cobros, notas de crédito, facturas y pagos de proveedores,
- * mercadería que pasó entre empresas, movimientos y diferencias de caja,
- * operaciones de Tesorería y cobros de preventa. Cada uno arma sus líneas; el
+ * mercadería que pasó entre empresas, ajustes de stock, movimientos y
+ * diferencias de caja, operaciones de Tesorería y cobros de preventa. Cada uno arma sus líneas; el
  * servicio las guarda una sola vez.
  */
 
@@ -534,6 +536,7 @@ export async function documentosDelPeriodo(
   }
 
   documentos.push(...(await documentosEntreEmpresas(tx, org, rango)));
+  documentos.push(...(await documentosDeStock(tx, org, rango)));
 
   // Ingresos y egresos manuales de las cajas. Los automáticos (vueltos,
   // cobros, devoluciones, pagos y Tesorería) van en el asiento de su documento.
@@ -773,6 +776,48 @@ async function documentosEntreEmpresas(
     descripcion: `Mercadería ${r.envia ? "enviada a" : "recibida de"} ${nombres.get(r.otraId)}${r.comprobante ? ` · ${r.comprobante}` : ""}`,
     branchId: r.branchId,
     lineas: asientoEntreEmpresas(r.envia ? "ENVIA" : "RECIBE", r.costo),
+  }));
+}
+
+/**
+ * Ajustes de stock hechos a mano (SISTEMA-217), al costo del lote: las bajas
+ * por rotura, vencimiento o faltante, y las correcciones que las reponen. Lo
+ * que se suma con un costo cargado es mercadería que entra, como un ingreso:
+ * su asiento es el de la factura del proveedor.
+ */
+async function documentosDeStock(
+  tx: Tx,
+  org: string,
+  rango: { desde: Date; hasta: Date },
+): Promise<DocumentoContable[]> {
+  const ajustes = await tx.$queryRaw<
+    {
+      id: string;
+      branchId: string;
+      fecha: Date;
+      producto: string;
+      cantidad: number;
+      costo: bigint;
+    }[]
+  >`
+    SELECT m.id, m."branchId", m."occurredAt" AS fecha, p.name AS producto,
+      m.quantity AS cantidad, (m.quantity * pl."unitCostMinor")::bigint AS costo
+    FROM "InventoryMovement" m
+    JOIN "Product" p ON p.id = m."productId"
+    JOIN "ProductLot" pl ON pl.id = m."lotId"
+    WHERE m."organizationId" = ${org}::uuid
+      AND m.type IN ('ADJUSTMENT_IN', 'ADJUSTMENT_OUT')
+      AND m."referenceType" = ANY(${[...AJUSTES_MANUALES]}::text[])
+      AND (m.quantity < 0 OR m."unitCostMinor" IS NULL)
+      AND pl."unitCostMinor" > 0
+      AND m."occurredAt" >= ${rango.desde} AND m."occurredAt" < ${rango.hasta}`;
+  return ajustes.map((ajuste) => ({
+    origenTipo: "AJUSTE_STOCK",
+    origenId: ajuste.id,
+    fecha: fechaCivilArgentina(ajuste.fecha),
+    descripcion: `${ajuste.cantidad < 0 ? "Baja" : "Suma"} de stock: ${Math.abs(ajuste.cantidad)} un. de ${ajuste.producto}`,
+    branchId: ajuste.branchId,
+    lineas: asientoDeAjusteDeStock(ajuste.costo),
   }));
 }
 
