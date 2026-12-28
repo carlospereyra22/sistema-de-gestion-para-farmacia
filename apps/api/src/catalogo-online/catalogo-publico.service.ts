@@ -140,7 +140,11 @@ import {
   descuentoInmediatoAplicable,
   type Canal,
 } from "../cobros-online/beneficios";
-import { puntosDelPedido } from "./cobro-del-pedido";
+import {
+  pagosConPuntos,
+  puntosDelPedido,
+  type PagoConPuntos,
+} from "./cobro-del-pedido";
 import { faltanteDeStock, unidadesReservadas } from "./reservas-stock";
 import {
   cobraDespuesDeConfirmar,
@@ -1887,7 +1891,23 @@ export class CatalogoPublicoService {
       take: 10,
       include: pedidoConRenglones,
     });
-    return pedidos.map(serializarPedido);
+    return this.presentarPedidos(this.prisma, pedidos);
+  }
+
+  /** Pedidos para el cliente, con lo que se paga si apartó puntos. */
+  private async presentarPedidos(
+    db: Prisma.TransactionClient | PrismaService,
+    pedidos: PedidoConRenglones[],
+  ) {
+    const pagos = await pagosConPuntos(db, this.puntos, pedidos);
+    return pedidos.map((p) => serializarPedido(p, pagos.get(p.id)));
+  }
+
+  private async presentarPedido(
+    db: Prisma.TransactionClient | PrismaService,
+    pedido: PedidoConRenglones,
+  ) {
+    return (await this.presentarPedidos(db, [pedido]))[0]!;
   }
 
   private usuarioVigente(
@@ -2030,7 +2050,7 @@ export class CatalogoPublicoService {
             throw new ConflictException(
               "Este pedido ya se envió con otros datos. Revisá Mis pedidos.",
             );
-          return serializarPedido(previo);
+          return this.presentarPedido(tx, previo);
         }
         // El número de pedido es correlativo: se toma con la fila bloqueada.
         await tx.$queryRaw`SELECT "organizationId" FROM "CatalogSettings" WHERE "organizationId" = ${catalogo.organizationId}::uuid FOR UPDATE`;
@@ -2164,7 +2184,7 @@ export class CatalogoPublicoService {
             },
           },
         });
-        return serializarPedido(creado);
+        return this.presentarPedido(tx, creado);
       });
     } catch (error) {
       // Dos envíos simultáneos del mismo pedido: el segundo devuelve el primero.
@@ -2182,7 +2202,7 @@ export class CatalogoPublicoService {
           include: pedidoConRenglones,
         });
         if (previo?.requestHash === requestHash)
-          return serializarPedido(previo);
+          return this.presentarPedido(this.prisma, previo);
       }
       throw error;
     }
@@ -2623,10 +2643,9 @@ export class CatalogoPublicoService {
       catalogo.organizationId,
       pedidos.map((p) => p.id),
     );
-    return pedidos.map((pedido) => ({
-      ...serializarPedido(pedido),
-      venta: ventas.get(pedido.id) ?? null,
-    }));
+    return (await this.presentarPedidos(this.prisma, pedidos)).map(
+      (pedido) => ({ ...pedido, venta: ventas.get(pedido.id) ?? null }),
+    );
   }
 
   /**
@@ -2674,7 +2693,7 @@ export class CatalogoPublicoService {
       pedido.id,
     ]);
     return {
-      ...serializarPedido(pedido),
+      ...(await this.presentarPedido(this.prisma, pedido)),
       venta: ventas.get(pedido.id) ?? null,
       // A dónde transferir (SISTEMA-179): las cuentas de hoy de la farmacia,
       // mientras el pedido sigue sin cobrar.
@@ -2770,7 +2789,8 @@ export class CatalogoPublicoService {
           },
         },
       });
-      return serializarPedido(
+      return this.presentarPedido(
+        tx,
         await tx.catalogOrder.findUniqueOrThrow({
           where: { id: pedido.id },
           include: pedidoConRenglones,
@@ -2838,7 +2858,8 @@ export class CatalogoPublicoService {
           after: { portalUserId: sesion.portalUserId, cuenta: foto },
         },
       });
-      return serializarPedido(
+      return this.presentarPedido(
+        tx,
         await tx.catalogOrder.findUniqueOrThrow({
           where: { id: pedido.id },
           include: pedidoConRenglones,
@@ -2970,7 +2991,8 @@ export class CatalogoPublicoService {
         where: { id: orderId, organizationId: catalogo.organizationId },
         include: pedidoConRenglones,
       });
-      if (pedido.paymentMethod === formaDePago) return serializarPedido(pedido);
+      if (pedido.paymentMethod === formaDePago)
+        return this.presentarPedido(tx, pedido);
       if (
         pedido.status !== "RECEIVED" ||
         (pedido.paymentStatus !== "ESPERANDO_PAGO" &&
@@ -3019,7 +3041,7 @@ export class CatalogoPublicoService {
           },
         },
       });
-      return serializarPedido(actualizado);
+      return this.presentarPedido(tx, actualizado);
     });
   }
 
@@ -4373,7 +4395,10 @@ function exigirImporteVisto(aCobrar: bigint, visto: string | undefined) {
 }
 
 /** Pedido para el cliente: importes como string de centavos. */
-export function serializarPedido(pedido: PedidoConRenglones) {
+export function serializarPedido(
+  pedido: PedidoConRenglones,
+  pagoConPuntos: PagoConPuntos | null = null,
+) {
   return {
     id: pedido.id,
     number: pedido.number,
@@ -4393,6 +4418,8 @@ export function serializarPedido(pedido: PedidoConRenglones) {
     stockDeducted: pedido.stockDeductedAt !== null,
     // Puntos apartados para usar al pagarlo y forma de pago (SISTEMA-129).
     pointsReserved: pedido.pointsReserved,
+    // Cuánto se paga descontando los puntos (SISTEMA-216).
+    pagoConPuntos,
     paymentMethod: pedido.paymentMethod,
     // «Pago recibido» de la transferencia y sus comprobantes (SISTEMA-179).
     paymentConfirmedAt: pedido.paymentConfirmedAt?.toISOString() ?? null,

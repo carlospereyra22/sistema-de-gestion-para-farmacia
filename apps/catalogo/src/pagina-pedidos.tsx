@@ -168,7 +168,7 @@ function Lista({ contexto }: { contexto: ContextoCatalogo }) {
                 </p>
               </div>
               <p className="font-bold tabular-nums">
-                {pesos(pedido.totalMinor)}
+                {pesos(pedido.pagoConPuntos?.aCobrarMinor ?? pedido.totalMinor)}
               </p>
               <ChevronRight
                 size={18}
@@ -512,9 +512,21 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
               <span className="tabular-nums">-{pesos(pedido.ahorroMinor)}</span>
             </p>
           ) : null}
+          {pedido.pagoConPuntos ? (
+            <p className="flex justify-between px-4 pt-3 text-sm font-medium text-teal-800 sm:px-5">
+              <span>
+                Puntos ({pedido.pagoConPuntos.puntos.toLocaleString("es-AR")})
+              </span>
+              <span className="tabular-nums">
+                -{pesos(pedido.pagoConPuntos.descuentoMinor)}
+              </span>
+            </p>
+          ) : null}
           <p className="flex justify-between border-t border-slate-200 px-4 py-4 text-lg font-bold sm:px-5">
             <span>Total</span>
-            <span className="tabular-nums">{pesos(pedido.totalMinor)}</span>
+            <span className="tabular-nums">
+              {pesos(pedido.pagoConPuntos?.aCobrarMinor ?? pedido.totalMinor)}
+            </span>
           </p>
           {pedido.venta ? (
             // Pedido vendido (SISTEMA-129): la factura si se facturó; si no,
@@ -549,7 +561,10 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
               </span>
             </p>
           ) : null}
-          {pedido.pointsReserved ? (
+          {pedido.pointsReserved &&
+          !pedido.pagoConPuntos?.usados &&
+          pedido.status !== "REJECTED" &&
+          pedido.status !== "CANCELLED" ? (
             // Puntos apartados (SISTEMA-129): se descuentan al cobrarlo.
             <p className="border-t border-slate-200 px-4 py-3 text-sm text-teal-800 sm:px-5">
               Apartaste {pedido.pointsReserved.toLocaleString("es-AR")}{" "}

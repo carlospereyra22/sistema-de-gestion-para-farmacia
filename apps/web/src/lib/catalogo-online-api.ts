@@ -285,6 +285,13 @@ export type Pedido = {
   stockDeducted: boolean;
   /** Puntos que el cliente apartó (SISTEMA-129); se usan al venderlo. */
   pointsReserved?: number;
+  /** Cuánto se cobra descontando los puntos (SISTEMA-216). */
+  pagoConPuntos?: {
+    puntos: number;
+    descuentoMinor: string;
+    aCobrarMinor: string;
+    usados: boolean;
+  } | null;
   /**
    * Cómo paga el cliente (SISTEMA-129). Con forma de pago, entregarlo
    * registra la venta; null en los pedidos anteriores.

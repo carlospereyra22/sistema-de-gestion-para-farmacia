@@ -1103,12 +1103,17 @@ export type PedidoParaElAsistente = {
   /** Farmacias no tiene fecha de entrega en los pedidos del catálogo. */
   deliveryDate?: string | null;
   totalMinor: string;
+  /** Con puntos apartados, lo que se paga (SISTEMA-216). */
+  pagoConPuntos?: { aCobrarMinor: string } | null;
   items?: readonly {
     productName: string;
     quantity: number;
     totalMinor: string;
   }[];
 };
+
+const totalDelPedido = (p: PedidoParaElAsistente) =>
+  pesos(p.pagoConPuntos?.aCobrarMinor ?? p.totalMinor);
 
 /** Renglones del detalle de un pedido que se muestran en el chat. */
 export const RENGLONES_DEL_DETALLE = 10;
@@ -1137,7 +1142,7 @@ function textoDelDetalle(p: PedidoParaElAsistente) {
     renglones.push(
       `y ${resto} ${resto === 1 ? "producto más" : "productos más"} (están en Mis pedidos).`,
     );
-  return `${nombreDelPedido(p)} (${estadoDelPedido(p)}):\n${renglones.join("\n")}\nTotal: ${pesos(p.totalMinor)}`;
+  return `${nombreDelPedido(p)} (${estadoDelPedido(p)}):\n${renglones.join("\n")}\nTotal: ${totalDelPedido(p)}${p.pagoConPuntos ? " (con tus puntos)" : ""}`;
 }
 
 /**
@@ -1161,7 +1166,7 @@ export function textoDePedidos(
     .slice(0, 3)
     .map(
       (p) =>
-        `• ${nombreDelPedido(p)}: ${estadoDelPedido(p)} (${pesos(p.totalMinor)})`,
+        `• ${nombreDelPedido(p)}: ${estadoDelPedido(p)} (${totalDelPedido(p)})`,
     );
   return `${pedidos.length === 1 ? "Tu último pedido" : "Tus últimos pedidos"}:\n${renglones.join("\n")}\nSi querés saber qué productos tenía uno, preguntame por su número.`;
 }

@@ -152,6 +152,13 @@ export type Pedido = {
   deliveredAt: string | null;
   /** Puntos apartados para usar al pagarlo (SISTEMA-129). */
   pointsReserved?: number;
+  /** Cuánto paga descontando los puntos (SISTEMA-216). */
+  pagoConPuntos?: {
+    puntos: number;
+    descuentoMinor: string;
+    aCobrarMinor: string;
+    usados: boolean;
+  } | null;
   /** Cómo lo paga; null en los pedidos anteriores (SISTEMA-129). */
   paymentMethod?: FormaDePago | null;
   /** Cobro online (SISTEMA-179). */

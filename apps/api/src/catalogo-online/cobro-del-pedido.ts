@@ -53,6 +53,71 @@ export async function puntosDelPedido(
     : { puntos: 0, descuentoMinor: 0n };
 }
 
+/** Lo que se paga de un pedido con puntos apartados. */
+export type PagoConPuntos = {
+  puntos: number;
+  descuentoMinor: string;
+  aCobrarMinor: string;
+  /** Ya se vendió: los puntos se usaron. */
+  usados: boolean;
+};
+
+/**
+ * Cuánto se paga de cada pedido con puntos apartados (SISTEMA-216), para que lo
+ * que ven el local y el cliente (y lo que se transfiere) sea lo que se cobra.
+ * Vendido, lo de la venta; vivo, la misma cuenta que va a hacer el cobro; de
+ * uno rechazado o cancelado, nada: los puntos quedaron libres.
+ */
+export async function pagosConPuntos(
+  db: Db,
+  puntos: PuntosService | undefined,
+  pedidos: readonly {
+    id: string;
+    organizationId: string;
+    customerId: string;
+    pointsReserved: number;
+    status: string;
+    totalMinor: bigint;
+  }[],
+): Promise<Map<string, PagoConPuntos>> {
+  const pagos = new Map<string, PagoConPuntos>();
+  const conPuntos = pedidos.filter(
+    (p) =>
+      p.pointsReserved > 0 &&
+      p.status !== "REJECTED" &&
+      p.status !== "CANCELLED",
+  );
+  if (!conPuntos.length || !puntos) return pagos;
+  const ventas = await db.sale.findMany({
+    where: { catalogOrderId: { in: conPuntos.map((p) => p.id) } },
+    select: {
+      catalogOrderId: true,
+      pointsRedeemed: true,
+      pointsDiscountMinor: true,
+    },
+  });
+  const ventaDe = new Map(ventas.map((v) => [v.catalogOrderId, v]));
+  for (const pedido of conPuntos) {
+    const venta = ventaDe.get(pedido.id);
+    const { puntos: cantidad, descuentoMinor } = venta
+      ? {
+          puntos: venta.pointsRedeemed,
+          descuentoMinor: venta.pointsDiscountMinor,
+        }
+      : pedido.status === "DELIVERED"
+        ? { puntos: 0, descuentoMinor: 0n }
+        : await puntosDelPedido(db, puntos, pedido, pedido.totalMinor);
+    if (cantidad > 0)
+      pagos.set(pedido.id, {
+        puntos: cantidad,
+        descuentoMinor: descuentoMinor.toString(),
+        aCobrarMinor: (pedido.totalMinor - descuentoMinor).toString(),
+        usados: Boolean(venta),
+      });
+  }
+  return pagos;
+}
+
 /**
  * Reparte el descuento inmediato de un convenio entre los renglones que
  * participan (SISTEMA-179), para que la venta sume exactamente lo cobrado.

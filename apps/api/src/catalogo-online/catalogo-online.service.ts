@@ -17,6 +17,7 @@ import { leerParticipantes } from "../cobros-online/beneficios";
 import { CobrosOnlineService } from "../cobros-online/cobros-online.service";
 import { PEDIDO_CON_RESERVA, VISIBLE_PARA_EL_LOCAL } from "./reservas-stock";
 import {
+  pagosConPuntos,
   puntosDelPedido,
   repartirDescuentoDelConvenio,
 } from "./cobro-del-pedido";
@@ -1235,12 +1236,13 @@ export class CatalogoOnlineService {
       where: { organizationId },
       select: { deductStockOnDelivery: true },
     });
+    const pagos = await pagosConPuntos(this.prisma, this.puntos, pedidos);
     return {
       total,
       recibidos,
       descuentaStock: ajustes?.deductStockOnDelivery ?? false,
       items: pedidos.map((pedido) => ({
-        ...serializarPedido(pedido),
+        ...serializarPedido(pedido, pagos.get(pedido.id)),
         customerId: pedido.customerId,
         customerName: pedido.customer.name,
         branchId: pedido.branchId,
@@ -1415,7 +1417,12 @@ export class CatalogoOnlineService {
       });
       return {
         pedido: {
-          ...serializarPedido(actualizado),
+          ...serializarPedido(
+            actualizado,
+            (await pagosConPuntos(tx, this.puntos, [actualizado])).get(
+              actualizado.id,
+            ),
+          ),
           customerId: actualizado.customerId,
           customerName: actualizado.customer.name,
           branchName: actualizado.branch.name,
@@ -1491,7 +1498,12 @@ export class CatalogoOnlineService {
       });
       return {
         pedido: {
-          ...serializarPedido(actualizado),
+          ...serializarPedido(
+            actualizado,
+            (await pagosConPuntos(tx, this.puntos, [actualizado])).get(
+              actualizado.id,
+            ),
+          ),
           customerId: actualizado.customerId,
           customerName: actualizado.customer.name,
           branchName: actualizado.branch.name,
@@ -1583,7 +1595,12 @@ export class CatalogoOnlineService {
         },
       });
       return {
-        ...serializarPedido(actualizado),
+        ...serializarPedido(
+          actualizado,
+          (await pagosConPuntos(tx, this.puntos, [actualizado])).get(
+            actualizado.id,
+          ),
+        ),
         customerId: actualizado.customerId,
         customerName: actualizado.customer.name,
         branchName: actualizado.branch.name,
