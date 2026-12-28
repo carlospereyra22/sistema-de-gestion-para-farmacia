@@ -31,6 +31,7 @@ import {
   ValidateNested,
   validate,
 } from "class-validator";
+import { OmitType } from "@nestjs/swagger";
 import { Type, plainToInstance } from "class-transformer";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { DecidedWhenOccurred } from "../platform/subscription-gate";
@@ -92,8 +93,11 @@ class PlazosDto {
   plazos!: PlazoDto[];
   @IsString() expectedUpdatedAt!: string;
 }
-class CreateSupplierDto extends SupplierProfileDto {
-  @IsString() @MinLength(2) @MaxLength(160) declare name: string;
+// Heredar el nombre opcional lo dejaba pasar vacío (SISTEMA-216).
+class CreateSupplierDto extends OmitType(SupplierProfileDto, [
+  "name",
+] as const) {
+  @IsString() @MinLength(2) @MaxLength(160) name!: string;
   @IsOptional() @IsString() document?: string;
   @IsOptional() @IsBoolean() accountEnabled?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(3650) accountTermDays?: number | null;

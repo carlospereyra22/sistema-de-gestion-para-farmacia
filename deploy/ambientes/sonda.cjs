@@ -289,6 +289,28 @@ const COMPROBAR = {
       return falla("hace más de un día que no se actualizan los precios");
     return bien(`${r.medicamentos} medicamentos, precios al día`);
   },
+  // Google contesta 403 si no conoce el identificador o el sitio (SISTEMA-216).
+  google: async ({ entorno, pedir, ambiente }) => {
+    const sitio = SITIOS[ambiente].catalogo;
+    const consulta = new URLSearchParams({
+      client_id: entorno.GOOGLE_CLIENT_ID.trim(),
+      ux_mode: "popup",
+      ui_mode: "card",
+      as: "control",
+      channel_id: "0".repeat(64),
+      origin: sitio,
+    });
+    const r = await pedir(
+      `https://accounts.google.com/gsi/select?${consulta}`,
+      {
+        headers: { referer: `${sitio}/` },
+      },
+    );
+    // Una demora o un cambio de Google no frenan una publicación.
+    return [400, 401, 403].includes(r.status)
+      ? falla(`Google no acepta ${sitio}: sumarlo en Orígenes autorizados`)
+      : bien(r.status === 200 ? "" : "sin comprobar: Google no contestó");
+  },
   mapa: async ({ entorno, pedir }) => {
     const [mapa, calles] = await Promise.all([
       pedir(

@@ -133,6 +133,19 @@ test("producción factura de verdad y test nunca", async () => {
   );
 });
 
+test("Google anda sólo si acepta el sitio del catálogo de ese ambiente", async () => {
+  let pedida = "";
+  const pedir = (status) => async (url) => {
+    if (!url.startsWith("https://accounts.google.com/")) return { status: 200 };
+    pedida = new URL(url).searchParams.get("origin");
+    return { status };
+  };
+  assert.equal((await estados({ pedir: pedir(200) })).google, "OK");
+  assert.equal(pedida, "https://e-commerce.cosmostec.com.ar");
+  assert.equal((await estados({ pedir: pedir(403) })).google, "FALLA");
+  assert.equal((await estados({ pedir: pedir(503) })).google, "OK");
+});
+
 test("distingue una cuenta sin cargar de algo que se rompió", async () => {
   const sinCargar = await estados({
     entorno: { MP_APP_ID: "", SMTP_HOST: " ", CATALOGO_ORIGIN: "" },

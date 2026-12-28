@@ -16,11 +16,44 @@ type ErrorResponse = {
   requestId?: string;
 };
 
+/**
+ * Lo que la base rechaza por el pedido y no por una falla (SISTEMA-216): algo que
+ * ya no existe o un identificador mal escrito. Antes salía como error interno.
+ */
+function errorDeDatos(exception: unknown): HttpException | undefined {
+  if (!(exception instanceof Prisma.PrismaClientKnownRequestError)) return;
+  if (exception.code === "P2025")
+    return new HttpException(
+      "No encontramos lo que buscabas: puede haber cambiado desde otra PC. Actualizá la pantalla.",
+      HttpStatus.NOT_FOUND,
+    );
+  // 22P02: el mismo error cuando la consulta está escrita en SQL.
+  if (
+    exception.code === "P2023" ||
+    (exception.code === "P2010" && exception.meta?.code === "22P02")
+  )
+    return new HttpException(
+      "Hay un dato mal escrito en el pedido. Actualizá la pantalla y probá de nuevo.",
+      HttpStatus.BAD_REQUEST,
+    );
+}
+
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger("ApiExceptionFilter");
 
   catch(exception: unknown, host: ArgumentsHost): void {
+    const context = host.switchToHttp();
+    const request = context.getRequest<Request & { requestId?: string }>();
+    const response = context.getResponse<Response>();
+    const conocido = errorDeDatos(exception);
+    // Lo hecho sin internet no se da por rechazado: se vuelve a mandar.
+    if (conocido && !/\/offline\b/.test(request.originalUrl ?? "")) {
+      this.logger.warn(
+        `${request.method} ${request.originalUrl} → ${conocido.getStatus()}: ${(exception as Error).message.replace(/\s+/g, " ").slice(-200)}`,
+      );
+      exception = conocido;
+    }
     if (
       (exception instanceof Prisma.PrismaClientKnownRequestError ||
         exception instanceof Prisma.PrismaClientUnknownRequestError) &&
@@ -45,9 +78,6 @@ export class ApiExceptionFilter implements ExceptionFilter {
         HttpStatus.CONFLICT,
       );
     }
-    const context = host.switchToHttp();
-    const request = context.getRequest<Request & { requestId?: string }>();
-    const response = context.getResponse<Response>();
     const status =
       exception instanceof HttpException
         ? exception.getStatus()

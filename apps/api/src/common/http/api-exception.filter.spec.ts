@@ -65,6 +65,53 @@ describe("ofertas que cambiaron (SISTEMA-103)", () => {
   });
 });
 
+describe("lo que la base rechaza por el pedido (SISTEMA-216)", () => {
+  const responder = (
+    code: string,
+    meta?: object,
+    originalUrl = "/api/v1/x",
+  ) => {
+    const json = jest.fn();
+    const status = jest.fn().mockReturnValue({ json });
+    const filtro = new ApiExceptionFilter();
+    const { logger } = filtro as unknown as {
+      logger: { warn: () => void; error: () => void };
+    };
+    const aviso = jest.spyOn(logger, "warn").mockImplementation();
+    jest.spyOn(logger, "error").mockImplementation();
+    filtro.catch(
+      new Prisma.PrismaClientKnownRequestError("No record was found", {
+        code,
+        clientVersion: "test",
+        meta: meta as Record<string, unknown>,
+      }),
+      {
+        switchToHttp: () => ({
+          getRequest: () => ({ method: "GET", originalUrl }),
+          getResponse: () => ({ status }),
+        }),
+      } as unknown as ArgumentsHost,
+    );
+    return { estado: status.mock.calls[0][0], json, aviso };
+  };
+
+  it("lo que ya no existe es 404 y lo mal escrito 400, con registro", () => {
+    const inexistente = responder("P2025");
+    expect(inexistente.estado).toBe(404);
+    expect(inexistente.aviso).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(inexistente.json.mock.calls)).not.toContain("record");
+    expect(responder("P2023").estado).toBe(400);
+    expect(responder("P2010", { code: "22P02" }).estado).toBe(400);
+  });
+
+  it("una consulta rota y lo hecho sin internet siguen siendo 500", () => {
+    expect(responder("P2010", { code: "42703" }).estado).toBe(500);
+    expect(
+      responder("P2025", undefined, "/api/v1/o/b/sales/offline/firmada").estado,
+    ).toBe(500);
+  });
+});
+
 describe("errores inesperados (SISTEMA-124)", () => {
   it("un 500 queda en el log con la ruta y no muestra el detalle al usuario", () => {
     const json = jest.fn();

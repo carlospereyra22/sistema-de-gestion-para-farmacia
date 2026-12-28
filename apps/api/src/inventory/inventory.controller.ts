@@ -30,6 +30,7 @@ import {
   IsObject,
   ValidateNested,
   validate,
+  IsDefined,
 } from "class-validator";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
@@ -115,14 +116,20 @@ class LoteOfflineDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(100) number?: string;
 }
 class AjusteOfflineDto {
-  @ValidateNested() @Type(() => LoteOfflineDto) lote!: LoteOfflineDto;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => LoteOfflineDto)
+  lote!: LoteOfflineDto;
   @IsInt() quantity!: number;
   @IsString() @IsNotEmpty() reason!: string;
   @IsOptional() @IsUUID() supplierId?: string | null;
   @IsOptional() @IsInt() @Min(0) unitCostMinor?: number;
 }
 class DevolucionOfflineDto {
-  @ValidateNested() @Type(() => LoteOfflineDto) lote!: LoteOfflineDto;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => LoteOfflineDto)
+  lote!: LoteOfflineDto;
   @ValidateIf((_object, value: unknown) => value !== null)
   @IsUUID()
   supplierId!: string | null;
@@ -130,7 +137,10 @@ class DevolucionOfflineDto {
   @IsString() @IsNotEmpty() reason!: string;
 }
 class EdicionLoteOfflineDto {
-  @ValidateNested() @Type(() => LoteOfflineDto) lote!: LoteOfflineDto;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => LoteOfflineDto)
+  lote!: LoteOfflineDto;
   @IsOptional() @IsString() @MinLength(1) @MaxLength(100) number?: string;
   @IsOptional()
   @ValidateIf((_object, value: unknown) => value !== null)
@@ -142,7 +152,10 @@ class EdicionLoteOfflineDto {
 }
 /** Abrir cajas sin conexión (SISTEMA-103). */
 class AperturaOfflineDto {
-  @ValidateNested() @Type(() => LoteOfflineDto) lote!: LoteOfflineDto;
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => LoteOfflineDto)
+  lote!: LoteOfflineDto;
   @IsInt() @Min(1) @Max(1000000) boxes!: number;
   @IsOptional() @IsUUID() targetProductId?: string;
   @IsOptional() @IsInt() @Min(2) @Max(1000) factor?: number;

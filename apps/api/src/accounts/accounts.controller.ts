@@ -32,6 +32,7 @@ import {
   ArrayMinSize,
   ValidateNested,
   validate,
+  IsDefined,
 } from "class-validator";
 import { DecidedWhenOccurred } from "../platform/subscription-gate";
 import type {
@@ -167,6 +168,7 @@ class AsignacionSinConexionDto {
   imputaciones!: ImputacionSinConexionDto[];
 }
 class AumentoSinConexionDto {
+  @IsDefined()
   @ValidateNested()
   @Type(() => DestinoSinConexionDto)
   destino!: DestinoSinConexionDto;

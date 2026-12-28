@@ -38,6 +38,7 @@ import {
   MinLength,
   ValidateIf,
   ValidateNested,
+  IsDefined,
 } from "class-validator";
 import { Type } from "class-transformer";
 import type { Response } from "express";
@@ -133,6 +134,7 @@ class BuscarParaOcultarDto {
   @IsOptional() @IsBoolean() soloOcultos?: boolean;
   @IsOptional() @IsBoolean() conConteos?: boolean;
   @IsOptional() @IsInt() @Min(1) @Max(LIMITE_PARA_OCULTAR) limite?: number;
+  @IsDefined()
   @ValidateNested()
   @Type(() => OcultosElegidosDto)
   ocultos!: OcultosElegidosDto;

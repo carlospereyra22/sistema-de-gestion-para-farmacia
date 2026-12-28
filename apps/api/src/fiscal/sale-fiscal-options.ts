@@ -7,6 +7,7 @@ import {
   MaxLength,
   Matches,
   ValidateNested,
+  IsDefined,
 } from "class-validator";
 import type { FacturaDelPedido, SaleFiscalOptions } from "@gestion/contracts";
 import { TIPOS_DE_FACTURA, nombreDelTipo } from "@gestion/fiscal";
@@ -27,6 +28,7 @@ export class SaleFiscalOptionsDto implements SaleFiscalOptions {
 export class FacturaDelPedidoDto implements FacturaDelPedido {
   @IsIn(["HOMOLOGATION", "PRODUCTION"])
   environment!: FacturaDelPedido["environment"];
+  @IsDefined()
   @ValidateNested()
   @Type(() => SaleFiscalOptionsDto)
   options!: SaleFiscalOptionsDto;
