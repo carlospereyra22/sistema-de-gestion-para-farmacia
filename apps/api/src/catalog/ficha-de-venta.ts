@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { valeDesde } from "../inventory/stock-availability";
 import {
   AMBITO_PRODUCTO,
   ambitoDeLista,
@@ -122,7 +123,7 @@ export function consultaDeFicha(
         WHERE pl."productId" = p.id AND pl."priceListId" = ANY(${[...listas]}::uuid[])) AS listas,
       coalesce((SELECT sum(l.quantity) FROM "ProductLot" l
         WHERE l."branchId" = ${branchId}::uuid AND l."productId" = p.id
-          AND (l."expiresAt" IS NULL OR l."expiresAt" >= ${ahora})), 0)::int AS disponible
+          AND (l."expiresAt" IS NULL OR l."expiresAt" >= ${valeDesde(ahora)})), 0)::int AS disponible
     FROM "Product" p
     LEFT JOIN "ProductBranchState" e
       ON e."branchId" = ${branchId}::uuid AND e."productId" = p.id

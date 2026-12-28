@@ -59,7 +59,9 @@ export function profitTrendOption(
   unit: TrendUnit,
 ) {
   return {
-    grid: { left: 8, right: 8, top: 40, bottom: 8, containLabel: true },
+    // La referencia va arriba y los nombres de los ejes debajo, hacia adentro:
+    // si no, «Margen %» quedaba cortado y encimado con la referencia.
+    grid: { left: 8, right: 8, top: 56, bottom: 8, containLabel: true },
     legend,
     tooltip: {
       trigger: "axis",
@@ -88,7 +90,7 @@ export function profitTrendOption(
       {
         type: "value",
         name: "Margen %",
-        nameTextStyle: { fontSize: 10, color: "#64748b" },
+        nameTextStyle: { fontSize: 10, color: "#64748b", align: "right" },
         axisLabel: { formatter: (value: number) => `${value} %` },
         splitLine: { show: false },
       },

@@ -68,6 +68,10 @@ try {
                 $enTest = if ($testRevision) { $testRevision.Substring(0, [Math]::Min(8, $testRevision.Length)) } else { 'ninguno' }
                 throw "$version ($($revision.Substring(0,8))) no es lo que esta en test ($enTest). Publica preproduccion con ese commit y probalo antes. Solo con autorizacion: -SinVerificarTest."
             }
+            # El mismo commit no alcanza: cada funcion tiene que andar en test
+            # (SISTEMA-215). 2 es una cuenta de afuera sin cargar: avisa, no frena.
+            & node.exe (Join-Path $project 'deploy\ambientes\comprobar.cjs') test
+            if ($LASTEXITCODE -notin @(0, 2)) { throw 'En test hay funciones con FALLA (ver arriba). Produccion no se toco: corregirlas y publicar preproduccion antes.' }
         }
         $control = if ($SinVerificarTest) { 'SIN comparar con test' } else { 'la misma que esta en test' }
         Write-Host "Version a publicar: $version ($($revision.Substring(0,8))), $control."
@@ -113,7 +117,7 @@ try {
     }
     # Los tests de src/ usan archivos de test/fixtures y datos de test/support
     # (SISTEMA-135, SISTEMA-212): sin ellos la copia aislada no compila.
-    foreach ($tree in @('docs','apps\api\prisma\migrations','apps\api\test\fixtures','apps\api\test\support','apps\web\public','apps\catalogo\public','scripts\thermal-agent','scripts\print-box','scripts\agent-installer','deploy\oracle','deploy\docker')) { Copy-SourceTree $tree }
+    foreach ($tree in @('docs','apps\api\prisma\migrations','apps\api\test\fixtures','apps\api\test\support','apps\web\public','apps\catalogo\public','scripts\thermal-agent','scripts\print-box','scripts\agent-installer','deploy\netlify','deploy\ambientes','deploy\oracle','deploy\docker')) { Copy-SourceTree $tree }
     # config.json del agente se excluye: es propio de la PC, no de produccion.
     # Configuracion de pruebas sin secretos; los tests sustituyen el envio RAW.
     Copy-Item -LiteralPath (Join-Path $source 'deploy\oracle\agent-test-config.json') -Destination (Join-Path $source 'scripts\thermal-agent\config.json')
@@ -181,6 +185,9 @@ try {
     }
     Move-Item -LiteralPath $catalogReady -Destination $catalogTarget
     Write-Host "PUBLICACION BACKEND OK ($version, release $releaseId)."
+    # Que funcion anda, cual falta cargar y cual falla (SISTEMA-215). Solo lee.
+    & node.exe (Join-Path $project 'deploy\ambientes\comprobar.cjs') produccion
+    Write-Host 'Despues de subir las webs, repetir: node deploy/ambientes/comprobar.cjs produccion'
     Write-Host "Gestion, al sitio sistema-de-gestion22: $target"
     Write-Host "Catalogo online, al sitio de e-commerce.cosmostec.com.ar: $catalogTarget"
     if (-not $NonInteractive) {

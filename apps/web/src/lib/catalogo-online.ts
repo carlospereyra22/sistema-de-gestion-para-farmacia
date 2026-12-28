@@ -141,6 +141,21 @@ export function pestanasVisibles(
 }
 
 /**
+ * Qué pasa al prender o guardar «Catálogo publicado» (SISTEMA-215). La API no
+ * publica sin una forma de pago: la pantalla lo resuelve antes, en «Cobros». El
+ * que ya estaba publicado sigue así, y uno nuevo primero se crea apagado.
+ */
+export function pasoParaPublicar(catalogo: {
+  publicado: boolean;
+  existe: boolean;
+  /** Todavía sin leer cuenta como que hay: decide la API. */
+  sinFormaDePago: boolean;
+}): "publicar" | "ir-a-cobros" | "crear-apagado" {
+  if (catalogo.publicado || !catalogo.sinFormaDePago) return "publicar";
+  return catalogo.existe ? "ir-a-cobros" : "crear-apagado";
+}
+
+/**
  * Pedido mínimo guardado (centavos) como se escribe en el campo de importe:
  * 5000000 → "50.000", 5000050 → "50.000,50". Sin mínimo, vacío (SISTEMA-124).
  */

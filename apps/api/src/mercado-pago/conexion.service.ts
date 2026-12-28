@@ -11,6 +11,7 @@ import {
 import type { Prisma } from "@prisma/client";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
+import { aplicacionDeMercadoPago } from "./aplicacion";
 import { AuditService } from "../audit/audit.service";
 import { CredentialVault } from "../fiscal/credential-vault";
 import { PrismaService } from "../prisma/prisma.service";
@@ -67,10 +68,7 @@ export class MercadoPagoConexionService {
   ) {}
 
   private app() {
-    const id = process.env.MP_APP_ID?.trim();
-    const secreto = process.env.MP_CLIENT_SECRET?.trim();
-    const vuelta = process.env.MP_REDIRECT_URI?.trim();
-    return id && secreto && vuelta ? { id, secreto, vuelta } : undefined;
+    return aplicacionDeMercadoPago();
   }
 
   private contexto(org: string, que: "acceso" | "renovacion") {

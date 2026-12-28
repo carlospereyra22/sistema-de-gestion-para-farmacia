@@ -26,6 +26,7 @@ import type {
   PedidoAlAsistenteGestion,
   RenglonIngresoStock,
   RespuestaAsistenteGestion,
+  Rubro,
   TurnoAsistenteGestion,
 } from "@gestion/contracts";
 
@@ -61,6 +62,7 @@ import { PreventaPedidosService } from "../preventa/preventa-pedidos.service";
 import type { EstadoPreventa } from "../preventa/preventa-reglas";
 import { PreventaService } from "../preventa/preventa.service";
 import { CODIGOS_ROL_CONTADOR } from "../finanzas/contador-reglas";
+import { modulosQueNoTiene } from "../organizations/modulos";
 import { VISIBLE_PARA_EL_LOCAL } from "../catalogo-online/reservas-stock";
 import { PrismaService } from "../prisma/prisma.service";
 import { PurchasesService } from "../purchases/purchases.service";
@@ -74,6 +76,7 @@ import { ReportSalesService } from "../reports/report-sales.service";
 import { SupplierPayablesService } from "../supplier-payables/supplier-payables.service";
 import {
   entenderSinIa,
+  siDebenLosClientes,
   siNoQuedoClaro,
   siPreguntaComoSeHace,
   siPreguntaPorPedidos,
@@ -157,6 +160,7 @@ import {
   NO_TE_ENTENDI,
   pesos,
   DE_NADA,
+  diaArgentino,
   pideLaAyuda,
   rangoDelPeriodo,
   SALUDO,
@@ -1256,6 +1260,7 @@ export class AsistenteGestionService {
     // «¿Qué pedidos están pendientes?» es la lista de pedidos, no Reportes
     // (SISTEMA-137), con el estado que lee el sistema.
     interpretacion = siPreguntaPorPedidos(interpretacion, pedido.mensaje);
+    interpretacion = siDebenLosClientes(interpretacion, pedido.mensaje);
     // «¿Cómo creo un cliente?» se explica, no se hace (DRO-47).
     interpretacion = siPreguntaComoSeHace(interpretacion, pedido.mensaje);
     // «¿Cuál es la última compra que hice?» son las compras a proveedores,
@@ -2309,7 +2314,7 @@ export class AsistenteGestionService {
           : "No hay lotes con stock que venzan en los próximos 90 días.",
         irA: "Inventario",
       };
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = diaArgentino(new Date());
     const texto = [
       `Lotes que vencen en los próximos 90 días (${elegidos.length}):`,
       ...elegidos.slice(0, 15).map((l) => {
@@ -3765,11 +3770,13 @@ export class AsistenteGestionService {
       return {
         texto: [
           `No tengo una guía sobre «${tema}». Le pasé la pregunta a quien administra la empresa para que me la enseñe.`,
-          `Las pantallas de la gestión son: ${GUIA_DEL_SISTEMA.filter(
-            (s) => !s.modulo || c.modulos[s.modulo],
-          )
-            .map((s) => s.pantalla)
-            .join(", ")}.`,
+          `Las pantallas de la gestión son: ${[
+            ...new Set(
+              GUIA_DEL_SISTEMA.filter(
+                (s) => !s.modulo || c.modulos[s.modulo],
+              ).map((s) => s.pantalla),
+            ),
+          ].join(", ")}.`,
         ].join("\n"),
       };
     }
@@ -4122,6 +4129,7 @@ const SELECCION_DE_LA_FARMACIA = {
   catalogEnabled: true,
   preventaEnabled: true,
   pointsEnabled: true,
+  juegosEnabled: true,
   modulosApagados: true,
   rubro: true,
 } as const;
@@ -4130,14 +4138,25 @@ const modulosDe = (o: {
   catalogEnabled: boolean;
   preventaEnabled: boolean;
   pointsEnabled: boolean;
+  juegosEnabled: boolean;
   modulosApagados: string[];
-}): ModulosDeLaFarmacia => ({
-  catalogo: o.catalogEnabled,
-  preventa: o.preventaEnabled,
-  puntos: o.pointsEnabled,
-  ofertas: !o.modulosApagados.includes("OFERTAS"),
-  compras: !o.modulosApagados.includes("COMPRAS"),
-});
+  rubro: Rubro;
+}): ModulosDeLaFarmacia => {
+  const noTiene = modulosQueNoTiene(o);
+  return {
+    catalogo: o.catalogEnabled,
+    preventa: o.preventaEnabled,
+    puntos: o.pointsEnabled,
+    juegos: o.juegosEnabled,
+    ofertas: !noTiene.includes("OFERTAS"),
+    compras: !noTiene.includes("COMPRAS"),
+    mascotas: !noTiene.includes("MASCOTAS"),
+    optica: !noTiene.includes("OPTICA"),
+    seguimientos: !noTiene.includes("SEGUIMIENTOS"),
+    transferencias: !noTiene.includes("TRANSFERENCIAS"),
+    finanzas: !noTiene.includes("FINANZAS"),
+  };
+};
 
 /**
  * Número de un pedido como lo muestra la gestión: los de preventa «P-00007»

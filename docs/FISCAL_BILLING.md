@@ -226,7 +226,7 @@ Verificación del 27/09/2026: autenticación WSAA y consulta WSFE reales; homolo
 
 Reemplaza al asistente de SISTEMA-95 a 98. Todo sale de `GET vinculo-arca`: recorrer los pasos no marca nada como hecho, y se puede dejar y seguir otro día. No consulta nada hasta que se abre la pestaña, y vuelve a leer cuando la persona vuelve de la página de ARCA. No hay consultas periódicas.
 
-**Mientras falta terminar el alta** (`alta-fiscal.tsx`) hay una lista de pasos a la izquierda; en pantallas angostas, «Paso 3 de 7» que se despliega. Los pasos que dependen de uno anterior están cerrados.
+**Mientras falta terminar el alta** (`alta-fiscal.tsx`) los pasos van arriba, en una línea (`alta-fiscal-pasos.tsx`, SISTEMA-215); en pantallas angostas, «Paso 3 de 7» que se despliega. Los pasos que dependen de uno anterior están cerrados.
 
 | Paso                                                   | Con la autorización | Con certificado propio |
 | ------------------------------------------------------ | ------------------- | ---------------------- |

@@ -17,8 +17,8 @@ ventas, caja, stock, sesiones, usuarios y documentos son exclusivos de
   catálogo ni consultar la base comercial.
 - Fiscal: `FISCAL_LOCAL_TESTING=true` y emisión productiva explícitamente
   deshabilitada. No cargar certificados, claves ni puntos de venta reales.
-- Web: se publica manualmente en **otro sitio de Netlify** y se usa la carpeta
-  `SUBIR-A-NETLIFY-PREPROD`. Nunca subir esa carpeta sobre
+- Web: va a **otro sitio de Netlify** (`preprod-sistema-de-gestion`) con la carpeta
+  `SUBIR-A-NETLIFY-PREPROD`; la sube el publicador. Nunca subir esa carpeta sobre
   `sistema-de-gestion22`, que corresponde a producción.
 - Bóveda (SISTEMA-120, 22/11/2026): clave maestra **propia de test** en
   `/etc/gestion-preprod-vault/vault.key` (copia en
@@ -101,8 +101,23 @@ desde la PC con `scripts/sincronizar-entorno.ps1 -Ambiente test` (ver
 Luego respalda
 `gestion_preprod` a `/var/backups/gestion-preprod/releases/<release>.dump` y prueba
 que puede leerse con `pg_restore --list`. Sólo entonces detiene y actualiza
-`gestion-preprod-api`; el backend productivo no se pausa. Después deja lista una
-nueva `SUBIR-A-NETLIFY-PREPROD` para subir al sitio de Netlify de preproducción.
+`gestion-preprod-api`; el backend productivo no se pausa. Después deja listas
+`SUBIR-A-NETLIFY-PREPROD` y `SUBIR-A-NETLIFY-CATALOGO-PREPROD` y las sube a sus sitios.
+
+### Subida de las webs a Netlify (SISTEMA-215)
+
+`deploy/netlify/subir-a-test.cjs` sube las dos carpetas a `preprod-sistema-de-gestion` y
+`preprod-catalogo-sistema-de-gestion`, y comprueba que cada sitio muestre lo nuevo y llegue a
+la API de test. Producción sigue siendo manual.
+
+- **Clave**: un token personal de Netlify en `%USERPROFILE%\.ssh\netlify-token.txt` (u otra
+  ruta en `GESTION_NETLIFY_TOKEN_FILE`), nunca en el repositorio. Ese token abre toda la
+  cuenta: por eso el script sólo conoce esos dos sitios y rechaza una carpeta cuyo
+  `_redirects` no apunte a `/preprod/`.
+- **Sin clave**, o con `-SinNetlify`, el publicador termina bien y dice qué carpeta subir a mano.
+- **Si falla la subida**, el sitio sigue con la versión anterior y la API ya quedó publicada.
+  Se reintenta sólo esa parte con `node deploy/netlify/subir-a-test.cjs`.
+- Con `--borrador` sube a una dirección aparte, sin cambiar el sitio.
 
 ```powershell
 & '.\Publicar Preproduccion.cmd' -PrepareOnly
@@ -110,6 +125,24 @@ nueva `SUBIR-A-NETLIFY-PREPROD` para subir al sitio de Netlify de preproducción
 
 prepara y verifica el paquete sin conectarse al VPS ni reemplazar la carpeta de
 Netlify.
+
+## Que ande todo, no sólo que responda (SISTEMA-215)
+
+```powershell
+node deploy/ambientes/comprobar.cjs test
+node deploy/ambientes/comprobar.cjs produccion
+```
+
+Prueba cada función en el servidor: que la base entre, que ARCA y Mercado Pago respondan, que
+las claves de IA sirvan, que los precios estén al día, que las webs lleguen al sistema y que
+producción facture de verdad y test no. Sólo lee y nunca muestra un valor.
+
+- **OK**: anda. **FALTA**: es una cuenta de afuera que nunca se cargó, y dice cómo.
+  **FALLA**: tenía que andar y no anda.
+- Los dos publicadores lo corren al terminar. El de producción lo corre además **antes** de
+  tocar nada, contra test: con una **FALLA** ahí, no publica.
+- La lista está en `deploy/ambientes/sonda.cjs`. Una variable nueva de la API que no se sume
+  ahí hace fallar las pruebas.
 
 ## Equipo
 

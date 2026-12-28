@@ -538,7 +538,7 @@ export function ExternalProductLookup({
                       )}
                       {candidate.source === "farmacia" && (
                         <span className="mt-1 block text-[11px] text-amber-700">
-                          Cargado por una farmacia: revisá el envase.
+                          Cargado por otra empresa: revisá el envase.
                         </span>
                       )}
                       {candidate.source === "openbeauty" && (

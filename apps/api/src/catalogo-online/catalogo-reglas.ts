@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { valeDesde } from "../inventory/stock-availability";
+
 /**
  * Reglas puras del catálogo online (SISTEMA-107). Sin base de datos: las usan
  * los servicios y se prueban solas.
@@ -170,8 +172,9 @@ export function repartirEntrega(
   cantidad: number,
   ahora: Date,
 ): { salidas: { lotId: string; quantity: number }[]; faltante: number } {
+  const hoy = valeDesde(ahora);
   const vendibles = lotes
-    .filter((l) => l.quantity > 0 && !(l.expiresAt && l.expiresAt < ahora))
+    .filter((l) => l.quantity > 0 && !(l.expiresAt && l.expiresAt < hoy))
     .sort(
       (a, b) =>
         (a.expiresAt?.getTime() ?? Number.MAX_SAFE_INTEGER) -

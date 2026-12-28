@@ -22,6 +22,7 @@ import { getNombresDeListas, type PriceList } from "./lib/api";
 import {
   getConfiguracionCatalogo,
   getDisenoCatalogo,
+  getFormasDePagoCatalogo,
   guardarConfiguracionCatalogo,
   type AlcanceMinimo,
   type ConfiguracionCatalogo,
@@ -31,6 +32,7 @@ import {
 import {
   direccionDelCatalogo,
   minimoParaEscribir,
+  pasoParaPublicar,
   sitioDelCatalogo,
 } from "./lib/catalogo-online";
 import { pesosAMinor } from "./lib/oferta-formulario";
@@ -41,6 +43,7 @@ import { CatalogoChatConfig } from "./catalogo-chat-config";
 import { AprendizajeDelAsistente } from "./aprendizaje-asistente";
 import { StickersDelChat } from "./catalogo-stickers-config";
 import { CatalogoLogo } from "./catalogo-logo";
+import { Aviso } from "./preventa-ui";
 import { Boton } from "./boton";
 import { EditorDisenoCatalogo } from "./catalogo-diseno-editor";
 import { CatalogoSemaforoStock } from "./catalogo-semaforo-stock";
@@ -187,6 +190,26 @@ export function CatalogoConfiguracion({
     "general",
   );
 
+  // Sin una forma de pago no se puede publicar: se sabe antes de guardar, para
+  // no llegar a un rechazo. Mientras no se leyó, decide la API (SISTEMA-215).
+  const [sinFormaDePago, setSinFormaDePago] = useState(false);
+  // Quiso publicar y falta la forma de pago: al guardarla, vuelve a General.
+  const [paraPublicar, setParaPublicar] = useEnPantalla(
+    "configuracion.para-publicar",
+    false,
+  );
+  useEffect(() => {
+    let activo = true;
+    void getFormasDePagoCatalogo(token, organizationId)
+      .then(({ disponibles }) => {
+        if (activo) setSinFormaDePago(!disponibles.length);
+      })
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, [token, organizationId]);
+
   const { fallo, setFallo, intento, reintentar } = useReintento();
 
   useEffect(() => {
@@ -242,6 +265,26 @@ export function CatalogoConfiguracion({
     setTocado(true);
     setDatos({ ...datos, [clave]: valor });
   };
+  const paso = pasoParaPublicar({
+    publicado: enLinea,
+    existe: datos.exists,
+    sinFormaDePago,
+  });
+  const faltaParaPublicar = paso !== "publicar";
+  const publicar = (prender: boolean) => {
+    if (prender && paso === "ir-a-cobros") {
+      setAviso("");
+      setParaPublicar(true);
+      setPestana("cobros");
+    } else cambiar("published", prender);
+  };
+  const alGuardarFormas = (hayAlguna: boolean) => {
+    setSinFormaDePago(!hayAlguna);
+    if (!hayAlguna || !paraPublicar) return;
+    setParaPublicar(false);
+    cambiar("published", true);
+    setPestana("general");
+  };
   const sitio = sitioDelCatalogo();
   const direccion = sitio ? direccionDelCatalogo(sitio, datos.slug) : "";
   // Sin sitio publicado no hay link que copiar ni abrir.
@@ -270,12 +313,14 @@ export function CatalogoConfiguracion({
     if (conMinimo && !minimoMinor) {
       return "Escribí el monto del pedido mínimo en pesos (por ejemplo 50.000) o apagá el interruptor.";
     }
+    // Un catálogo nuevo se crea apagado y sigue en «Cobros».
+    const quedaPendiente = datos.published && faltaParaPublicar;
     setGuardando(true);
     try {
       const nueva = await guardarConfiguracionCatalogo(token, organizationId, {
         slug: datos.slug,
         branchId: datos.branchId,
-        published: datos.published,
+        published: datos.published && !quedaPendiente,
         displayName: datos.displayName,
         requireLogin: datos.requireLogin,
         selfSignupEnabled: datos.selfSignupEnabled,
@@ -321,6 +366,10 @@ export function CatalogoConfiguracion({
       usar(nueva);
       setTocado(false);
       setAviso("Configuración guardada.");
+      if (quedaPendiente) {
+        setParaPublicar(true);
+        setPestana("cobros");
+      }
       return null;
     } catch (cause) {
       return cause instanceof Error ? cause.message : String(cause);
@@ -505,7 +554,7 @@ export function CatalogoConfiguracion({
                 label="Catálogo publicado"
                 hint="Apagado, la dirección muestra que el catálogo no está disponible. Para publicarlo hace falta al menos una forma de pago."
                 checked={datos.published}
-                onChange={(v) => cambiar("published", v)}
+                onChange={publicar}
               />
               <Interruptor
                 label="Mostrar productos sin stock"
@@ -686,12 +735,21 @@ export function CatalogoConfiguracion({
 
       {/* Formas de pago (SISTEMA-179): se guardan aparte. */}
       {pestana === "cobros" ? (
-        <CatalogoFormasDePago
-          token={token}
-          organizationId={organizationId}
-          onError={onError}
-          onGuardado={setAviso}
-        />
+        <>
+          {paraPublicar && faltaParaPublicar ? (
+            <Aviso tipo="info">
+              Para publicar el catálogo falta elegir cómo te pagan. Prendé una
+              forma de pago y guardala.
+            </Aviso>
+          ) : null}
+          <CatalogoFormasDePago
+            token={token}
+            organizationId={organizationId}
+            onError={onError}
+            onGuardado={setAviso}
+            onFormas={alGuardarFormas}
+          />
+        </>
       ) : null}
       {pestana === "cuotas" ? (
         <CatalogoFormasDePago
@@ -741,7 +799,13 @@ export function CatalogoConfiguracion({
             sitio={sitio}
             enLinea={enLinea}
             publicadoSinGuardar={datos.published && !enLinea}
-            onGuardarConfiguracion={guardarDatos}
+            onGuardarConfiguracion={() =>
+              datos.published && faltaParaPublicar
+                ? Promise.resolve(
+                    "Para publicar falta una forma de pago: prendela en «Cobros».",
+                  )
+                : guardarDatos()
+            }
             onPublicado={setAviso}
           />
           {/* Qué productos se muestran (SISTEMA-163): se guarda aparte. */}

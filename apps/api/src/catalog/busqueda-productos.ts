@@ -1,6 +1,7 @@
 import { BadRequestException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 
+import { valeDesde } from "../inventory/stock-availability";
 import { minimoDelProducto, unionesDeMinimo } from "../inventory/stock-minimo";
 
 // Búsqueda de productos en la base (SISTEMA-177). Con 500.000 productos por
@@ -94,10 +95,11 @@ export function condicionDeVencimiento(
   filtro: FiltroVencimiento,
   ahora: Date,
 ): Prisma.Sql {
-  if (filtro === "expired") return Prisma.sql`l."expiresAt" < ${ahora}`;
+  const hoy = valeDesde(ahora);
+  if (filtro === "expired") return Prisma.sql`l."expiresAt" < ${hoy}`;
   if (filtro === "undated") return Prisma.sql`l."expiresAt" IS NULL`;
-  const hasta = new Date(ahora.getTime() + ventanas[filtro] * DIA_MS);
-  return Prisma.sql`l."expiresAt" >= ${ahora} AND l."expiresAt" <= ${hasta}`;
+  const hasta = new Date(hoy.getTime() + ventanas[filtro] * DIA_MS);
+  return Prisma.sql`l."expiresAt" >= ${hoy} AND l."expiresAt" <= ${hasta}`;
 }
 
 /**
@@ -318,7 +320,7 @@ export const consultaDeModelos = (
   LEFT JOIN LATERAL (
     SELECT sum(l.quantity) AS vendible FROM "ProductLot" l
     WHERE l."branchId" = ${branchId ?? null}::uuid AND l."productId" = p.id
-      AND (l."expiresAt" IS NULL OR l."expiresAt" >= ${ahora})
+      AND (l."expiresAt" IS NULL OR l."expiresAt" >= ${valeDesde(ahora)})
   ) s ON TRUE
   WHERE m.id = ANY(${[...modelos]}::uuid[])
     AND (e.status IS NULL OR e.status = 'ACTIVE')
@@ -376,7 +378,7 @@ export function consultasDeBusqueda({
     ? Prisma.sql`LEFT JOIN (
         SELECT "productId",
           sum(quantity) AS fisico,
-          sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${ahora}) AS vendible
+          sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${valeDesde(ahora)}) AS vendible
         FROM "ProductLot" WHERE "branchId" = ${branchId}::uuid
         GROUP BY "productId"
       ) s0 ON s0."productId" = p.id
@@ -387,11 +389,11 @@ export function consultasDeBusqueda({
   // Inventario: el lote que manda en cada producto (como `leadingLot` de la
   // web): primero los que vencen dentro de 90 días, después los normales (los
   // sin fecha al final) y por último los vencidos.
-  const hasta = new Date(ahora.getTime() + DIAS_POR_VENCER * DIA_MS);
+  const hasta = new Date(valeDesde(ahora).getTime() + DIAS_POR_VENCER * DIA_MS);
   const lider = enInventario
     ? Prisma.sql`LEFT JOIN (
         SELECT DISTINCT ON ("productId") "productId",
-          CASE WHEN "expiresAt" IS NULL THEN 1 WHEN "expiresAt" < ${ahora} THEN 2
+          CASE WHEN "expiresAt" IS NULL THEN 1 WHEN "expiresAt" < ${valeDesde(ahora)} THEN 2
             WHEN "expiresAt" <= ${hasta} THEN 0 ELSE 1 END AS grupo,
           "expiresAt" AS venc
         FROM "ProductLot" WHERE "branchId" = ${branchId}::uuid AND quantity > 0

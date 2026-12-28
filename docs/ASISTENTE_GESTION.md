@@ -214,12 +214,19 @@ droguería no se portó: la farmacia no tiene cotizaciones.
   proveedor, últimas ventas, cuánto se vendió, la caja, ofertas, vencimientos,
   compras, precio y stock de un producto y las preguntas de Reportes. Antes
   contestaba «Los servicios de IA no respondieron».
-- `frases-reales.ts` tiene unas 120 frases como las escribe la farmacia, con lo
+- También lee sin IA las tareas (`acciones-sin-ia.ts`, SISTEMA-215): cobrarle a un
+  cliente, pagarle a un proveedor, cambiar un precio, una oferta, el stock y una compra
+  dictada; los saludos, y las preguntas de uso que contesta la guía. Exige la forma
+  completa del pedido y, si duda, no entiende. Una prueba sin internet pasa todas las
+  frases reales y falla si alguna se toma por una tarea que no es.
+- `frases-reales.ts` tiene 187 frases de todos los rubros, con lo
   que tiene que entender. `prueba-ia-real.spec.ts` las pasa por la IA real
   (tarda unos minutos; no corre en `pnpm test`):
   `$env:PRUEBA_IA_REAL = "1"; pnpm --filter @gestion/api exec jest prueba-ia-real`.
   Toma las claves de `.cache/docker-local/asistente-ia.env`, muestra cada frase
-  que entendió mal y falla debajo del 97 %. Cada pregunta mal contestada en el
+  que entendió mal y falla debajo del 97 %. `PRUEBA_IA_PARTE="2/3"` corre una parte
+  (alrededor de un minuto); van de a una, porque comparten el límite de los servicios
+  gratuitos. El 28/12/2026 entendió 185 de 187. Cada pregunta mal contestada en el
   uso diario se suma a la lista.
 - Cada ambiente (PC, test/preprod, producción) contesta igual sólo si tiene los
   mismos servicios de IA configurados (`CHAT_IA_*`, ver arriba); sin ellos queda
@@ -237,9 +244,12 @@ droguería no se portó: la farmacia no tiene cotizaciones.
 Escrita de nuevo para farmacia: cada botón, pestaña y campo entre «» está copiado del
 código de `apps/web` (Ventas, Caja, Clientes, Cuentas corrientes, Proveedores,
 Compras, Cuentas por pagar, Productos, Listas de precios, Inventario, Ofertas,
-Transferencias, Preventa, Catálogo online, Reportes, Organización y Administración).
-Las secciones de un módulo apagado no se usan. **Si cambia un botón en la web, hay
-que cambiarlo también en la guía.**
+Transferencias, Preventa, Catálogo online, Reportes, Organización, Usuarios y permisos)
+y, desde SISTEMA-215, Tesorería, Contabilidad, Mascotas, Trabajos de óptica, talles y
+colores, etiquetas, Redondeo, Stock mínimo, Puntos, Juegos, Seguimientos, Facturación,
+Mercado Pago, Mi cuenta y Sin internet. Las secciones de un módulo apagado o de otro
+rubro no se usan. **Si cambia un botón en la web, hay que cambiarlo también en la
+guía**: la prueba busca cada «botón» en `apps/web/src` y falla si no existe.
 
 ## Habilitación en dos niveles
 

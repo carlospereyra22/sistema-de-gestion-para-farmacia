@@ -8,6 +8,8 @@ quedan para después, sobre esta misma base.
 ## Cómo se usa
 
 1. **Plataforma**: se habilita por farmacia en Módulos → Mercado Pago.
+   Si el servidor no tiene cargada la aplicación (`MP_APP_ID` y las demás), no deja
+   habilitarlo y dice por qué: antes la empresa veía una pantalla que no andaba.
 2. **Organización → pestaña Mercado Pago**: una guía de tres pasos, como la de ARCA. Cada
    farmacia lo hace sola: «Conectar con Mercado Pago» (lo hace
    quien administra la farmacia, con su cuenta) y «Activar cobro con QR» en cada

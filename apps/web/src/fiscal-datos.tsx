@@ -101,7 +101,7 @@ export function DatosFiscales({
     tarea.setAviso({
       ok: true,
       texto: faltan.length
-        ? `Guardaste los datos. Para poder facturar falta: ${faltan.join(", ")}.`
+        ? `Guardaste los datos. Para poder facturar ${faltan.length === 1 ? `falta: ${faltan[0]}` : `faltan ${faltan.length}`}.`
         : "Guardaste los datos de la empresa.",
     });
   };
@@ -141,6 +141,11 @@ export function DatosFiscales({
         buscarEnArca={vinculo.buscaEnArca}
         conSiguiente={Boolean(onSeguir)}
         faltan={porCompletar}
+        alPie={
+          <Boton icono={<ScanEye size={15} />} onClick={() => setViendo(true)}>
+            Ver cómo sale impresa
+          </Boton>
+        }
         onChange={cambiar}
         onGuardar={(continuar) => {
           if (!tocada.current && continuar && !vinculo.perfil.faltan.length)
@@ -149,9 +154,6 @@ export function DatosFiscales({
           else void tarea.hacer(() => guardar(perfil, continuar));
         }}
       />
-      <Boton icono={<ScanEye size={15} />} onClick={() => setViendo(true)}>
-        Ver cómo sale impresa
-      </Boton>
       {viendo && (
         <PayableDialog
           title="Así sale la factura"

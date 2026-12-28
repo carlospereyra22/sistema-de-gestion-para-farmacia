@@ -369,7 +369,7 @@ export function CustomerEditor({
                     maxLength={160}
                     className={`${field} mt-1`}
                     value={name}
-                    placeholder="Ej. Juan Pérez / Farmacia del Sol"
+                    placeholder="Ej. Juan Pérez"
                     onChange={(e) => setName(e.target.value)}
                   />
                 </label>

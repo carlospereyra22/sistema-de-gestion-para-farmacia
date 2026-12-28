@@ -207,3 +207,15 @@ export function instruccionesDelRubro(
     .replace(/\ba la farmacia\b/g, "al local")
     .replace(/\bla farmacia\b/g, "el local");
 }
+
+/**
+ * Las respuestas fijas del chat del catálogo, en otro rubro: una pañalera no
+ * busca «por la droga» ni da de ejemplo un ibuprofeno (SISTEMA-215).
+ */
+export function respuestaDelRubro(texto: string, rubro: Rubro = "FARMACIA") {
+  if (rubro === "FARMACIA") return texto;
+  return texto
+    .replace(" o la droga (por ejemplo «ibuprofeno 400»)", "")
+    .replace(/ o (con )?la droga\b/g, "")
+    .replace(/\ben la farmacia\b/g, "en el local");
+}

@@ -7,6 +7,7 @@ import {
   ventaPorReglas,
   type Interpretacion,
 } from "./asistente-gestion-ia";
+import { accionPorReglas } from "./acciones-sin-ia";
 import { altaPorReglas, modificacionPorReglas } from "./alta-sin-ia";
 import {
   esAgradecimiento,
@@ -14,6 +15,7 @@ import {
   estadosDelMensaje,
   normalizado,
   pideLaAyuda,
+  type Periodo,
 } from "./asistente-gestion-reglas";
 import {
   esPreguntaDeReporte,
@@ -65,6 +67,28 @@ export function siPreguntaPorPedidos(
 }
 
 /**
+ * «¿Qué cliente me debe más?» es de Reportes: la IA a veces lo toma como lo que
+ * se les debe a los proveedores (SISTEMA-215, prueba con la IA real).
+ */
+export function siDebenLosClientes(
+  interpretacion: Interpretacion | null,
+  mensaje: string,
+): Interpretacion | null {
+  if (
+    interpretacion?.intencion !== "deuda_proveedor" ||
+    interpretacion.proveedor ||
+    !/\b(clientes?|me deben?|nos deben?)\b/.test(normalizado(mensaje)) ||
+    /\bproveedor(es)?\b/.test(normalizado(mensaje))
+  )
+    return interpretacion;
+  return {
+    intencion: "reporte",
+    temas: ["clientes"],
+    periodo: periodoPorReglas(mensaje) ?? "ultimos_30",
+  };
+}
+
+/**
  * «¿Cómo creo un cliente?» se explica, no se hace (DRO-47): la IA lo tomó
  * como un alta con nombre «Como creo un nuevo cliente». Las consultas
  * (saldos, stock, reportes…) quedan como las entendió.
@@ -101,6 +125,9 @@ export function siNoQuedoClaro(
   mensaje: string,
   modulos?: ModulosDeLaFarmacia,
 ): Interpretacion | "de_nada" {
+  // «¿Para qué servís?» pregunta por el asistente, no es otro tema.
+  if (interpretacion.intencion === "fuera_de_tema" && pideSoloAyuda(mensaje))
+    return { intencion: "ayuda" };
   const ayudaDeMas =
     interpretacion.intencion === "ayuda" &&
     !pideLaAyuda(mensaje) &&
@@ -116,6 +143,10 @@ export function siNoQuedoClaro(
     return comoHago(mensaje);
   return { intencion: "desconocida" };
 }
+
+/** «Ayuda», «¿qué podés hacer?»: nada más que eso. */
+const pideSoloAyuda = (mensaje: string) =>
+  pideLaAyuda(mensaje) && normalizado(mensaje).split(" ").length <= 4;
 
 /** Lo que queda de un nombre después de sacarle el relleno del final. */
 function nombreLimpio(resto: string | undefined) {
@@ -146,6 +177,48 @@ export function consultaPorReglas(mensaje: string): Interpretacion | null {
   const resto = (patron: RegExp) =>
     nombreLimpio(original.replace(patron, "").trim());
 
+  const suCuenta =
+    /^(?:a )?(.+?) (?:tiene|debe|se le vencio) (?:algo|algun\w*|facturas?|deudas?)\b.*$/.exec(
+      texto,
+    );
+  if (suCuenta && /\b(vencid|vencio|deuda|debe)/.test(texto)) {
+    const cliente = nombreLimpio(
+      original
+        .replace(/^a\s+/i, "")
+        .replace(/\s+(tiene|debe|se le venci[oó])(?=\s).*$/i, ""),
+    );
+    if (cliente && !/^(el|la|los|las|que|quien|algun)\b/i.test(cliente))
+      return { intencion: "saldo_cliente", cliente };
+  }
+  if (/^cuanto (le |me )?(fio|fie|fiamos)\s+\S/.test(texto)) {
+    const cliente = resto(/^.*?\bfi(?:[oóeé]|amos)\s+(a\s+)?/i);
+    if (cliente) return { intencion: "saldo_cliente", cliente };
+  }
+  if (
+    /\bdeudas?\b.*\bproveedor(es)?\b/.test(texto) ||
+    /^que (tengo|tenemos|hay) que pagar\b/.test(texto)
+  )
+    return { intencion: "deuda_proveedor" };
+  const ultimaCompra = /\bultim[oa]s? compras? (a|de|en) /.test(texto)
+    ? resto(/^.*?\bcompras?\s+(a|de|en)\s+(la\s+|el\s+)?/i)
+    : null;
+  if (ultimaCompra) return { intencion: "compras", proveedor: ultimaCompra };
+  const anuladas = /\bventas? anulad|\banulad\w* .*\bventas?\b/.test(texto);
+  const orden = /\bventas? mas (chica|baja|barata)\b/.test(texto)
+    ? "menor"
+    : /\bventas? mas (grande|alta|cara)\b/.test(texto)
+      ? "mayor"
+      : null;
+  if (anuladas || orden) {
+    const periodo = periodoPorReglas(mensaje);
+    return {
+      intencion: "ultimas_ventas",
+      cantidad: anuladas ? 10 : 1,
+      orden: orden ?? "reciente",
+      ...(anuladas ? { anuladas } : {}),
+      ...(periodo && esPeriodo(periodo) ? { periodo } : {}),
+    };
+  }
   if (/\bultim[oa]s?\b.*\bventas?\b|\bventas?\b.*\bultim[oa]s?\b/.test(texto))
     return { intencion: "ultimas_ventas", cantidad: 5, orden: "reciente" };
   if (/\bcaja\b/.test(texto) && !/\bcajas? (x|por|de) ?\d/.test(texto))
@@ -183,7 +256,9 @@ export function consultaPorReglas(mensaje: string): Interpretacion | null {
   )
     return { intencion: "vencimientos" };
   if (
-    /^(cuanto|que) (se )?(vendi|vendimos|vendio|vendieron)\b/.test(texto) &&
+    /^((cuanto|que) (se )?(vendi|vendimos|vendio|vendieron)|ventas? (de|del))\b/.test(
+      texto,
+    ) &&
     !pideUnRanking(mensaje)
   )
     return { intencion: "ventas", periodo: periodoPorReglas(mensaje) ?? "hoy" };
@@ -191,16 +266,29 @@ export function consultaPorReglas(mensaje: string): Interpretacion | null {
   const producto = (inicio: RegExp) => {
     if (!inicio.test(texto)) return null;
     const nombre = resto(
-      /^.*?\b(sale|cuesta|esta|precio|stock|hay|tenemos|tienen|queda|quedan)\s+(stock\s+)?(del?\s+)?((el|la|los|las)\s+)?/i,
+      /^.*?\b(salen?|cuestan?|est[aá]n?|precio|stock|hay|tenemos|tienen|ten[eé]s|queda|quedan)\s+(stock\s+)?(del?\s+)?((el|la|los|las)\s+)?/i,
     );
     return nombre
       ? ({ intencion: "producto", producto: nombre } as const)
       : null;
   };
   const puntual = producto(
-    /^(cuanto (sale|cuesta|esta)|precio|stock|hay stock|tenemos stock)\s+\S/,
+    /^(cuanto (sale|salen|cuesta|cuestan|esta|estan)|precio|stock|hay stock|tenemos stock)\s+\S/,
   );
   if (puntual) return puntual;
+  // «Actron 600 precio», «cuánto PVP tiene el Amoxidal 500».
+  const alReves =
+    /^(.+?)\s+(?:precio|stock|pvp)$/i.exec(original)?.[1] ??
+    /^(?:cu[aá]nto|qu[eé])\s+(?:pvp|precio|stock)\s+tiene\s+(?:el\s+|la\s+)?(.+)$/i.exec(
+      original,
+    )?.[1];
+  if (
+    alReves &&
+    !/^(que|qué|el|la|los|las|mi|como|cómo|tengo|tenemos|hay|ver|sin|poco)\b/i.test(
+      alReves,
+    )
+  )
+    return { intencion: "producto", producto: alReves };
   if (esPreguntaDeReporte(mensaje))
     return {
       intencion: "reporte",
@@ -209,7 +297,39 @@ export function consultaPorReglas(mensaje: string): Interpretacion | null {
     };
   if (hablaDeCompras(mensaje) && !/\d/.test(texto))
     return { intencion: "compras" };
-  return producto(/^(hay|tenemos|tienen|queda|quedan)\s+\S/);
+  return producto(/^(hay|tenemos|tienen|tenes|queda|quedan)\s+\S/);
+}
+
+const esPeriodo = (valor: string): valor is Periodo =>
+  ["hoy", "ayer", "semana", "mes", "mes_pasado"].includes(valor);
+
+/** «Buenas, ¿cuánto debe Juan?» → «cuánto debe Juan?». */
+const sinPreambulo = (mensaje: string) =>
+  mensaje
+    .replace(
+      /^\s*[¿¡]?\s*(?:(?:hola|buenas(?: tardes| noches)?|buen d[ií]a|buenos d[ií]as|che|por favor|porfa)(?=[\s,.!])[\s,.!]*)+/i,
+      "",
+    )
+    .replace(
+      /^\s*(?:(?:necesito|quiero|quisiera|me gustar[ií]a) saber|me dec[ií]s|decime)\s+(?:el\s+|la\s+)?/i,
+      "",
+    )
+    .trim();
+
+/**
+ * Preguntas de uso que no empiezan con «cómo»: «no me deja publicar», «¿qué
+ * hago si se corta internet?», «¿para qué sirve Inventario?». Sólo si la guía
+ * habla del tema (SISTEMA-215).
+ */
+function explicacionPorReglas(mensaje: string): Interpretacion | null {
+  const texto = normalizado(mensaje);
+  return (preguntaComoSeHace(mensaje) ||
+    /\b(no me deja|que hago|para que sirve|explica\w*|como (es|la|lo|se)|por que (no|mis?|me|dice|sale)|en el banco)\b/.test(
+      texto,
+    )) &&
+    seccionesParaLaPregunta(mensaje, 1).length
+    ? comoHago(mensaje)
+    : null;
 }
 
 /**
@@ -221,11 +341,18 @@ export function entenderSinIa(
   mensaje: string,
   charla: readonly TurnoAsistenteGestion[] = [],
 ): Interpretacion | null {
+  // Un saludo o un «gracias» se contestan aunque la IA no ande: los termina
+  // de resolver `siNoQuedoClaro` (SISTEMA-215).
+  if (esSaludo(mensaje) || esAgradecimiento(mensaje) || pideSoloAyuda(mensaje))
+    return { intencion: "ayuda" };
+  const pedido = sinPreambulo(mensaje) || mensaje;
   return (
-    ventaPorReglas(mensaje) ??
-    pedidoPorReglas(mensaje) ??
-    modificacionPorReglas(mensaje) ??
+    explicacionPorReglas(pedido) ??
+    accionPorReglas(pedido) ??
+    ventaPorReglas(pedido) ??
+    pedidoPorReglas(pedido) ??
+    modificacionPorReglas(pedido) ??
     altaPorReglas(mensaje, charla) ??
-    consultaPorReglas(mensaje)
+    consultaPorReglas(pedido)
   );
 }

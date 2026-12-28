@@ -238,6 +238,7 @@ export async function interpretarConIa(
   llamar: typeof fetch = fetch,
   /** La charla de antes, del mensaje más viejo al más nuevo. */
   historial: readonly Turno[] = [],
+  rubro?: Rubro,
 ): Promise<Interpretacion | null> {
   // Si el modelo de entender está topeado o falla, entiende el próximo de
   // la cadena (el de redactar, o el de otro servicio).
@@ -256,7 +257,13 @@ export async function interpretarConIa(
       servicio,
       modelo,
       [
-        { role: "system", content: instruccionesParaEntender(respuestas) },
+        {
+          role: "system",
+          content: instruccionesDelRubro(
+            instruccionesParaEntender(respuestas),
+            rubro,
+          ),
+        },
         ...(historial.length
           ? [
               {

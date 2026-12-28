@@ -13,9 +13,15 @@ export type ModulosDeLaFarmacia = {
   catalogo: boolean;
   preventa: boolean;
   puntos: boolean;
+  juegos?: boolean;
   /** Módulos de la gestión (SISTEMA-178): sólo `false` los apaga. */
   ofertas?: boolean;
   compras?: boolean;
+  mascotas?: boolean;
+  optica?: boolean;
+  seguimientos?: boolean;
+  transferencias?: boolean;
+  finanzas?: boolean;
 };
 
 export type NombreDeHerramienta =
@@ -61,8 +67,14 @@ const NOMBRE_DEL_MODULO: Record<keyof ModulosDeLaFarmacia, string> = {
   catalogo: "Catálogo online",
   preventa: "Preventa",
   puntos: "Puntos de clientes",
+  juegos: "Juegos",
   ofertas: "Ofertas",
   compras: "Compras",
+  mascotas: "Mascotas",
+  optica: "Recetas y trabajos",
+  seguimientos: "Seguimientos",
+  transferencias: "Transferencias",
+  finanzas: "Finanzas",
 };
 
 /** Todas las herramientas, en el orden en que se le muestran a la IA. */

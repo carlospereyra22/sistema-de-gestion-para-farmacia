@@ -54,7 +54,8 @@ mismo dueño se puede pasar mercadería, siempre con una transferencia (ver
 ### Categorías con las que arranca (SISTEMA-189)
 
 Cada rubro arranca con sus categorías (`apps/api/src/catalog/categorias-iniciales.ts`): la pañalera con
-Pañales, Toallitas húmedas, Ropa de bebé, etc.; la farmacia y el comercio general con las de siempre. Una
+Pañales, Toallitas húmedas, Ropa de bebé, etc.; el comercio general con Alimentos, Bebidas, Limpieza, Bazar y
+hogar, etc. (SISTEMA-215: antes salía con las de farmacia, Medicamentos incluida). Una
 empresa ya creada que tiene las de farmacia **sin usar ni cambiar** pasa sola a las de su rubro al entrar a
 Productos o Categorías: las que sobran se archivan, no se borran. Si alguna tiene productos, ofertas,
 mínimos o cambios, no se toca nada.

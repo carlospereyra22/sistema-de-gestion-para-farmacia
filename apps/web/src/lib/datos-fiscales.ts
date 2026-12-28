@@ -88,7 +88,7 @@ export function camposSinCompletar(
     faltan
       .map((dato) => CAMPO_DE[dato])
       .filter((campo) => campo && !perfil[campo].trim())
-      .map((campo) => [campo, "Falta completar este dato."]),
+      .map((campo) => [campo, "Falta completar"]),
   );
 }
 

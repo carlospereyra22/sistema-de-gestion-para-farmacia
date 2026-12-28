@@ -7,6 +7,7 @@ import {
 import { Prisma } from "@prisma/client";
 import { LOTE_INTERNO } from "@gestion/contracts";
 
+import { valeDesde } from "../inventory/stock-availability";
 import { recibirStockEnTx } from "../inventory/recibir-stock";
 import { moduloApagado } from "../organizations/modulos";
 import { PrismaService } from "../prisma/prisma.service";
@@ -123,7 +124,7 @@ export class ModelosService {
               where: {
                 branchId,
                 productId: { in: modelo.productos.map((p) => p.id) },
-                OR: [{ expiresAt: null }, { expiresAt: { gte: new Date() } }],
+                OR: [{ expiresAt: null }, { expiresAt: { gte: valeDesde() } }],
               },
               _sum: { quantity: true },
             })

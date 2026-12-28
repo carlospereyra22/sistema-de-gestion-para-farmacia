@@ -140,8 +140,12 @@ export class ContabilidadService {
           });
         continue;
       }
-      const padre = porCodigo.get(codigoPadre(cuenta.codigo) ?? "");
-      if (!padre || padre.imputable) continue;
+      const codigoDeLaMadre = codigoPadre(cuenta.codigo);
+      const padre = codigoDeLaMadre
+        ? porCodigo.get(codigoDeLaMadre)
+        : undefined;
+      // Los grupos principales (1, 2, 3…) no tienen madre.
+      if (codigoDeLaMadre && (!padre || padre.imputable)) continue;
       const imputable = esImputable(cuenta.codigo, PLAN_INICIAL);
       const creada = await tx.cuentaContable.create({
         data: {
@@ -150,7 +154,7 @@ export class ContabilidadService {
           nombre: cuenta.nombre,
           tipo: cuenta.tipo,
           imputable,
-          padreId: padre.id,
+          padreId: padre?.id ?? null,
           sistema: cuenta.sistema ?? null,
         },
         select: { id: true, codigo: true, sistema: true, imputable: true },

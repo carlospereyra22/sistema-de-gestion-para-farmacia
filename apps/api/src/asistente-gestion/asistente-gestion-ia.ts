@@ -23,6 +23,7 @@ import {
   diaArgentino,
   sinTipeos,
   type Periodo,
+  normalizado,
 } from "./asistente-gestion-reglas";
 import {
   PERIODOS_DE_REPORTE,
@@ -402,9 +403,9 @@ export function instruccionesParaEntender(
     "Valores de intencion:",
     ...descripciones,
     '- "ayuda": SÓLO un saludo suelto («hola», «buen día») o la pregunta de qué puede hacer el asistente, sin ningún otro pedido. Si además pide algo, o pide que le enseñe o le explique cómo se hace algo, NO es ayuda: es lo que pide (como_hago si es cómo se hace).',
-    '- "como_hago": pregunta cómo se usa el sistema de gestión, dónde está algo o cómo se hace una tarea en las pantallas («¿cómo cargo una compra?», «¿dónde veo las facturas?», «¿cómo abro la caja?», «¿cómo hago una nota de crédito?», «¿cómo creo un cliente?»). Una pregunta de cómo se hace algo es SIEMPRE como_hago, aunque nombre una tarea (crear un cliente, cobrar, cargar una venta): no se hace, se explica. tema: la tarea o la pantalla, en pocas palabras.',
+    '- "como_hago": pregunta cómo se usa el sistema de gestión, dónde está algo o cómo se hace una tarea en las pantallas («¿cómo cargo una compra?», «¿dónde veo las facturas?», «¿cómo abro la caja?», «¿cómo hago una nota de crédito?», «¿cómo creo un cliente?»). Una pregunta de cómo se hace algo es SIEMPRE como_hago, aunque nombre una tarea (crear un cliente, cobrar, cargar una venta): no se hace, se explica. El sistema lo usan farmacias, pañaleras, veterinarias, ópticas y comercios, así que también son como_hago las de mascotas, vacunas, turnos y avisos a los dueños; recetas de anteojos, laboratorio, señas y obras sociales; talles y colores de la ropa; etiquetas, redondeo y stock mínimo; tesorería y contabilidad; puntos, juegos y catálogo online; Mercado Pago, facturación con ARCA, usuarios, contraseñas y uso sin internet. tema: la tarea o la pantalla, en pocas palabras.',
     '- "aprendida": una de las preguntas frecuentes de abajo (las que enseñó la farmacia) la contesta de verdad. respuestaId: su id exacto.',
-    '- "fuera_de_tema": no tiene que ver con la farmacia ni con su sistema de gestión (el clima, recetas de cocina, política, chistes, programación, otra empresa, consejos médicos para un paciente como «¿qué le doy a un nene con fiebre?» o «¿qué tomo para el dolor de cabeza?»). El asistente sólo ayuda con la gestión de esta farmacia.',
+    '- "fuera_de_tema": no tiene que ver con el negocio ni con su sistema de gestión (el clima, recetas de cocina, política, chistes, programación, otra empresa, consejos médicos para un paciente como «¿qué le doy a un nene con fiebre?» o «¿qué tomo para el dolor de cabeza?»). El asistente sólo ayuda con la gestión de esta farmacia.',
     '- "desconocida": es de la gestión pero no se entiende o no encaja en nada de lo anterior.',
     "Venta y pedido de preventa son cosas distintas: «armame una venta», «cargá en ventas», «vendele» es crear_venta; «pedido de preventa», «tomale un pedido» es crear_pedido.",
     "Usá la charla de antes para completar lo que falta: si venían hablando de un cliente y dice «¿y cuánto debe?», es saldo_cliente con ese cliente; si dice «cobrale 20 mil» después de ver su saldo, es cobrar_cliente con ese cliente.",
@@ -477,6 +478,8 @@ export function preguntaComoSeHace(mensaje: string): boolean {
  */
 export function hablaDeCompras(mensaje: string): boolean {
   const texto = mensaje
+    // «compras@drogueria.com» es un correo, no una compra (SISTEMA-215).
+    .replace(/\S+@\S+/g, " ")
     .toLocaleLowerCase("es-AR")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
@@ -868,7 +871,7 @@ export async function interpretarConIa(
 }
 
 /** Los renglones leídos sin IA de lo que sigue al cliente o al pedido. */
-function renglonesSinIaLimpios(resto: string): RenglonPedido[] {
+export function renglonesSinIaLimpios(resto: string): RenglonPedido[] {
   return renglonesSinIa(resto)
     .map((r) => ({
       // \s (espacios): la versión de la droguería tenía /s+/ y cambiaba
@@ -920,6 +923,20 @@ export function ventaPorReglas(
 ): Extract<Interpretacion, { intencion: "crear_venta" }> | null {
   const venta = /\b(venta|ventas|vendele|vende)\b/i.exec(mensaje);
   if (!venta || /\bpedido\b/i.test(mensaje)) return null;
+  // «Mostrame las ventas anuladas de hoy» las quiere ver (SISTEMA-215).
+  if (
+    /^(y )?(mostra|ver\b|lista|pasame (las|la lista)|decime|cual|que\b|cuant|quien|a que hora|hay\b|como\b)/.test(
+      normalizado(mensaje),
+    )
+  )
+    return null;
+  // «Ventas de la semana» o «ventas del mes» preguntan por un período.
+  if (
+    /\bventas? (de |del |en )?(el |la |las |los |este |esta |estos |ultim[oa]s? )*(hoy|ayer|dia|semana|mes|ano|quincena|\d+ dias|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/.test(
+      normalizado(mensaje),
+    )
+  )
+    return null;
   const resto = mensaje
     .slice(venta.index + venta[0].length)
     .replace(/^\s*(con|:)\s*/i, "");
