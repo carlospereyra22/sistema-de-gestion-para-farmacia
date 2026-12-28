@@ -303,7 +303,12 @@ const COMPROBAR = {
     const r = await pedir(
       `https://accounts.google.com/gsi/select?${consulta}`,
       {
-        headers: { referer: `${sitio}/` },
+        headers: {
+          referer: `${sitio}/`,
+          // Con un navegador a medias contesta 403 aunque el sitio esté bien.
+          "user-agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140 Safari/537.36",
+        },
       },
     );
     // Una demora o un cambio de Google no frenan una publicación.
