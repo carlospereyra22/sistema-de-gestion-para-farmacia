@@ -7,8 +7,11 @@ import {
   OnModuleInit,
 } from "@nestjs/common";
 
+import type { Rubro } from "@gestion/contracts";
+
 import { MedicineCatalogService } from "../catalog/medicine-catalog.service";
 import { MonografiasService } from "../catalog/monografias.service";
+import { respuestaDelRubro } from "../organizations/modulos";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   atajoDelDocumento,
@@ -514,6 +517,7 @@ export class CatalogoChatAsistenteService
       respuestas,
       historial,
       llamar,
+      catalogo.organization.rubro,
     );
     // «buenas» después de una pregunta que nadie contestó (se mandó con el
     // asistente apagado, SISTEMA-137): se contesta esa pregunta con sus datos.
@@ -530,6 +534,7 @@ export class CatalogoChatAsistenteService
         respuestas,
         anteriores,
         llamar,
+        catalogo.organization.rubro,
       );
       if (!["saludo", "gracias", "desconocida"].includes(anterior.intencion)) {
         interpretacion = anterior;
@@ -585,7 +590,11 @@ export class CatalogoChatAsistenteService
       mensaje: consulta,
       historial: historialDeLaConsulta,
     });
-    let texto = hechos.texto;
+    const delSistema = respuestaDelRubro(
+      hechos.texto,
+      catalogo.organization.rubro,
+    );
+    let texto = delSistema;
     let resuelto = hechos.resuelto;
     // Con IA, la respuesta la redacta ella con esos datos (y si escribe
     // un número que no está en los datos, queda la del sistema). Un pedido
@@ -663,8 +672,8 @@ export class CatalogoChatAsistenteService
         texto = !faltaLaLista(redactada.respuesta, hechos.datos)
           ? redactada.respuesta
           : interpretacion.intencion === "comprobante"
-            ? hechos.texto
-            : conLaLista(redactada.respuesta, hechos.texto);
+            ? delSistema
+            : conLaLista(redactada.respuesta, delSistema);
         // Un saludo no es una consulta que quedó sin contestar.
         // Un comprobante lo resuelve (o no) el sistema, que sabe si lo
         // encontró; un saludo no es una consulta que quedó sin contestar.
@@ -1649,6 +1658,7 @@ ${deLaBase.datos}`,
     respuestas: readonly RespuestaAprendida[],
     historial: readonly Turno[],
     llamar: typeof fetch,
+    rubro: Rubro,
   ): Promise<Interpretacion> {
     const anteriores = historial
       .filter((t) => t.quien === "farmacia")
@@ -1668,6 +1678,7 @@ ${deLaBase.datos}`,
         respuestas,
         llamar,
         historial,
+        rubro,
       );
       // Un remito o una factura con su número es inconfundible: si la IA lo
       // tomó por un pedido ("¿qué tenía el remito 0001-00000002?") o no lo

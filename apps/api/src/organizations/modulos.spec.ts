@@ -2,10 +2,12 @@ import type { ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { of } from "rxjs";
 
+import { textos } from "../catalogo-online/catalogo-chat-asistente";
 import type { PrismaService } from "../prisma/prisma.service";
 import {
   apagadosDelRubro,
   instruccionesDelRubro,
+  respuestaDelRubro,
   moduloApagado,
   ModuloInterceptor,
   modulosQueNoTiene,
@@ -133,6 +135,22 @@ describe("la IA según el rubro", () => {
     expect(otro).toContain("una pañalera argentina");
     expect(otro).toContain("en nombre del local");
     expect(otro).not.toContain("farmacia");
+  });
+});
+
+describe("las respuestas fijas del chat según el rubro (SISTEMA-215)", () => {
+  it("sólo una farmacia busca por la droga", () => {
+    const { deQueProducto } = textos;
+    expect(respuestaDelRubro(deQueProducto)).toBe(deQueProducto);
+    expect(respuestaDelRubro(deQueProducto, "PANALERA")).toBe(
+      "¿De qué producto? Decime el nombre y te cuento.",
+    );
+    expect(
+      respuestaDelRubro("Probá con otro nombre o con la droga.", "COMERCIO"),
+    ).toBe("Probá con otro nombre.");
+    expect(
+      respuestaDelRubro("(retirando en la farmacia no hay mínimo)", "OPTICA"),
+    ).toBe("(retirando en el local no hay mínimo)");
   });
 });
 

@@ -36,6 +36,7 @@ describe("asistente del catálogo: la cuenta del cliente", () => {
       catalogo: jest.fn(async () => ({
         organizationId: ORG,
         displayName: FARMACIA,
+        organization: { rubro: "FARMACIA" },
         chatEnabled: true,
         chatBotEnabled: true,
         chatHours: null,
