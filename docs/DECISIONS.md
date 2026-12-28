@@ -1139,3 +1139,10 @@ contesta a todos. Ver [Catálogo online](CATALOGO_ONLINE.md).
 El permiso existía y no hacía nada. Se hizo el botón en vez de sacar el permiso. Es un Excel y no un CSV, para que los
 importes y las fechas se abran bien. Lo arma el servidor, que vuelve a controlar permisos. Ver
 [Reportes](REPORTS_PLAN.md).
+
+## «Catálogo online» pasa a llamarse «Tienda online» (28/12/2026, SISTEMA-218)
+
+Pedido del usuario. Cambia el nombre en el menú, los títulos, los permisos, los reportes, la plataforma y el asistente,
+que entiende los dos. Adentro, «el catálogo» también es «la tienda». Sigue diciendo «Catálogo» la página con todos los
+productos, dentro de la tienda, y el listado de productos de la empresa. En el código, las rutas, los permisos (`CATALOGO_ONLINE_MANAGE`) y los documentos se sigue
+diciendo «catálogo»: renombrarlos no le cambia nada a nadie y rompería enlaces guardados.

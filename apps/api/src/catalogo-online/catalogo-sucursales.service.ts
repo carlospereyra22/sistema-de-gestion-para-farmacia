@@ -93,7 +93,7 @@ export function problemaDeSucursales(
   }
   if (datos.modo !== "VARIAS") return null;
   const prendidas = datos.sucursales.filter((s) => s.enabled);
-  if (!prendidas.length) return "Elegí al menos una sucursal para el catálogo.";
+  if (!prendidas.length) return "Elegí al menos una sucursal para la tienda.";
   const sinUbicar = prendidas.find((s) => !puntoValido(s.latitud, s.longitud));
   if (sinUbicar)
     return `Marcá en el mapa dónde está ${nombres.get(sinUbicar.branchId)}: sin eso no se puede saber cuál queda más cerca del cliente.`;
@@ -184,7 +184,7 @@ export class CatalogoSucursalesService {
         WHERE "organizationId" = ${organizationId}::uuid FOR UPDATE`;
       if (!ajustes.length)
         throw new BadRequestException(
-          "Guardá primero la configuración del catálogo.",
+          "Guardá primero la configuración de la tienda.",
         );
       const sucursales = await tx.branch.findMany({
         where: { organizationId, active: true, deletedAt: null },

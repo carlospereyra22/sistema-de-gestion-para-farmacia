@@ -109,11 +109,11 @@ export function textoDeLlegada(nuevos: readonly PedidoQueLlego[]) {
   if (!primero) return null;
   if (nuevos.length === 1)
     return {
-      titulo: "Llegó un pedido del catálogo",
+      titulo: "Llegó un pedido de la tienda",
       mensaje: `${numeroDePedido(primero.number)} · ${primero.customerName}`,
     };
   return {
-    titulo: `Llegaron ${nuevos.length} pedidos del catálogo`,
+    titulo: `Llegaron ${nuevos.length} pedidos de la tienda`,
     mensaje: nuevos
       .map((p) => `${numeroDePedido(p.number)} · ${p.customerName}`)
       .join("\n"),

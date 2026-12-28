@@ -71,13 +71,17 @@ export function EstadoDelCobro({
   const terminado =
     cobro && ["CANCELADO", "VENCIDO", "RECHAZADO"].includes(cobro.estado);
   return (
-    <div className="flex flex-col items-center text-center">
-      <p className="text-sm text-slate-500">A pagar con el QR</p>
-      <p className="text-3xl font-bold tabular-nums text-teal-800">
-        {pesos(importeMinor)}
-      </p>
-      {/* Mismo alto en todos los estados: la ventana no salta. */}
-      <div className="mt-4 grid size-64 place-items-center rounded-xl border border-slate-200">
+    // En pantallas anchas el QR va al costado: entra grande también en las
+    // notebooks bajas, sin tener que bajar (SISTEMA-218).
+    <div className="grid justify-items-center gap-4 text-center sm:grid-cols-[auto_1fr] sm:grid-rows-2 sm:gap-x-6">
+      <div className="sm:col-start-2 sm:self-end">
+        <p className="text-sm text-slate-500">A pagar con el QR</p>
+        <p className="text-3xl font-bold tabular-nums text-teal-800">
+          {pesos(importeMinor)}
+        </p>
+      </div>
+      {/* Mismo tamaño en todos los estados: la ventana no salta. */}
+      <div className="grid aspect-square w-[min(100%,22rem,max(15rem,90dvh-24rem))] place-items-center rounded-xl border border-slate-200 sm:col-start-1 sm:row-span-2 sm:row-start-1 sm:w-[min(22rem,max(15rem,90dvh-13rem))]">
         {esperando ? (
           <QrDeCobro texto={cobro.qrData!} />
         ) : pagado ? (
@@ -92,54 +96,56 @@ export function EstadoDelCobro({
           />
         )}
       </div>
-      <div aria-live="polite" className="mt-4 min-h-12">
-        {pagado ? (
-          <>
-            <p className="text-base font-semibold text-emerald-700">
-              Pago acreditado
-            </p>
-            <p className="text-sm text-slate-500">
-              {registrando
-                ? "Registrando la venta…"
-                : "Falta registrar la venta."}
-            </p>
-          </>
-        ) : terminado ? (
-          <>
-            <p className="text-base font-semibold text-slate-700">
-              {cobro.estado === "VENCIDO"
-                ? "El QR venció sin pagarse"
-                : cobro.estado === "CANCELADO"
-                  ? "El cobro se canceló"
-                  : "Mercado Pago no pudo hacer el cobro"}
-            </p>
-            <p className="text-sm text-slate-500">
-              No se cobró nada. Generá otro QR o elegí otro medio.
-            </p>
-          </>
-        ) : esperando ? (
-          <>
-            <p className="text-base font-semibold text-slate-700">
-              Esperando el pago…
-            </p>
-            <p className="text-sm text-slate-500">
-              El cliente escanea con Mercado Pago o su banco. Vence en{" "}
-              <span className="tabular-nums">{restante}</span>.
-            </p>
-          </>
-        ) : error ? null : (
-          <p className="text-sm text-slate-500">Generando el QR…</p>
-        )}
+      <div className="w-full sm:col-start-2 sm:self-start">
+        <div aria-live="polite" className="min-h-12">
+          {pagado ? (
+            <>
+              <p className="text-base font-semibold text-emerald-700">
+                Pago acreditado
+              </p>
+              <p className="text-sm text-slate-500">
+                {registrando
+                  ? "Registrando la venta…"
+                  : "Falta registrar la venta."}
+              </p>
+            </>
+          ) : terminado ? (
+            <>
+              <p className="text-base font-semibold text-slate-700">
+                {cobro.estado === "VENCIDO"
+                  ? "El QR venció sin pagarse"
+                  : cobro.estado === "CANCELADO"
+                    ? "El cobro se canceló"
+                    : "Mercado Pago no pudo hacer el cobro"}
+              </p>
+              <p className="text-sm text-slate-500">
+                No se cobró nada. Generá otro QR o elegí otro medio.
+              </p>
+            </>
+          ) : esperando ? (
+            <>
+              <p className="text-base font-semibold text-slate-700">
+                Esperando el pago…
+              </p>
+              <p className="text-sm text-slate-500">
+                El cliente escanea con Mercado Pago o su banco. Vence en{" "}
+                <span className="tabular-nums">{restante}</span>.
+              </p>
+            </>
+          ) : error ? null : (
+            <p className="text-sm text-slate-500">Generando el QR…</p>
+          )}
+        </div>
+        {error ? (
+          <p
+            role="alert"
+            className="mt-3 flex w-full items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-left text-sm text-rose-800"
+          >
+            <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0" />
+            {error}
+          </p>
+        ) : null}
       </div>
-      {error ? (
-        <p
-          role="alert"
-          className="mt-3 flex w-full items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-left text-sm text-rose-800"
-        >
-          <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0" />
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -283,6 +289,7 @@ export function MercadoPagoCobro({
       subtitulo="La venta se registra sola cuando se acredita el pago."
       icono={<IconoMercadoPago size={20} aria-hidden />}
       ancho="640px"
+      desenfocado
       ocupado={ocupado || registrando || pagado || generando}
       onCerrar={() => void cancelar()}
       pie={

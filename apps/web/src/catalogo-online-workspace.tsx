@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { ExternalLink } from "lucide-react";
 
+import { Boton } from "./boton";
 import { CatalogoConfiguracion } from "./catalogo-configuracion";
 import { CatalogoContactos } from "./catalogo-contactos";
 import { CatalogoJuegos } from "./catalogo-juegos";
@@ -8,9 +10,16 @@ import { CatalogoUsuarios } from "./catalogo-usuarios";
 import { CatalogoVitrina } from "./catalogo-vitrina";
 import { useEnPantalla } from "./lib/en-pantalla";
 import { useRecordado } from "./lib/recordado";
-import { pestanasVisibles, type PestanaCatalogo } from "./lib/catalogo-online";
 import {
+  direccionDelCatalogo,
+  pestanasVisibles,
+  sitioDelCatalogo,
+  type PestanaCatalogo,
+} from "./lib/catalogo-online";
+import {
+  getConfiguracionCatalogo,
   getResumenDeContactos,
+  type ConfiguracionCatalogo,
   type ResumenDeContactos,
 } from "./lib/catalogo-online-api";
 import { MensajesWorkspace } from "./mensajes-workspace";
@@ -116,6 +125,30 @@ export function CatalogoOnlineWorkspace({
   }, [canSeeOrders, setPestana]);
   // Al cambiar de pestaña, por si recién se prendió en el diseño.
   useEffect(verContactos, [verContactos, pestana]);
+  // El link del catálogo, a mano en todas las secciones (SISTEMA-218). En
+  // Configuración ya lo lee esa pantalla, que además avisa si lo cambian.
+  const [configuracion, setConfiguracion] = useRecordado<ConfiguracionCatalogo>(
+    "configuracion-del-catalogo",
+  );
+  const faltaLeer =
+    canConfigure && !configuracion && pestana !== "configuracion";
+  useEffect(() => {
+    if (!faltaLeer) return;
+    let activo = true;
+    getConfiguracionCatalogo(token, organizationId)
+      .then((leida) => {
+        if (activo) setConfiguracion(leida);
+      })
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, [faltaLeer, token, organizationId, setConfiguracion]);
+  const sitio = sitioDelCatalogo();
+  const direccion =
+    canConfigure && sitio && configuracion?.exists
+      ? direccionDelCatalogo(sitio, configuracion.slug)
+      : "";
   const [chatInicial, setChatInicial] = useState<string>();
   useEffect(() => {
     if (!irAMensajes || !canSeeMessages) return;
@@ -129,43 +162,62 @@ export function CatalogoOnlineWorkspace({
       className={`flex min-h-0 flex-1 flex-col gap-4 ${incrustado ? "" : `max-md:pt-1 md:p-6 ${pestana === "mensajes" ? "md:pb-0" : ""}`}`}
     >
       <div
-        role="tablist"
-        aria-label="Secciones del catálogo online"
-        ref={lista}
-        className="pestanas-deslizables flex flex-wrap gap-6 border-b border-slate-200"
+        className={`flex items-end gap-4 border-b border-slate-200 ${canConfigure ? "min-h-12" : ""}`}
       >
-        {pestanas.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={pestana === id}
-            onClick={() => setPestana(id)}
-            className={`-mb-px border-b-2 px-1 pb-3 text-sm transition-colors ${
-              pestana === id
-                ? "border-teal-600 font-semibold text-teal-700"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
+        <div
+          role="tablist"
+          aria-label="Secciones de la tienda online"
+          ref={lista}
+          className="pestanas-deslizables flex min-w-0 flex-1 flex-wrap gap-x-6"
+        >
+          {pestanas.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={pestana === id}
+              onClick={() => setPestana(id)}
+              className={`-mb-px border-b-2 px-1 pb-3 text-sm transition-colors ${
+                pestana === id
+                  ? "border-teal-600 font-semibold text-teal-700"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {label}
+              {id === "contactos" && contactos?.pendientes ? (
+                <span
+                  aria-label={`${contactos.pendientes} sin atender`}
+                  className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-5 text-white"
+                >
+                  {contactos.pendientes > 99 ? "99+" : contactos.pendientes}
+                </span>
+              ) : null}
+              {id === "mensajes" && mensajesSinLeer > 0 ? (
+                <span
+                  aria-label={`${mensajesSinLeer} sin leer`}
+                  className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-5 text-white"
+                >
+                  {mensajesSinLeer > 99 ? "99+" : mensajesSinLeer}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+        {direccion ? (
+          <Boton
+            className="mb-2"
+            icono={<ExternalLink size={15} aria-hidden />}
+            // En el celular, el lugar es de las pestañas.
+            soloIcono={{
+              boton: "max-md:w-10 max-md:justify-center max-md:px-0!",
+              texto: "max-md:sr-only",
+            }}
+            title={direccion}
+            onClick={() => window.open(direccion, "_blank", "noopener")}
           >
-            {label}
-            {id === "contactos" && contactos?.pendientes ? (
-              <span
-                aria-label={`${contactos.pendientes} sin atender`}
-                className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-5 text-white"
-              >
-                {contactos.pendientes > 99 ? "99+" : contactos.pendientes}
-              </span>
-            ) : null}
-            {id === "mensajes" && mensajesSinLeer > 0 ? (
-              <span
-                aria-label={`${mensajesSinLeer} sin leer`}
-                className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold leading-5 text-white"
-              >
-                {mensajesSinLeer > 99 ? "99+" : mensajesSinLeer}
-              </span>
-            ) : null}
-          </button>
-        ))}
+            Abrir tienda
+          </Boton>
+        ) : null}
       </div>
       {pestana === "mensajes" && canSeeMessages ? (
         <MensajesWorkspace
@@ -224,6 +276,7 @@ export function CatalogoOnlineWorkspace({
           token={token}
           organizationId={organizationId}
           branches={branches}
+          onLeida={setConfiguracion}
           onError={onError}
         />
       ) : null}

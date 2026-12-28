@@ -455,7 +455,7 @@ describe("diseño propio del catálogo (SISTEMA-139)", () => {
         ...base,
         estilo: { ...base.estilo, colores: incompletos },
       }),
-    ).toThrow("Revisá los colores del catálogo.");
+    ).toThrow("Revisá los colores de la tienda.");
   });
 
   it("lo guardado que ya no valida se lee como un diseño nuevo", () => {

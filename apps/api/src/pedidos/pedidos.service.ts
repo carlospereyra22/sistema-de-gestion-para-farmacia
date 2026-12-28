@@ -89,7 +89,7 @@ export class PedidosService {
       if (!antes) throw new ForbiddenException(SIN_PERMISO);
       if (unir && !vistaUnificadaDisponible(antes))
         throw new BadRequestException(
-          "Para ver los pedidos juntos la empresa necesita Catálogo online y Preventa.",
+          "Para ver los pedidos juntos la empresa necesita Tienda online y Preventa.",
         );
       if (antes.unifiedOrders === unir) return { unifiedOrders: unir };
       await tx.organization.update({
@@ -126,7 +126,7 @@ export class PedidosService {
     });
     if (!organizacion?.unifiedOrders || !vistaUnificadaDisponible(organizacion))
       throw new ForbiddenException(
-        "Esta empresa ve los pedidos en Catálogo online y en Preventa.",
+        "Esta empresa ve los pedidos en Tienda online y en Preventa.",
       );
     const codigos = await this.permisos(actorId, organizationId);
     const verCatalogo = codigos.has("SALE_READ");

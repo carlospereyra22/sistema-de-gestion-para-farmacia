@@ -1,6 +1,7 @@
 import type {
   ConfiguracionMp,
   DevolucionMp,
+  DireccionDelPuntoMp,
   UbicacionMp,
 } from "./mercado-pago-api";
 
@@ -118,6 +119,43 @@ export function separarDireccion(direccion: string) {
   return partes
     ? { calle: partes[1]!.replace(/,\s*$/, "").trim(), numero: partes[2]! }
     : { calle: direccion.trim(), numero: "" };
+}
+
+const SIN_NUMERO = "S/N";
+/** "Av. San Martín" y "Avenida San Martín" son la misma. */
+const mismaCalle = (una: string, otra: string) => {
+  const sinTipo = (calle: string) =>
+    llano(calle).replace(/^(avenida|av|calle|pasaje|pje)\b\.?\s*/, "");
+  return Boolean(sinTipo(una)) && sinTipo(una) === sinTipo(otra);
+};
+
+/**
+ * Completa el alta con la dirección del punto marcado (SISTEMA-218). Si la calle
+ * es la que ya tiene cargada la sucursal, vale su número: el del mapa puede ser
+ * el del vecino. Lo que no se encontró deja lo que estaba.
+ */
+export function completarConElPunto(
+  actual: Partial<UbicacionMp>,
+  direccion: DireccionDelPuntoMp,
+  cargada: string,
+): Partial<UbicacionMp> {
+  const provincia = direccion.provincia ?? actual.provincia;
+  const conCiudad = {
+    ...actual,
+    provincia,
+    ciudad:
+      direccion.ciudad ??
+      (provincia === actual.provincia ? actual.ciudad : undefined),
+  };
+  if (!direccion.calle) return conCiudad;
+  const deLaSucursal = separarDireccion(cargada);
+  if (deLaSucursal.numero && mismaCalle(deLaSucursal.calle, direccion.calle))
+    return { ...conCiudad, ...deLaSucursal };
+  return {
+    ...conCiudad,
+    calle: direccion.calle,
+    numero: direccion.numero || SIN_NUMERO,
+  };
 }
 
 /** Qué falta completar para dar de alta la sucursal, o undefined si está. */

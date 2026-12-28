@@ -536,8 +536,8 @@ function SubscriptionForm({
             </div>
             {cambiaDePlan && !subscription.exempt && (
               <p className="mt-2 text-xs text-amber-700">
-                Al guardar, el catálogo online queda{" "}
-                {plan.catalogIncluded ? "prendido" : "apagado"} y la IA{" "}
+                Al guardar, la tienda online queda{" "}
+                {plan.catalogIncluded ? "prendida" : "apagada"} y la IA{" "}
                 {plan.iaIncluded ? "prendida" : "apagada"}. El abono nuevo rige
                 desde el próximo cobro.
               </p>

@@ -3,6 +3,8 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 
+import type { LugarDelPunto } from "../catalogo-online/direcciones";
+
 /**
  * Provincias con el nombre exacto que acepta Mercado Pago al crear un local. Las
  * ciudades (en Capital, los barrios) salen de la lista pública de Mercado
@@ -34,6 +36,38 @@ export const PROVINCIAS = [
   { id: "AR-V", nombre: "Tierra del Fuego" },
   { id: "AR-T", nombre: "Tucumán" },
 ] as const;
+
+const llano = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/\b(gral|grl)\b\.?/g, "general")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * La dirección de un punto del mapa con los nombres que acepta Mercado Pago
+ * (SISTEMA-218). Lo que no coincide queda vacío y lo elige la persona: nunca se
+ * manda una ciudad parecida.
+ */
+export function direccionParaMercadoPago(
+  lugar: LugarDelPunto,
+  ciudades: readonly string[],
+) {
+  const ciudad = lugar.localidades
+    .map((nombre) => ciudades.find((opcion) => llano(opcion) === llano(nombre)))
+    .find(Boolean);
+  return {
+    provincia: provinciaDe(lugar) ?? null,
+    ciudad: ciudad ?? null,
+    calle: lugar.calle.slice(0, 120),
+    numero: lugar.altura.slice(0, 20),
+  };
+}
+
+export const provinciaDe = (lugar: LugarDelPunto) =>
+  PROVINCIAS.find(({ id }) => id === lugar.provinciaId)?.nombre;
 
 /** Dato público que casi no cambia: alcanza con una copia por proceso. */
 const guardadas = new Map<string, string[]>();

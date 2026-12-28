@@ -64,7 +64,7 @@ export type Herramienta = {
 };
 
 const NOMBRE_DEL_MODULO: Record<keyof ModulosDeLaFarmacia, string> = {
-  catalogo: "Catálogo online",
+  catalogo: "Tienda online",
   preventa: "Preventa",
   puntos: "Puntos de clientes",
   juegos: "Juegos",
@@ -208,7 +208,7 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   {
     nombre: "pedidos",
     descripcion:
-      '"pedidos": cómo van los pedidos que hacen los clientes por el catálogo online o por preventa, los de un cliente o un pedido por número. cliente si nombra uno; numero si nombra un pedido, sólo el número sin ceros ni letras («P-00069» → 69, «el pedido 41» → 41).',
+      '"pedidos": cómo van los pedidos que hacen los clientes por la tienda online o por preventa, los de un cliente o un pedido por número. cliente si nombra uno; numero si nombra un pedido, sólo el número sin ceros ni letras («P-00069» → 69, «el pedido 41» → 41).',
     permisos: [
       "SALE_READ",
       "PREVENTA_SELL",

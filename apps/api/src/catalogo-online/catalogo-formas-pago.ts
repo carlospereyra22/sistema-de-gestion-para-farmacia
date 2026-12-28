@@ -244,7 +244,7 @@ export function motivoNoDisponible(
     case "CARD":
     case "MERCADO_PAGO": {
       if (forma === "CARD" ? !listo.tarjeta : !listo.mercadoPago)
-        return "Todavía no está disponible en el catálogo.";
+        return "Todavía no está disponible en la tienda.";
       if (!mercadoPago.habilitado)
         return "Mercado Pago no está habilitado para la empresa.";
       if (!mercadoPago.conectada)
@@ -252,7 +252,7 @@ export function motivoNoDisponible(
       if (forma === "CARD" && !mercadoPago.conClavePublica)
         return "Volvé a conectar la cuenta de Mercado Pago para cobrar con tarjeta.";
       if (!mercadoPago.enCatalogo)
-        return "Habilitá la cuenta para el catálogo en Organización → Mercado Pago.";
+        return "Habilitá la cuenta para la tienda en Organización → Mercado Pago.";
       return null;
     }
   }

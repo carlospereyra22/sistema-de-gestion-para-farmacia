@@ -97,7 +97,7 @@ export function estadoDeConexion(proveedor: ProveedorDeCobro | undefined): {
   if (!proveedor.habilitada)
     return {
       listo: false,
-      titulo: "Deshabilitada para el catálogo",
+      titulo: "Deshabilitada para la tienda",
       detalle: proveedor.motivo,
     };
   return {

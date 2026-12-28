@@ -117,7 +117,7 @@ export class CatalogoFormasPagoService {
       >`SELECT "organizationId" FROM "CatalogSettings" WHERE "organizationId" = ${organizationId}::uuid FOR UPDATE`;
       if (!bloqueada.length)
         throw new BadRequestException(
-          "Guardá primero la configuración del catálogo.",
+          "Guardá primero la configuración de la tienda.",
         );
       const antes = {
         ...(await tx.catalogSettings.findUniqueOrThrow({
@@ -189,7 +189,7 @@ export class CatalogoFormasPagoService {
     });
     if (!ajustes || !this.cobros)
       throw new BadRequestException(
-        "Guardá primero la configuración del catálogo.",
+        "Guardá primero la configuración de la tienda.",
       );
     const marcas = await this.cobros.verificarCuotas(
       organizationId,

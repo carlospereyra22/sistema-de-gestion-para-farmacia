@@ -128,7 +128,7 @@ export function SalePrizeDialog({
             Canjear premio
           </h2>
           <p className="text-xs text-slate-500">
-            El código que el cliente ganó en los juegos del catálogo.
+            El código que el cliente ganó en los juegos de la tienda.
           </p>
         </div>
         <button

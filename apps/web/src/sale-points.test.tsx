@@ -53,8 +53,8 @@ describe("puntos en Ventas (SISTEMA-129)", () => {
 
   it("no ofrece pedidos del catálogo en el pie de la venta (SISTEMA-131)", () => {
     const html = renderToStaticMarkup(<SalePoints {...base} />);
-    expect(html).not.toContain("pedido del catálogo");
-    expect(html).not.toContain("Pedido del catálogo");
+    expect(html).not.toContain("pedido de la tienda");
+    expect(html).not.toContain("Pedido de la tienda");
   });
 
   it("sin cliente o sin el módulo el pie de la venta no cambia", () => {
@@ -100,6 +100,6 @@ describe("puntos en Ventas (SISTEMA-129)", () => {
         branchName: "Centro",
         createdAt: "2026-11-30T12:00:00Z",
       }),
-    ).toBe("Venta #ABCDEF12 · Catálogo online · Centro");
+    ).toBe("Venta #ABCDEF12 · Tienda online · Centro");
   });
 });

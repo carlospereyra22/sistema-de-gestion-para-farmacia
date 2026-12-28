@@ -121,7 +121,7 @@ export function AsistenteGestionConfig({
           </button>
         </div>
         <p className="mt-1 text-sm text-slate-500">
-          Un chat abajo a la derecha, como el del catálogo, para armar pedidos,
+          Un chat abajo a la derecha, como el de la tienda, para armar pedidos,
           cobros, pagos, precios y ofertas, y consultar saldos, pedidos y stock.
           Cada operación se confirma antes de registrarse y respeta los permisos
           de cada usuario.

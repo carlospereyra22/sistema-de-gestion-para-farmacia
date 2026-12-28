@@ -267,7 +267,7 @@ export function validarOferta(entrada: OfertaEntrada): OfertaNormalizada {
       // En el catálogo no se cobra: no hay medio de pago que mirar.
       if (datos.channel !== "POS")
         error(
-          "La oferta por medio de pago vale sólo en el mostrador: el catálogo no cobra.",
+          "La oferta por medio de pago vale sólo en el mostrador: la tienda no cobra.",
         );
       // El descuento es sobre lo cobrado, no por unidad: no lleva topes.
       if (datos.maxUnitsPerSale !== null || datos.maxUnitsTotal !== null)

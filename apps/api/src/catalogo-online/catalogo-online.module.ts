@@ -27,7 +27,7 @@ import { JuegosService } from "./juegos.service";
 import { VerificadorGoogle } from "./google-portal";
 import { LimiteDeCorreos } from "./limite-correos";
 import { RegistroPortalService } from "./registro-portal.service";
-import { BuscadorDeDirecciones } from "./direcciones";
+import { DireccionesModule } from "./direcciones.module";
 import { CatalogoSucursalesService } from "./catalogo-sucursales.service";
 import { CatalogoFormasPagoService } from "./catalogo-formas-pago.service";
 import { CatalogoConveniosService } from "./catalogo-convenios.service";
@@ -50,6 +50,8 @@ import {
     CorreoModule,
     // Cobros online con tarjeta y Mercado Pago (SISTEMA-179).
     CobrosOnlineModule,
+    // De una dirección a un punto del mapa y al revés (SISTEMA-173).
+    DireccionesModule,
   ],
   controllers: [
     CatalogoOnlineController,
@@ -79,8 +81,7 @@ import {
     RegistroPortalService,
     LimiteDeCorreos,
     VerificadorGoogle,
-    // Catálogo con varias sucursales (SISTEMA-173): direcciones a puntos.
-    BuscadorDeDirecciones,
+    // Catálogo con varias sucursales (SISTEMA-173).
     CatalogoSucursalesService,
     // Formas de pago del catálogo (SISTEMA-179).
     CatalogoFormasPagoService,

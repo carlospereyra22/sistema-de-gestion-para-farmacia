@@ -23,7 +23,7 @@ const BASES: {
   {
     base: "SIEMPRE",
     descripcion:
-      "El catálogo de siempre: banners arriba, buscador y todos los productos con filtros y ofertas destacadas al costado. Simple y directo, para encontrar rápido lo que se busca.",
+      "La tienda de siempre: banners arriba, buscador y todos los productos con filtros y ofertas destacadas al costado. Simple y directo, para encontrar rápido lo que se busca.",
     icono: <Store size={16} aria-hidden />,
   },
   {

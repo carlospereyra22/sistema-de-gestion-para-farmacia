@@ -164,8 +164,8 @@ export function CatalogoContactos({
       </div>
       <p className="text-sm text-slate-600">
         {novedades
-          ? "Los clientes que dejaron su mail en el pie del catálogo. El sistema no les escribe: descargalos para usarlos en tu programa de mails."
-          : "Los clientes que pidieron cancelar una compra desde el catálogo. Contactalos y marcalos como atendidos; la devolución se hace desde la venta."}
+          ? "Los clientes que dejaron su mail en el pie de la tienda. El sistema no les escribe: descargalos para usarlos en tu programa de mails."
+          : "Los clientes que pidieron cancelar una compra desde la tienda. Contactalos y marcalos como atendidos; la devolución se hace desde la venta."}
       </p>
       {novedades ? (
         <DataTable

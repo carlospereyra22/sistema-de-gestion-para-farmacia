@@ -37,7 +37,7 @@ export const TEXTO_DEL_MODULO: Record<
   OFERTAS: {
     nombre: "Ofertas y promociones",
     detalle:
-      "Descuentos, 2x1 y combos en Ventas y en el catálogo. Apagado, las cargadas dejan de aplicarse.",
+      "Descuentos, 2x1 y combos en Ventas y en la tienda. Apagado, las cargadas dejan de aplicarse.",
   },
   COMPRAS: {
     nombre: "Compras y proveedores",

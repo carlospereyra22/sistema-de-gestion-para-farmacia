@@ -577,7 +577,7 @@ function Asistente({
             <PlatformPanel
               icon={<Layers size={16} />}
               title="Plan"
-              description="Cada plan suma al anterior. El catálogo online y la IA se prenden según el plan."
+              description="Cada plan suma al anterior. La tienda online y la IA se prenden según el plan."
               bodyClassName="p-5"
             >
               <div
@@ -834,8 +834,8 @@ function Asistente({
                 <li className="flex items-center gap-2">
                   <Bot size={15} aria-hidden="true" className="text-teal-600" />
                   {plan.catalogIncluded
-                    ? "Con catálogo online"
-                    : "Sin catálogo online"}
+                    ? "Con tienda online"
+                    : "Sin tienda online"}
                   {" · "}
                   {plan.iaIncluded ? "con IA" : "sin IA"}
                 </li>

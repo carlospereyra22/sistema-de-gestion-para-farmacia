@@ -10,10 +10,13 @@ import {
 } from "lucide-react";
 import { TOKEN_SIN_CONEXION } from "./lib/cache-local";
 import { useConectividad } from "./lib/conectividad";
-import { BUSQUEDA_ARCA } from "./lib/funciones-ocultas";
+import { cuitValido } from "./lib/cuit";
+import { useRecordado } from "./lib/recordado";
+import { Boton } from "./boton";
 import {
   buscarCuitEnArca,
   createParty,
+  puedeBuscarEnArca,
   updateCustomerBilling,
   type CustomerBilling,
   type Party,
@@ -124,7 +127,28 @@ export function CustomerEditor({
     [error, setError] = useState("");
   // Buscar el CUIT en el padrón de ARCA (SISTEMA-70). Necesita internet.
   const { enLinea } = useConectividad();
-  const puedeBuscar = enLinea && token !== TOKEN_SIN_CONEXION;
+  const conectado = enLinea && token !== TOKEN_SIN_CONEXION;
+  // Sólo donde ARCA está configurado (SISTEMA-218). Se recuerda para que el
+  // botón ya esté al volver a abrir la ficha.
+  const [conArca, setConArca] = useRecordado<boolean>("busca-en-arca");
+  useEffect(() => {
+    if (!conectado) return;
+    let activo = true;
+    puedeBuscarEnArca(token, organizationId)
+      .then((puede) => {
+        if (activo) setConArca(puede);
+      })
+      // Sin respuesta no se ofrece: los datos se cargan a mano.
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, [conectado, token, organizationId, setConArca]);
+  // Con un DNI no se puede buscar.
+  const puedeBuscar =
+    conectado &&
+    Boolean(conArca) &&
+    cuitValido((value.billingTaxId ?? "").replace(/[\s.-]/g, ""));
   const [buscando, setBuscando] = useState(false);
   const [arca, setArca] = useState<{ ok: boolean; mensaje: string }>();
   const buscarEnArca = async () => {
@@ -306,7 +330,7 @@ export function CustomerEditor({
                 <input
                   id={`${titleId}-cuit`}
                   autoFocus
-                  className={`${field} min-w-0 flex-1`}
+                  className={`${field} min-w-48 flex-1`}
                   maxLength={32}
                   placeholder="30-12345678-9"
                   value={value.billingTaxId ?? ""}
@@ -315,31 +339,23 @@ export function CustomerEditor({
                     setArca(undefined);
                   }}
                   onKeyDown={(e) => {
-                    if (!BUSQUEDA_ARCA || e.key !== "Enter") return;
+                    if (!puedeBuscar || e.key !== "Enter") return;
                     e.preventDefault();
                     void buscarEnArca();
                   }}
                 />
-                {BUSQUEDA_ARCA && (
-                  <button
-                    type="button"
+                {conArca && (
+                  <Boton
+                    variante="suave"
+                    icono={<Search size={15} aria-hidden />}
                     disabled={buscando || !puedeBuscar}
                     onClick={() => void buscarEnArca()}
-                    className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-slate-800 px-4 text-sm font-semibold text-white hover:bg-slate-900 disabled:opacity-50"
                   >
-                    <Search size={16} aria-hidden="true" />
                     {buscando ? "Buscando…" : "Buscar en ARCA"}
-                  </button>
+                  </Boton>
                 )}
               </div>
-              {BUSQUEDA_ARCA && (
-                <p className="mt-1.5 text-xs text-slate-500">
-                  {puedeBuscar
-                    ? "Con el CUIT traemos nombre, condición frente al IVA y domicilio. También podés apretar Enter."
-                    : "Sin conexión no se puede buscar en ARCA: cargá los datos a mano."}
-                </p>
-              )}
-              {BUSQUEDA_ARCA && arca && (
+              {arca && (
                 <p
                   role={arca.ok ? "status" : "alert"}
                   className={`mt-2 rounded-lg px-3 py-2 text-xs ${arca.ok ? "bg-teal-50 text-teal-800" : "bg-rose-50 text-rose-800"}`}

@@ -65,7 +65,7 @@ export function correoConfirmarRegistro(datos: {
 }): Correo {
   const titulo = "Confirmá tu correo";
   const parrafos = [
-    `Hola, ${datos.nombre}. Te registraste en el catálogo de ${datos.farmacia}.`,
+    `Hola, ${datos.nombre}. Te registraste en la tienda de ${datos.farmacia}.`,
     "Para terminar, abrí el link. Vale por 24 horas.",
   ];
   return {
@@ -93,7 +93,7 @@ export function correoYaTenesCuenta(datos: {
 }): Correo {
   const titulo = "Ya tenés usuario";
   const parrafos = [
-    `Hola, ${datos.nombre}. Pediste crear un usuario en el catálogo de ${datos.farmacia}, pero este correo ya tiene uno.`,
+    `Hola, ${datos.nombre}. Pediste crear un usuario en la tienda de ${datos.farmacia}, pero este correo ya tiene uno.`,
     datos.linkRecuperar
       ? `Ingresá con tu contraseña o con Google. Si no te la acordás, armá una nueva acá: ${datos.linkRecuperar}`
       : "Ingresá con tu contraseña o con Google.",
@@ -120,7 +120,7 @@ export function correoRecuperarContrasena(datos: {
 }): Correo {
   const titulo = "Elegí una contraseña nueva";
   const parrafos = [
-    `Hola, ${datos.nombre}. Pediste una contraseña nueva para el catálogo de ${datos.farmacia}.`,
+    `Hola, ${datos.nombre}. Pediste una contraseña nueva para la tienda de ${datos.farmacia}.`,
     "Abrí el link y elegila. Vale por 1 hora y una sola vez; al usarlo se cierran tus sesiones abiertas.",
   ];
   const pie =

@@ -3,6 +3,7 @@ import {
   consultaConZona,
   leerGeoref,
   leerInversa,
+  leerLugar,
   leerNominatim,
   textoCorto,
 } from "./direcciones";
@@ -123,6 +124,61 @@ describe("buscar direcciones", () => {
       leerInversa({ display_name: "Plaza 9 de Julio, Posadas, Argentina" }),
     ).toBe("Plaza 9 de Julio, Posadas");
     expect(leerInversa({ error: "Unable to geocode" })).toBeNull();
+  });
+
+  it("separa la dirección de un punto en partes (SISTEMA-218)", () => {
+    // Respuestas reales de OpenStreetMap, del 28/12/2026.
+    expect(
+      leerLugar({
+        address: {
+          house_number: "2025",
+          road: "Bolívar",
+          neighbourhood: "Centro",
+          city_district: "Posadas",
+          city: "Municipio de Posadas",
+          state_district: "Departamento Capital",
+          "ISO3166-2-lvl4": "AR-N",
+        },
+      }),
+    ).toEqual({
+      provinciaId: "AR-N",
+      localidades: ["Posadas", "Centro", "Capital"],
+      calle: "Bolívar",
+      altura: "2025",
+    });
+    // En Capital, el barrio; "Buenos Aires" es otra provincia.
+    expect(
+      leerLugar({
+        address: {
+          road: "Avenida Corrientes",
+          quarter: "Microcentro",
+          suburb: "San Nicolás",
+          city: "Buenos Aires",
+          "ISO3166-2-lvl4": "AR-C",
+        },
+      }).localidades,
+    ).toEqual(["San Nicolás", "Microcentro"]);
+    expect(leerLugar({ error: "Unable to geocode" })).toEqual({
+      provinciaId: "",
+      localidades: [],
+      calle: "",
+      altura: "",
+    });
+  });
+
+  it("un corte no queda guardado: al volver a tocar pregunta de nuevo", async () => {
+    const buscador = new BuscadorDeDirecciones();
+    let anda = false;
+    buscador.usarPedido(async () =>
+      respuesta({ address: { road: "Junín", house_number: "2000" } }, anda),
+    );
+    const punto = { latitud: -27.36851, longitud: -55.89811 };
+    await expect(buscador.lugar(punto)).resolves.toBeNull();
+    anda = true;
+    await expect(buscador.lugar(punto)).resolves.toMatchObject({
+      calle: "Junín",
+      altura: "2000",
+    });
   });
 
   it("pide la dirección de un punto una sola vez", async () => {

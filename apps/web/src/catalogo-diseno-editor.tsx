@@ -463,7 +463,7 @@ export function EditorDisenoCatalogo({
         const resultado = await desactivarDisenoCatalogo(token, organizationId);
         if (resultado.version) version.current = resultado.version;
         setEstado((e) => (e ? { ...e, activo: false } : e));
-        setAviso("Tus clientes ven otra vez el catálogo de siempre.");
+        setAviso("Tus clientes ven otra vez la tienda de siempre.");
         return;
       }
       const nuevo = disenoDeBase(base, diseno, nuevoId, rubro);
@@ -494,7 +494,7 @@ export function EditorDisenoCatalogo({
       setAviso(
         enLinea
           ? `Tus clientes ya ven el diseño ${NOMBRE_DE_BASE[base]}.`
-          : `Diseño ${NOMBRE_DE_BASE[base]} listo: se va a ver cuando publiques el catálogo.`,
+          : `Diseño ${NOMBRE_DE_BASE[base]} listo: se va a ver cuando publiques la tienda.`,
       );
     } catch (cause) {
       if (cause instanceof DisenoCambiadoError) setConflicto(true);
@@ -535,7 +535,7 @@ export function EditorDisenoCatalogo({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Diseño del catálogo"
+        aria-label="Diseño de la tienda"
         className={`editor-diseno fixed inset-0 z-50 flex flex-col bg-niebla-996 ${
           saliendo ? "editor-diseno-sale" : ""
         }`}
@@ -547,7 +547,7 @@ export function EditorDisenoCatalogo({
           </span>
           <div className="min-w-0 flex-1 xl:flex-initial">
             <p className="truncate text-sm font-semibold text-slate-800">
-              Diseño del catálogo
+              Diseño de la tienda
             </p>
             <EstadoDelDiseno
               estado={estado}
@@ -825,7 +825,7 @@ export function EditorDisenoCatalogo({
             {direccion ? (
               <iframe
                 ref={vista}
-                title="Vista previa del catálogo"
+                title="Vista previa de la tienda"
                 // Recién cargado (o recargado) no sabe qué se edita.
                 onLoad={() => window.setTimeout(avisarMarcada, 600)}
                 src={direccion}
@@ -843,7 +843,7 @@ export function EditorDisenoCatalogo({
                 {sitio ? (
                   <Espera>Preparando la vista previa…</Espera>
                 ) : (
-                  "El sitio del catálogo todavía no está publicado en este ambiente: no se puede ver la vista previa."
+                  "El sitio de la tienda todavía no está publicado en este ambiente: no se puede ver la vista previa."
                 )}
               </p>
             )}
@@ -972,7 +972,7 @@ function Publicado({ enLinea }: { enLinea: boolean }) {
         <p className="text-sm text-slate-500">
           {enLinea
             ? "Tus clientes ya ven el diseño nuevo."
-            : "Se va a ver cuando publiques el catálogo."}
+            : "Se va a ver cuando publiques la tienda."}
         </p>
       </div>
     </div>
@@ -1017,7 +1017,7 @@ function EstadoDelDiseno({
           : " · Con cambios sin publicar"
         : enLinea
           ? " · Publicado"
-          : " · Listo para cuando publiques el catálogo"
+          : " · Listo para cuando publiques la tienda"
       : enLinea
         ? " · Sin publicar: tus clientes ven el de siempre"
         : " · Sin publicar";
@@ -1293,11 +1293,11 @@ function PanelEstilo({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-xs text-slate-500">
-        Los colores, letras, formas y fondos de todo el catálogo.
+        Los colores, letras, formas y fondos de toda la tienda.
       </p>
       <Grupo
         titulo="Colores"
-        explica="Los colores de todo el catálogo. Por defecto, los de tu empresa; podés elegir otros sólo para el catálogo."
+        explica="Los colores de toda la tienda. Por defecto, los de tu empresa; podés elegir otros sólo para la tienda."
       >
         <ColoresDelCatalogo
           colores={estilo.colores}
@@ -1306,12 +1306,12 @@ function PanelEstilo({
       </Grupo>
       <Grupo
         titulo="Letras"
-        explica="Las tipografías del catálogo. Vienen incluidas: se ven igual en todos los celulares y computadoras."
+        explica="Las tipografías de la tienda. Vienen incluidas: se ven igual en todos los celulares y computadoras."
       >
         <div className="text-sm font-medium text-slate-700">
           <Rotulo
             etiqueta="Textos"
-            explica="La letra de todo el catálogo: nombres de productos, precios, botones y párrafos. Conviene una fácil de leer."
+            explica="La letra de toda la tienda: nombres de productos, precios, botones y párrafos. Conviene una fácil de leer."
           />
           <div className="mt-1">
             <ProductFilterSelect
@@ -1378,11 +1378,11 @@ function PanelEstilo({
       </Grupo>
       <Grupo
         titulo="Formas"
-        explica="Esquinas y tarjetas: cambian el aspecto de todo el catálogo, no sólo del inicio."
+        explica="Esquinas y tarjetas: cambian el aspecto de toda la tienda, no sólo del inicio."
       >
         <Segmentos
           etiqueta="Esquinas"
-          explica="Qué tan redondeadas son las esquinas de tarjetas, botones, banners y campos de todo el catálogo."
+          explica="Qué tan redondeadas son las esquinas de tarjetas, botones, banners y campos de toda la tienda."
           valor={estilo.esquinas}
           opciones={[
             { value: "RECTAS", label: "Rectas" },
@@ -1393,7 +1393,7 @@ function PanelEstilo({
         />
         <Segmentos
           etiqueta="Tarjetas de productos"
-          explica="Cómo se ven las tarjetas de productos en todo el catálogo: con un borde fino, con sombra (sin borde) o planas."
+          explica="Cómo se ven las tarjetas de productos en toda la tienda: con un borde fino, con sombra (sin borde) o planas."
           valor={estilo.tarjetas}
           opciones={[
             { value: "BORDE", label: "Con borde" },
@@ -1409,7 +1409,7 @@ function PanelEstilo({
       />
       <Grupo
         titulo="Página"
-        explica="El fondo y el ancho de todas las páginas del catálogo."
+        explica="El fondo y el ancho de todas las páginas de la tienda."
       >
         <Segmentos
           etiqueta="Fondo"
@@ -1502,7 +1502,7 @@ function PanelEncabezado({
       <Grupo
         titulo="Disposición"
         onActivar={() => onParte("encabezado")}
-        explica="Cómo se ordena la barra de arriba del catálogo, la que se ve en todas las páginas."
+        explica="Cómo se ordena la barra de arriba de la tienda, la que se ve en todas las páginas."
       >
         <div role="radiogroup" aria-label="Disposición" className="grid gap-2">
           {disposiciones.map((d) => {
@@ -1541,7 +1541,7 @@ function PanelEncabezado({
       <Grupo
         titulo="Menú de la empresa"
         onActivar={() => onParte("menu")}
-        explica="Una barra debajo del encabezado con tus propios enlaces. Se ve en todas las páginas del catálogo."
+        explica="Una barra debajo del encabezado con tus propios enlaces. Se ve en todas las páginas de la tienda."
       >
         <p className="text-xs text-slate-500">
           Una barra debajo del encabezado con tus propios enlaces: categorías,
@@ -1701,7 +1701,7 @@ function GrupoFranjaAvisos({
     <Grupo
       titulo={conBarra ? "Avisos en la barra de arriba" : "Franja de avisos"}
       onActivar={onActivar}
-      explica="La cinta que pasa arriba de todas las páginas del catálogo, con tus avisos: “Envío gratis los lunes”, “Abierto las 24 horas”."
+      explica="La cinta que pasa arriba de todas las páginas de la tienda, con tus avisos: “Envío gratis los lunes”, “Abierto las 24 horas”."
     >
       <Llave
         etiqueta={
@@ -1991,12 +1991,12 @@ function ElegirEnlacesFijos({
   return (
     <div className="text-sm font-medium text-slate-700">
       <Rotulo
-        etiqueta="Enlaces del catálogo en la barra"
-        explica="Los que trae el catálogo, además de los tuyos. Tocá uno para sacarlo o volver a ponerlo. Mis pedidos y Mi cuenta, aunque los saques, siguen en el menú del círculo con la inicial del cliente. El carrito se ve siempre."
+        etiqueta="Enlaces de la tienda en la barra"
+        explica="Los que trae la tienda, además de los tuyos. Tocá uno para sacarlo o volver a ponerlo. Mis pedidos y Mi cuenta, aunque los saques, siguen en el menú del círculo con la inicial del cliente. El carrito se ve siempre."
       />
       <div
         role="group"
-        aria-label="Enlaces del catálogo en la barra"
+        aria-label="Enlaces de la tienda en la barra"
         className="mt-1 flex flex-wrap gap-1.5"
       >
         {ENLACES_FIJOS.map((enlace) => {

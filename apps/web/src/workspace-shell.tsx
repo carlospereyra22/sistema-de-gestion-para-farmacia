@@ -344,7 +344,11 @@ import { InventorySearchSelect } from "./inventory-search-select";
 import { InventoryStockTable } from "./inventory-stock-table";
 import { InventoryLotInput } from "./inventory-lot-input";
 import { InventoryLotPicker } from "./inventory-lot-picker";
-import { LOTE_INTERNO, type CobroParaVentas } from "@gestion/contracts";
+import {
+  LOTE_INTERNO,
+  MINIMO_QR_MINOR,
+  type CobroParaVentas,
+} from "@gestion/contracts";
 import { esLoteInterno, nombreDelLote } from "./lib/lote-interno";
 import { InventoryToolbar } from "./inventory-toolbar";
 import {
@@ -589,7 +593,7 @@ const views: {
   { name: "Inicio", icon: LayoutDashboard },
   { name: "Ventas", icon: ShoppingCart },
   { name: "Pedidos", icon: Inbox },
-  { name: "Catálogo online", icon: Store },
+  { name: "Tienda online", icon: Store },
   { name: "Preventa", icon: Route },
   { name: "Productos", icon: Package },
   { name: "Categorías y laboratorios", icon: Shapes },
@@ -708,7 +712,7 @@ export function WorkspaceShell({
     canOpenView(nombre, permissionCodes) &&
     (vistaHabilitada(nombre, empresas.modulosApagados, empresas.rubro) ||
       (nombre === "Transferencias" && quedanTransferencias)) &&
-    (nombre !== "Catálogo online" || catalogoHabilitado) &&
+    (nombre !== "Tienda online" || catalogoHabilitado) &&
     (nombre !== "Preventa" || preventaHabilitada) &&
     (nombre !== "Pedidos" || pedidosJuntos);
   // Mensajes del catálogo: los mismos permisos que pide la API
@@ -746,7 +750,7 @@ export function WorkspaceShell({
     },
   };
   const dentroDePedidos = (nombre: View) =>
-    pedidosJuntos && (nombre === "Catálogo online" || nombre === "Preventa");
+    pedidosJuntos && (nombre === "Tienda online" || nombre === "Preventa");
   const enElMenu = (nombre: View) =>
     puedeVer(nombre) && !dentroDePedidos(nombre);
   // De la ficha del cliente a la de su mascota (SISTEMA-202).
@@ -764,7 +768,7 @@ export function WorkspaceShell({
   const [pestanaPedidos, setPestanaPedidos] = useState<PestanaPedidos>(() =>
     location.view === "Preventa"
       ? "preventa"
-      : location.view === "Catálogo online"
+      : location.view === "Tienda online"
         ? "catalogo"
         : "pedidos",
   );
@@ -789,7 +793,7 @@ export function WorkspaceShell({
   useEffect(() => {
     if (!pedidosJuntos) return;
     if (location.view === "Preventa") setPestanaPedidos("preventa");
-    else if (location.view === "Catálogo online") setPestanaPedidos("catalogo");
+    else if (location.view === "Tienda online") setPestanaPedidos("catalogo");
   }, [pedidosJuntos, location.view]);
   useEffect(() => {
     if (view !== "Pedidos" || pestanaPedidos !== "preventa")
@@ -816,14 +820,14 @@ export function WorkspaceShell({
     preciosContados.clave === claveDePrecios ? preciosContados : SIN_REVISAR;
   const menuDePedidosCatalogo: View = pedidosJuntos
     ? "Pedidos"
-    : "Catálogo online";
+    : "Tienda online";
   const verPedidosCatalogo = () => {
     pedidosCatalogo.cerrarLlegada();
     if (pedidosJuntos) {
       setPestanaPedidos("pedidos");
       setPage("Pedidos");
     } else {
-      setPage("Catálogo online");
+      setPage("Tienda online");
       window.dispatchEvent(new Event(EVENTO_VER_PEDIDOS));
     }
   };
@@ -843,7 +847,7 @@ export function WorkspaceShell({
     if (pedidosJuntos) {
       setPestanaPedidos("catalogo");
       setPage("Pedidos");
-    } else setPage("Catálogo online");
+    } else setPage("Tienda online");
   };
   const { administrationTab, organizationTab, salesScreen } = location;
   useLayoutEffect(() => {
@@ -1779,7 +1783,7 @@ export function WorkspaceShell({
   const tesoreria = puedeVer("Tesorería");
   const contabilidad = puedeVer("Contabilidad");
   const administracion = puedeVer("Administración");
-  const mensajes = enElMenu("Catálogo online") && puedeVerMensajes;
+  const mensajes = enElMenu("Tienda online") && puedeVerMensajes;
   const pedidos = puedeVer("Pedidos") && accesoPedidos.verPedidos;
   const preventa = enElMenu("Preventa");
   useEffect(() => {
@@ -2232,7 +2236,7 @@ export function WorkspaceShell({
         <header
           ref={sidebar.header}
           data-sidebar={sidebar.expanded ? "expanded" : "collapsed"}
-          className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Catálogo online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Mascotas" || view === "Trabajos" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Tesorería" || view === "Contabilidad" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
+          className={`workspace-header ${view === "Productos" ? "workspace-products-header" : ""} ${view === "Listas de precios" || view === "Ofertas" || view === "Tienda online" || view === "Preventa" || view === "Pedidos" || view === "Clientes" || view === "Mascotas" || view === "Trabajos" || view === "Proveedores" || view === "Compras" || view === "Inventario" || view === "Productos" || view === "Inicio" || view === "Ventas" || view === "Caja" || view === "Cuentas corrientes" || view === "Tesorería" || view === "Contabilidad" || view === "Categorías y laboratorios" || view === "Transferencias" || view === "Administración" || view === "Organización" ? "workspace-sales-header" : ""} flex h-[82px] items-center justify-between border-b border-slate-200 bg-white px-6`}
         >
           <div className="flex h-full items-center gap-3">
             {/* La marca es la parte de arriba del menú lateral: mismo ancho y
@@ -2260,7 +2264,7 @@ export function WorkspaceShell({
             {(view === "Compras" ||
               view === "Listas de precios" ||
               view === "Ofertas" ||
-              view === "Catálogo online" ||
+              view === "Tienda online" ||
               view === "Preventa" ||
               view === "Pedidos" ||
               view === "Clientes" ||
@@ -2294,7 +2298,7 @@ export function WorkspaceShell({
                   <Tags size={22} aria-hidden />
                 ) : view === "Ofertas" ? (
                   <BadgePercent size={22} aria-hidden />
-                ) : view === "Catálogo online" ? (
+                ) : view === "Tienda online" ? (
                   <Store size={22} aria-hidden />
                 ) : view === "Preventa" ? (
                   <Route size={22} aria-hidden />
@@ -2730,7 +2734,7 @@ export function WorkspaceShell({
             </nav>
           </NavigationRail>
           <section
-            className={`workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-3 ${view === "Transferencias" || view === "Catálogo online" || view === "Pedidos" ? "flex flex-col" : ""}`}
+            className={`workspace-content min-w-0 bg-fondo p-4 lg:px-7 lg:py-3 ${view === "Transferencias" || view === "Tienda online" || view === "Pedidos" ? "flex flex-col" : ""}`}
           >
             {accessToken &&
             organizationId &&
@@ -2744,7 +2748,7 @@ export function WorkspaceShell({
             {view !== "Ventas" &&
               view !== "Listas de precios" &&
               view !== "Ofertas" &&
-              view !== "Catálogo online" &&
+              view !== "Tienda online" &&
               view !== "Preventa" &&
               view !== "Caja" &&
               view !== "Cuentas corrientes" &&
@@ -2915,7 +2919,7 @@ export function WorkspaceShell({
                 />
               </Contencion>
             ) : null}
-            {ready && view === "Catálogo online" ? (
+            {ready && view === "Tienda online" ? (
               <Contencion clave={`${organizationId}:${branchId}`}>
                 <CatalogoOnlineWorkspace
                   key={`catalogo:${organizationId}`}
@@ -7478,6 +7482,10 @@ function Sales({
       );
     if (amountMinor === undefined || amountMinor <= 0)
       return reportPayment("Indicá un importe válido para el pago.");
+    if (method === "MERCADO_PAGO" && amountMinor < MINIMO_QR_MINOR)
+      return reportPayment(
+        `Mercado Pago cobra con QR desde $${MINIMO_QR_MINOR / 100}. Elegí otro medio de pago.`,
+      );
     if (
       method === "ACCOUNT" &&
       (!cuentaDeLaVenta?.creditEnabled ||
@@ -9623,7 +9631,9 @@ function Sales({
           }}
         />
       ) : null}
-      {checkoutOpen && !resumeNeeded ? (
+      {/* Una sola ventana por vez (SISTEMA-218): el QR y las opciones de la
+          factura ocupan el lugar del cobro, que vuelve como estaba. */}
+      {checkoutOpen && !resumeNeeded && !cobroMp && !fiscalSettingsOpen ? (
         <SaleCheckoutDialog
           // El resto de un trabajo se puede dejar a cuenta sin ese permiso.
           sinCuentaCorriente={!permisosVenta.fiado && !trabajoEnVenta}
@@ -9823,7 +9833,7 @@ function Sales({
 /** Origen en texto, para el CSV del historial (SISTEMA-129). */
 const NOMBRE_ORIGEN = {
   MOSTRADOR: "Mostrador",
-  CATALOGO: "Catálogo online",
+  CATALOGO: "Tienda online",
   PREVENTA: "Preventa",
   // Cobrada en el mostrador sin internet; se envió al volver la conexión.
   SIN_CONEXION: "Mostrador (sin internet)",
@@ -9837,7 +9847,7 @@ function OrigenDeVenta({ origen }: { origen?: Sale["origen"] }) {
   const tipo = origen?.tipo ?? "MOSTRADOR";
   const { texto, Icono } = {
     MOSTRADOR: { texto: "Mostrador", Icono: ShoppingCart },
-    CATALOGO: { texto: "Catálogo online", Icono: Store },
+    CATALOGO: { texto: "Tienda online", Icono: Store },
     PREVENTA: { texto: "Preventa", Icono: Route },
     SIN_CONEXION: { texto: "Mostrador", Icono: ShoppingCart },
   }[tipo];

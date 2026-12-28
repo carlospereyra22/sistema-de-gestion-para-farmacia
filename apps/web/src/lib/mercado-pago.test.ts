@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ConfiguracionMp } from "./mercado-pago-api";
 import {
   anotarFarmacia,
+  completarConElPunto,
   comprobanteDelCobro,
   faltaEnUbicacion,
   opcionParecida,
@@ -89,6 +90,55 @@ describe("datos del cobro", () => {
     expect(opcionParecida(opciones, "CABA")).toBe("Capital Federal");
     expect(opcionParecida(opciones, "Otra")).toBeUndefined();
     expect(opcionParecida(opciones, "")).toBeUndefined();
+  });
+
+  it("completa el alta con el punto y queda lista (SISTEMA-218)", () => {
+    const punto = { latitud: -27.37, longitud: -55.9 };
+    const mapa = {
+      provincia: "Misiones",
+      ciudad: "Posadas",
+      calle: "Bolívar",
+      numero: "2025",
+    };
+    const lista = completarConElPunto(punto, mapa, "");
+    expect(lista).toEqual({ ...punto, ...mapa });
+    expect(faltaEnUbicacion(lista)).toBeUndefined();
+    // Sin altura en el mapa no traba: queda sin número.
+    const sinAltura = completarConElPunto(punto, { ...mapa, numero: "" }, "");
+    expect(sinAltura.numero).toBe("S/N");
+    expect(faltaEnUbicacion(sinAltura)).toBeUndefined();
+  });
+
+  it("en la calle de la sucursal vale el número cargado, no el del vecino", () => {
+    const mapa = {
+      provincia: "Misiones",
+      ciudad: "Posadas",
+      calle: "Avenida San Martín",
+      numero: "1240",
+    };
+    expect(completarConElPunto({}, mapa, "Av. San Martín 1234")).toMatchObject({
+      calle: "Av. San Martín",
+      numero: "1234",
+    });
+    expect(completarConElPunto({}, mapa, "Junín 55")).toMatchObject({
+      calle: "Avenida San Martín",
+      numero: "1240",
+    });
+  });
+
+  it("lo que no se encontró deja lo que estaba", () => {
+    const antes = {
+      provincia: "Misiones",
+      ciudad: "Posadas",
+      calle: "Junín",
+      numero: "55",
+    };
+    const nada = { provincia: null, ciudad: null, calle: "", numero: "" };
+    expect(completarConElPunto(antes, nada, "")).toEqual(antes);
+    // Una ciudad de otra provincia no sirve: se elige.
+    expect(
+      completarConElPunto(antes, { ...nada, provincia: "Chaco" }, "").ciudad,
+    ).toBeUndefined();
   });
 
   it("separa la calle del número", () => {

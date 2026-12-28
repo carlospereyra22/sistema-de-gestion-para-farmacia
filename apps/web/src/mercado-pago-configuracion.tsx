@@ -1,5 +1,5 @@
 import { Espera } from "./espera";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -31,6 +31,7 @@ import {
 } from "./lib/mercado-pago-api";
 import {
   anotarFarmacia,
+  completarConElPunto,
   faltaEnUbicacion,
   opcionParecida,
   pasosMp,
@@ -46,6 +47,9 @@ import { useRecordado } from "./lib/recordado";
 
 // Con el mapa y Leaflet: se baja sólo al dar de alta una sucursal.
 const Mapa = lazy(() => import("./preventa-mapa"));
+
+/** Con más error que esto (una cuadra), la dirección puede ser la de otro. */
+const PRECISION_METROS = 100;
 
 const mensajeDe = (causa: unknown) =>
   causa instanceof Error ? causa.message : "No se pudo completar.";
@@ -293,7 +297,7 @@ export function MercadoPagoConfiguracion({
         Mercado Pago
       </h2>
       <p className="mt-1 text-sm text-slate-500">
-        Cobrá en Ventas con un QR por el importe exacto y en el catálogo online
+        Cobrá en Ventas con un QR por el importe exacto y en la tienda online
         con tarjeta o con la cuenta de Mercado Pago. La plata entra en la cuenta
         de la empresa y la venta se registra sola.
       </p>
@@ -372,8 +376,8 @@ export function MercadoPagoConfiguracion({
                     habilitar,
                   ),
                 habilitar
-                  ? "La cuenta ya puede cobrar en el catálogo online."
-                  : "El catálogo online ya no cobra con esta cuenta. Los pagos en curso terminan igual.",
+                  ? "La cuenta ya puede cobrar en la tienda online."
+                  : "La tienda online ya no cobra con esta cuenta. Los pagos en curso terminan igual.",
               )
             }
             onProbar={async () => {
@@ -599,16 +603,16 @@ function CatalogoConMercadoPago({
     : conexion.estado === "REVINCULAR"
       ? "Mercado Pago pide volver a conectar la cuenta."
       : conexion.catalogo
-        ? "Cobra con tarjeta y con Mercado Pago en el catálogo. Elegí qué ofrecer en Catálogo online → Formas de pago."
-        : "Apagado: el catálogo no cobra con esta cuenta.";
+        ? "Cobra con tarjeta y con Mercado Pago en la tienda. Elegí qué ofrecer en Tienda online → Formas de pago."
+        : "Apagado: la tienda no cobra con esta cuenta.";
   return (
     <>
-      <h3 className="mt-5 font-semibold">Catálogo online</h3>
+      <h3 className="mt-5 font-semibold">Tienda online</h3>
       <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 px-4 py-3">
         <Store size={17} aria-hidden className="shrink-0 text-teal-700" />
         <div className="min-w-0 flex-1 basis-40">
           <p className="text-sm font-semibold text-slate-800">
-            Habilitar en el catálogo
+            Habilitar en la tienda online
           </p>
           <p
             className={`text-xs ${conexion.catalogo && conexion.conClavePublica ? "text-emerald-700" : "text-slate-500"}`}
@@ -631,7 +635,7 @@ function CatalogoConMercadoPago({
           type="button"
           role="switch"
           aria-checked={conexion.catalogo}
-          aria-label="Habilitar Mercado Pago en el catálogo online"
+          aria-label="Habilitar Mercado Pago en la tienda online"
           disabled={
             ocupado || (!conexion.catalogo && !conexion.conClavePublica)
           }
@@ -722,22 +726,76 @@ function AltaDeSucursal({
         : [],
     [latitud, longitud, sucursal.id, sucursal.name],
   );
-  const [errorUbicacion, setErrorUbicacion] = useState("");
-  const usarMiUbicacion = () =>
+  const [avisoUbicacion, setAvisoUbicacion] = useState("");
+  const [buscando, setBuscando] = useState(false);
+  // Lo escrito a mano no lo pisa un toque en el mapa; el botón completa todo.
+  const [aMano, setAMano] = useState(() =>
+    Boolean(ubicacion.calle && ubicacion.numero),
+  );
+  const pedido = useRef(0);
+  useEffect(
+    () => () => {
+      pedido.current += 1;
+    },
+    [],
+  );
+  const completar = async (
+    punto: { latitud: number; longitud: number },
+    { todo, aviso }: { todo: boolean; aviso: string },
+  ) => {
+    cambiar(punto);
+    setAvisoUbicacion(aviso);
+    // Un pedido anterior que todavía no contestó ya no cuenta.
+    const este = ++pedido.current;
+    if (!todo && aMano) return setBuscando(false);
+    setBuscando(true);
+    const direccion = await mercadoPagoApi
+      .direccion(token, organizationId, punto)
+      .then((respuesta) => respuesta.direccion)
+      .catch(() => null);
+    if (pedido.current !== este) return;
+    setBuscando(false);
+    if (!direccion?.calle)
+      setAvisoUbicacion("No encontramos la dirección: escribila a mano.");
+    if (!direccion) return;
+    setAMano(false);
+    setUbicacion((actual) =>
+      completarConElPunto(actual, direccion, sucursal.address),
+    );
+  };
+  const usarMiUbicacion = () => {
+    const este = ++pedido.current;
+    const sinUbicacion = () => {
+      if (pedido.current !== este) return;
+      setBuscando(false);
+      setAvisoUbicacion(
+        "El navegador no dio la ubicación. Tocá el local en el mapa y se completa solo.",
+      );
+    };
+    if (!navigator.geolocation) return sinUbicacion();
+    setBuscando(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        setErrorUbicacion("");
-        cambiar({
-          latitud: Number(coords.latitude.toFixed(6)),
-          longitud: Number(coords.longitude.toFixed(6)),
-        });
+        if (pedido.current !== este) return;
+        void completar(
+          {
+            latitud: Number(coords.latitude.toFixed(6)),
+            longitud: Number(coords.longitude.toFixed(6)),
+          },
+          {
+            todo: true,
+            // Una PC sin GPS ni wifi da la ubicación de su proveedor de internet.
+            aviso:
+              coords.accuracy > PRECISION_METROS
+                ? "La ubicación de esta PC es aproximada. Si el local no está ahí, tocalo en el mapa y se corrige solo."
+                : "",
+          },
+        );
       },
-      () =>
-        setErrorUbicacion(
-          "El navegador no dio la ubicación. Marcá el local en el mapa.",
-        ),
+      sinUbicacion,
       { enableHighAccuracy: true, timeout: 10_000 },
     );
+  };
   const campo =
     "mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-50";
   return (
@@ -749,7 +807,9 @@ function AltaDeSucursal({
       onCerrar={onCerrar}
       pie={
         <>
-          <span className="mr-auto text-sm text-slate-500">{falta}</span>
+          <span aria-live="polite" className="mr-auto text-sm text-slate-500">
+            {buscando ? "Buscando la dirección…" : falta}
+          </span>
           <Boton
             icono={<X size={15} aria-hidden />}
             tecla="Esc"
@@ -761,7 +821,7 @@ function AltaDeSucursal({
           <Boton
             variante="primario"
             icono={<Save size={15} aria-hidden />}
-            disabled={ocupado || Boolean(falta)}
+            disabled={ocupado || buscando || Boolean(falta)}
             onClick={() => onGuardar(ubicacion as UbicacionMp)}
           >
             {ocupado ? "Activando…" : "Activar cobro con QR"}
@@ -825,7 +885,10 @@ function AltaDeSucursal({
             value={ubicacion.calle ?? ""}
             maxLength={120}
             disabled={ocupado}
-            onChange={(event) => cambiar({ calle: event.target.value })}
+            onChange={(event) => {
+              setAMano(true);
+              cambiar({ calle: event.target.value });
+            }}
           />
         </label>
         <label className="text-sm">
@@ -835,7 +898,10 @@ function AltaDeSucursal({
             value={ubicacion.numero ?? ""}
             maxLength={20}
             disabled={ocupado}
-            onChange={(event) => cambiar({ numero: event.target.value })}
+            onChange={(event) => {
+              setAMano(true);
+              cambiar({ numero: event.target.value });
+            }}
           />
         </label>
       </div>
@@ -843,15 +909,15 @@ function AltaDeSucursal({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm">
             Tocá el mapa donde está el local
-            {errorUbicacion ? (
-              <span className="block text-xs text-amber-800">
-                {errorUbicacion}
+            {avisoUbicacion ? (
+              <span role="status" className="block text-xs text-amber-800">
+                {avisoUbicacion}
               </span>
             ) : null}
           </p>
           <Boton
             icono={<LocateFixed size={15} aria-hidden />}
-            disabled={ocupado}
+            disabled={ocupado || buscando}
             onClick={usarMiUbicacion}
           >
             Estoy en el local
@@ -867,7 +933,10 @@ function AltaDeSucursal({
           <Mapa
             puntos={punto}
             onTocarMapa={({ latitude, longitude }) =>
-              cambiar({ latitud: latitude, longitud: longitude })
+              void completar(
+                { latitud: latitude, longitud: longitude },
+                { todo: false, aviso: "" },
+              )
             }
           />
         </Suspense>

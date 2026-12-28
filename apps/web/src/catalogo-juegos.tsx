@@ -288,9 +288,9 @@ export function CatalogoJuegos({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-slate-800">
-                  Mostrar los juegos en el catálogo{" "}
-                  <Ayuda titulo="Mostrar los juegos en el catálogo">
-                    Prende o apaga todo el apartado Juegos del catálogo, sin
+                  Mostrar los juegos en la tienda{" "}
+                  <Ayuda titulo="Mostrar los juegos en la tienda">
+                    Prende o apaga todo el apartado Juegos de la tienda, sin
                     tocar cada juego. Apagado, los clientes no lo ven ni pueden
                     jugar; los premios que ya ganaron se siguen entregando acá.
                   </Ayuda>
@@ -305,7 +305,7 @@ export function CatalogoJuegos({
                 type="button"
                 role="switch"
                 aria-checked={panel.configuracion.juegosVisibles}
-                aria-label="Mostrar los juegos en el catálogo"
+                aria-label="Mostrar los juegos en la tienda"
                 disabled={!canConfigure}
                 onClick={async () => {
                   const visible = !panel.configuracion.juegosVisibles;
@@ -317,7 +317,7 @@ export function CatalogoJuegos({
                     );
                     setAviso(
                       visible
-                        ? "Los juegos se ven en el catálogo."
+                        ? "Los juegos se ven en la tienda."
                         : "Los juegos quedaron ocultos.",
                     );
                   } catch (causa) {
@@ -393,7 +393,7 @@ function ListaDeJuegos({
         <div>
           <h2 className="text-base font-semibold text-slate-800">Juegos</h2>
           <p className="text-xs text-slate-500">
-            El cliente los ve en el catálogo y juega con tickets o puntos. El
+            El cliente los ve en la tienda y juega con tickets o puntos. El
             sorteo lo hace el sistema con las probabilidades que cargues.
           </p>
         </div>
@@ -621,8 +621,8 @@ function ComoSeGananTickets({
         onChange={(valor) => poner({ farmacia: valor })}
       />
       <Interruptor
-        label="Pedidos del catálogo"
-        ayuda="Los pedidos del catálogo online suman tickets cuando se entregan y se registra su venta."
+        label="Pedidos de la tienda"
+        ayuda="Los pedidos de la tienda online suman tickets cuando se entregan y se registra su venta."
         hint="Cuando el pedido se entrega y se registra la venta."
         checked={catalogo}
         onChange={(valor) => poner({ catalogo: valor })}
@@ -1073,7 +1073,7 @@ function EditorDeJuego({
             <span className="flex items-center gap-1.5">
               Nombre que ve el cliente
               <Ayuda titulo="Nombre que ve el cliente">
-                El título del juego en el catálogo. Ej.: «Ruleta de verano».
+                El título del juego en la tienda. Ej.: «Ruleta de verano».
               </Ayuda>
             </span>
             <input
@@ -1109,8 +1109,8 @@ function EditorDeJuego({
             <span className="flex items-center gap-1.5">
               Descripción (opcional)
               <Ayuda titulo="Descripción (opcional)">
-                Una frase corta que aparece debajo del nombre en el catálogo.
-                Ej.: «Jugá con tus tickets y ganá descuentos».
+                Una frase corta que aparece debajo del nombre en la tienda. Ej.:
+                «Jugá con tus tickets y ganá descuentos».
               </Ayuda>
             </span>
             <input
@@ -1126,8 +1126,8 @@ function EditorDeJuego({
           <div>
             <Interruptor
               label="Activo"
-              hint="Apagado no se ve en el catálogo."
-              ayuda="Si está apagado, el juego no aparece en el catálogo y nadie puede jugarlo. No se borra nada: lo podés prender cuando quieras."
+              hint="Apagado no se ve en la tienda."
+              ayuda="Si está apagado, el juego no aparece en la tienda y nadie puede jugarlo. No se borra nada: lo podés prender cuando quieras."
               checked={b.activo}
               onChange={(activo) => cambiar({ activo })}
             />
@@ -1160,9 +1160,9 @@ function EditorDeJuego({
               hint={
                 puntosEnCatalogo
                   ? "Se descuentan del saldo de puntos del cliente."
-                  : "Los puntos no están activos en el catálogo: no se va a poder."
+                  : "Los puntos no están activos en la tienda: no se va a poder."
               }
-              ayuda="El cliente paga la jugada con los puntos del programa de puntos (los que suma con sus compras). Hace falta tener los puntos activos en el catálogo."
+              ayuda="El cliente paga la jugada con los puntos del programa de puntos (los que suma con sus compras). Hace falta tener los puntos activos en la tienda."
               checked={b.conPuntos}
               onChange={(conPuntos) => cambiar({ conPuntos })}
             />

@@ -26,8 +26,8 @@ export function DescripcionDelProducto({
         Descripción del producto
       </label>
       <p id={`${id}-ayuda`} className="mt-1 text-xs text-slate-500">
-        Opcional. Se lee al tocar la foto, en Productos, en Ventas y en el
-        catálogo online: también la ven tus clientes.
+        Opcional. Se lee al tocar la foto, en Productos, en Ventas y en la
+        tienda online: también la ven tus clientes.
       </p>
       <textarea
         id={id}

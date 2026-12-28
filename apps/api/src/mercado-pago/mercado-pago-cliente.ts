@@ -190,7 +190,7 @@ export class MercadoPagoCliente {
       : [];
     if (respuesta.status < 500)
       this.registro.warn(
-        `Mercado Pago ${respuesta.status} en ${ruta.split("?")[0]}: ${error?.code ?? String(datos.error ?? "error")} ${detalles.join(" | ")}`.slice(
+        `Mercado Pago ${respuesta.status} en ${ruta.split("?")[0]}: ${error?.code ?? String(datos.error ?? "error")} ${[error?.message ?? causa?.description ?? datos.message, ...detalles].filter(Boolean).join(" | ")}`.slice(
           0,
           1000,
         ),

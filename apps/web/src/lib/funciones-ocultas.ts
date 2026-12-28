@@ -2,9 +2,9 @@
 // pantalla no las muestra hasta que se prendan acá.
 
 /**
- * Buscar un CUIT en el padrón de ARCA al cargar un cliente, y la pestaña
- * "ARCA" del panel de plataforma para cargar el certificado de Farmatec
- * (SISTEMA-70). Pendiente: probarlo con el certificado de Farmatec autorizado
- * para ws_sr_constancia_inscripcion. Ver docs/CUSTOMERS.md.
+ * La pestaña "ARCA" del panel de plataforma, para cargar un certificado de
+ * Farmatec sólo para el padrón (SISTEMA-70). El botón «Buscar en ARCA» de
+ * Clientes ya no depende de esto: se muestra donde ARCA está configurado
+ * (SISTEMA-218). Ver docs/CUSTOMERS.md.
  */
 export const BUSQUEDA_ARCA = false;

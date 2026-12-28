@@ -167,7 +167,7 @@ export function CatalogoSucursales({
       setModo(datos.modo);
       setSucursales(datos.sucursales);
       setGuardada(firma(datos.modo, datos.sucursales));
-      onGuardado("Sucursales del catálogo guardadas.");
+      onGuardado("Sucursales de la tienda guardadas.");
     } catch (causa) {
       onError(causa instanceof Error ? causa.message : String(causa));
     } finally {
@@ -187,7 +187,7 @@ export function CatalogoSucursales({
         </span>
         <div>
           <h3 className="text-base font-semibold text-slate-800">
-            Sucursales del catálogo
+            Sucursales de la tienda
           </h3>
           <p className="text-sm text-slate-500">
             De dónde sale el stock que ven los clientes y a qué sucursal llegan
@@ -303,7 +303,7 @@ function TarjetaSucursal({
         <Boton
           icono={<MapPin size={15} aria-hidden />}
           onClick={onUbicar}
-          ayuda="Nombre, dirección y teléfono de la sucursal, y dónde está en el mapa: con eso el catálogo sabe cuál queda más cerca de cada cliente."
+          ayuda="Nombre, dirección y teléfono de la sucursal, y dónde está en el mapa: con eso la tienda sabe cuál queda más cerca de cada cliente."
         >
           {ubicada ? "Datos y ubicación" : "Marcar en el mapa"}
         </Boton>
@@ -316,7 +316,7 @@ function TarjetaSucursal({
       ) : null}
       <div>
         <Interruptor
-          label="En el catálogo"
+          label="En la tienda"
           hint="Apagada, los clientes no la ven ni le pueden pedir."
           checked={sucursal.enabled}
           onChange={(enabled) => onCambiar({ enabled })}
@@ -544,7 +544,7 @@ function UbicacionDeLaSucursal({
   return (
     <VentanaPopup
       titulo={`Sucursal ${datos.nombre || sucursal.nombre}`}
-      subtitulo="Sus datos los ven los clientes. Con el punto del mapa el catálogo calcula qué sucursal queda más cerca y hasta dónde llega el envío."
+      subtitulo="Sus datos los ven los clientes. Con el punto del mapa la tienda calcula qué sucursal queda más cerca y hasta dónde llega el envío."
       icono={<MapPin size={20} aria-hidden />}
       onCerrar={onCerrar}
       pie={

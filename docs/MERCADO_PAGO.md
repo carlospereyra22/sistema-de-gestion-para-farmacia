@@ -15,6 +15,9 @@ quedan para después, sobre esta misma base.
    quien administra la farmacia, con su cuenta) y «Activar cobro con QR» en cada
    sucursal. Mercado Pago exige la ubicación: provincia y ciudad salen de **su** lista (en
    Capital, el barrio) y el punto se marca en el mapa.
+   **«Estoy en el local»** toma la ubicación del navegador y completa provincia, ciudad,
+   calle y número: queda sólo «Activar cobro con QR» (SISTEMA-218). Tocar el mapa hace lo
+   mismo, sin pisar una calle y un número ya escritos.
 3. **Ventas → Cobrar venta → Mercado Pago** (tecla 5) → «Confirmar y mostrar QR».
 
 ## Reglas
@@ -30,6 +33,11 @@ quedan para después, sobre esta misma base.
 - **Comprobante**: al elegir Mercado Pago se marca **Factura** sola, aunque la sucursal haya elegido empezar con comprobante interno; quien cobra la puede
   cambiar y vale para esa venta. Con los demás medios no cambia, y sin facturación
   configurada sigue el comprobante interno. Primero se cobra y después va a ARCA.
+- **Una sola ventana** (SISTEMA-218): el QR y los datos de la factura ocupan el lugar de
+  «Cobrar venta», no se abren encima. Al cancelar vuelve como estaba.
+- **Desde $15** (`MINIMO_QR_MINOR`): Mercado Pago no acepta menos en un QR. Se avisa antes
+  de pedirlo, en la web y en la API. Los rechazos de Mercado Pago, que llegan en inglés, se
+  muestran en palabras (`rechazoEnPalabras`); el texto original queda en el registro.
 - El QR dura 5 minutos. Cancelarlo lo anula en Mercado Pago; si el cliente pagó en ese
   instante, gana el pago y la venta sigue.
 - **Nunca se pierde un pago**: si la PC se cierra o la venta no se puede registrar, queda en
@@ -94,8 +102,10 @@ mezclan ni se confunden con cobros sin venta. Detalle en `PAGOS_ONLINE.md`.
 | `MP_REDIRECT_URI`   | `https://<la web>/mercado-pago/vuelta`, igual que en el panel |
 | `MP_WEBHOOK_SECRET` | Clave de firma de los avisos                                  |
 
-Van en `/etc/gestion-api/environment` y `/etc/gestion-preprod/environment`. **Una aplicación
-para test y otra para producción**: cada una tiene una sola dirección de vuelta. En el
+Van en `/etc/gestion-api/environment` y `/etc/gestion-preprod/environment`. **La
+misma aplicación sirve para test y producción** (comprobado el 28/12/2026): en el panel se
+cargan las dos direcciones de vuelta, la de test y
+`https://farmatec.cosmostec.com.ar/mercado-pago/vuelta`. En el
 panel: PKCE activado, avisos del evento «Order» a
 `https://<la web>/api/v1/mercado-pago/avisos`.
 
@@ -150,7 +160,21 @@ el sitio: en esa misma pestaña se cambia `https://farmatec.example.com` por
   el cliente ve el motivo traducido (`motivoParaElCliente`) y el detalle queda en el
   registro de la API.
 
+## La dirección del local (SISTEMA-218)
+
+`GET organizations/:org/mercado-pago/direccion?latitud=&longitud=` pasa un punto a una
+dirección con OpenStreetMap, con el mismo buscador del catálogo (`DireccionesModule`: una
+sola cola, un pedido por segundo). La provincia sale del código ISO y la ciudad tiene que
+estar en la lista de Mercado Pago: si no está, queda para elegir.
+
+- Si la calle es la que tiene cargada la sucursal, vale su número y no el del mapa, que
+  puede ser el del vecino.
+- Si el mapa no tiene la altura, va `S/N` y se puede corregir.
+- Una PC sin GPS ni wifi da la ubicación de su proveedor de internet: con más de 100 m de
+  error se completa igual y se avisa que la revisen.
+
 ## Sin verificar
 
+- Que Mercado Pago acepte `S/N` como número al activar una sucursal.
 - La firma de los avisos contra el Mercado Pago real: necesita HTTPS, se prueba en test.
 - Un pago con la app de un banco (interoperable) y con tarjeta de crédito.

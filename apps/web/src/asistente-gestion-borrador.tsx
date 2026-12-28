@@ -527,7 +527,7 @@ function ConfirmarOferta({
   return (
     <Ventana
       titulo={tituloDelBorrador(borrador)}
-      subtitulo="Cambia el estado de la oferta para pedidos y catálogo."
+      subtitulo="Cambia el estado de la oferta para pedidos y tienda."
       icono={<BadgePercent size={20} />}
       enviando={enviando}
       error={error}

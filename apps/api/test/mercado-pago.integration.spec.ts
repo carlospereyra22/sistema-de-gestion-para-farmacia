@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 
+import { BuscadorDeDirecciones } from "../src/catalogo-online/direcciones";
 import { MercadoPagoCobrosService } from "../src/mercado-pago/cobros.service";
 import { MercadoPagoConexionService } from "../src/mercado-pago/conexion.service";
 import { MercadoPagoDevolucionesService } from "../src/mercado-pago/devoluciones.service";
@@ -257,6 +258,55 @@ describe("Mercado Pago en Ventas (esquema aislado)", () => {
       stock,
     };
   }
+
+  it("completa la dirección del local con un punto del mapa", async () => {
+    const f = await farmacia();
+    const pedidos: string[] = [];
+    http.app.get(BuscadorDeDirecciones).usarPedido(async (url) => {
+      pedidos.push(url);
+      return Response.json({
+        address: {
+          house_number: "2025",
+          road: "Bolívar",
+          city: "Municipio de Posadas",
+          "ISO3166-2-lvl4": "AR-N",
+        },
+      });
+    });
+    const ruta = `/organizations/${f.org.id}/mercado-pago/direccion`;
+    const r = await f.pedir<{ direccion: object }>(
+      `${ruta}?latitud=-27.3671&longitud=-55.8961`,
+    );
+    expect(r.status).toBe(200);
+    expect(r.datos.direccion).toMatchObject({
+      provincia: "Misiones",
+      calle: "Bolívar",
+      numero: "2025",
+    });
+    expect(pedidos).toHaveLength(1);
+    expect((await f.pedir(`${ruta}?latitud=200&longitud=0`)).status).toBe(400);
+    expect(pedidos).toHaveLength(1);
+  });
+
+  it("menos del mínimo de Mercado Pago avisa claro y no pide nada (SISTEMA-218)", async () => {
+    const f = await farmacia();
+    const antes = mp.creadas;
+    const { status, datos } = await f.pedir<{ message: string }>(
+      `${f.base}/mercado-pago/cobros`,
+      { requestId: randomUUID(), venta: f.venta(1499) },
+    );
+    expect(status).toBe(400);
+    expect(datos.message).toBe(
+      "Mercado Pago cobra con QR desde $15. Elegí otro medio de pago.",
+    );
+    expect(mp.creadas).toBe(antes);
+    expect(
+      await http.db.mercadoPagoCobro.count({
+        where: { organizationId: f.org.id },
+      }),
+    ).toBe(0);
+    expect((await f.cobrar(f.venta(1500))).datos.estado).toBe("PENDIENTE");
+  });
 
   it("cobra con QR y la venta sólo se registra cuando está acreditado", async () => {
     const f = await farmacia();

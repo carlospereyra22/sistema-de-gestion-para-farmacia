@@ -24,6 +24,7 @@ export function VentanaPopup({
   icono,
   ancho = "820px",
   ocupado = false,
+  desenfocado = false,
   onCerrar,
   pie,
   children,
@@ -33,6 +34,8 @@ export function VentanaPopup({
   icono: ReactNode;
   ancho?: keyof typeof ANCHOS;
   ocupado?: boolean;
+  /** Fondo borroso, como el del cobro de Ventas: al reemplazarlo no cambia. */
+  desenfocado?: boolean;
   onCerrar: () => void;
   pie: ReactNode;
   children: ReactNode;
@@ -60,7 +63,7 @@ export function VentanaPopup({
       onKeyDown={(event) => {
         if (event.key === "Escape") event.stopPropagation();
       }}
-      className={`m-auto ${ANCHOS[ancho]} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl outline-none backdrop:bg-velo/35`}
+      className={`m-auto ${ANCHOS[ancho]} overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-xl outline-none backdrop:bg-velo/35 ${desenfocado ? "backdrop:backdrop-blur-sm" : ""}`}
     >
       <div className="flex max-h-[calc(90dvh-2px)] flex-col">
         <header className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-4">

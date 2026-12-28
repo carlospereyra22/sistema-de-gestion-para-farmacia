@@ -1587,7 +1587,7 @@ export class SalesService {
       throw new BadRequestException("Ingresá una cantidad de puntos válida.");
     if ((puntosACanjear || input.catalogOrderId) && !input.customerId)
       throw new BadRequestException(
-        "Para usar puntos o vender un pedido del catálogo elegí el cliente.",
+        "Para usar puntos o vender un pedido de la tienda elegí el cliente.",
       );
     if (puntosACanjear && !this.puntos)
       throw new BadRequestException("Los puntos no están disponibles.");
@@ -1772,7 +1772,7 @@ export class SalesService {
             });
             if (!pedido)
               throw new BadRequestException(
-                "El pedido del catálogo no está disponible para vender a este cliente.",
+                "El pedido de la tienda no está disponible para vender a este cliente.",
               );
             if (
               await tx.sale.findFirst({
@@ -1781,7 +1781,7 @@ export class SalesService {
               })
             )
               throw new BadRequestException(
-                "Ese pedido del catálogo ya se vendió.",
+                "Ese pedido de la tienda ya se vendió.",
               );
             pedidoCatalogo = pedido.id;
           }

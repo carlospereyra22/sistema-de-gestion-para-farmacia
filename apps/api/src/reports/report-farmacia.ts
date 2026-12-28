@@ -20,7 +20,7 @@ import { changePct, divideRounded, sharePct } from "./report-math";
 
 export const CANALES: readonly { id: ReportSalesChannelId; name: string }[] = [
   { id: "COUNTER", name: "Mostrador" },
-  { id: "CATALOG", name: "Catálogo online" },
+  { id: "CATALOG", name: "Tienda online" },
   { id: "PREVENTA", name: "Preventa" },
 ];
 

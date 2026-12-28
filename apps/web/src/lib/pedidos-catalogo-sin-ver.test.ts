@@ -38,11 +38,11 @@ describe("pedidos del catálogo sin ver (SISTEMA-132)", () => {
     expect(pedidosQueLlegaron(4, [pedido(5), pedido(4)])).toEqual([pedido(5)]);
     expect(textoDeLlegada([])).toBeNull();
     expect(textoDeLlegada([pedido(5)])).toEqual({
-      titulo: "Llegó un pedido del catálogo",
+      titulo: "Llegó un pedido de la tienda",
       mensaje: expect.stringContaining("Ana Pérez"),
     });
     expect(textoDeLlegada([pedido(6, "Juan"), pedido(5)])?.titulo).toBe(
-      "Llegaron 2 pedidos del catálogo",
+      "Llegaron 2 pedidos de la tienda",
     );
   });
 });

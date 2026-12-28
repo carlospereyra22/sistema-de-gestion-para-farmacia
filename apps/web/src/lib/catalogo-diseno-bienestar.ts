@@ -305,7 +305,7 @@ export const DISENO_BIENESTAR: Omit<DisenoCatalogo, "secciones"> & {
     {
       tipo: "TEXTO",
       texto:
-        "Escribinos por el chat del catálogo: te respondemos, te asesoramos y te armamos el pedido.",
+        "Escribinos por el chat de la tienda: te respondemos, te asesoramos y te armamos el pedido.",
       alineacion: "IZQUIERDA",
       visible: true,
       grupos: [],

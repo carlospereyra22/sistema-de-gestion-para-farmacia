@@ -294,7 +294,7 @@ export function CatalogoPedidos({
       </div>
 
       <DataTable
-        label="Pedidos del catálogo online"
+        label="Pedidos de la tienda online"
         minWidthClass="min-w-225"
         columns={[
           { label: "Pedido", className: "w-40" },

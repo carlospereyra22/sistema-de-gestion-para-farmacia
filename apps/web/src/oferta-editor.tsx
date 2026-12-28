@@ -1641,10 +1641,10 @@ function VigenciaOferta({
     { valor: "POS", titulo: "Mostrador", ayuda: "Sólo en Ventas" },
     {
       valor: "CATALOG",
-      titulo: "Catálogo online",
-      ayuda: "Sólo en los pedidos del catálogo",
+      titulo: "Tienda online",
+      ayuda: "Sólo en los pedidos de la tienda",
     },
-    { valor: "BOTH", titulo: "Ambos", ayuda: "En Ventas y en el catálogo" },
+    { valor: "BOTH", titulo: "Ambos", ayuda: "En Ventas y en la tienda" },
   ];
   return (
     <div className="space-y-4">
@@ -1684,7 +1684,7 @@ function VigenciaOferta({
           </div>
           {porMedio ? (
             <p className="mt-2 text-xs text-slate-500">
-              La oferta por medio de pago vale sólo en el mostrador: el catálogo
+              La oferta por medio de pago vale sólo en el mostrador: la tienda
               no cobra.
             </p>
           ) : null}

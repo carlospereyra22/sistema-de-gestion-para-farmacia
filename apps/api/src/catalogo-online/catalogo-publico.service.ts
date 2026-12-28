@@ -396,7 +396,7 @@ export class CatalogoPublicoService {
       !catalogo.organization.active ||
       !catalogo.organization.catalogEnabled
     )
-      throw new NotFoundException("Este catálogo no está disponible.");
+      throw new NotFoundException("Esta tienda no está disponible.");
     // Con el servicio cortado o en solo lectura, el catálogo no se ofrece.
     const suscripcion = await this.prisma.organizationSubscription.findUnique({
       where: { organizationId: catalogo.organizationId },
@@ -413,7 +413,7 @@ export class CatalogoPublicoService {
       suscripcion &&
       resolveSubscriptionAccess(suscripcion, new Date()).access !== "FULL"
     )
-      throw new NotFoundException("Este catálogo no está disponible.");
+      throw new NotFoundException("Esta tienda no está disponible.");
     const sucursalesDelCatalogo = await this.sucursalesDelCatalogo(catalogo);
     const { sucursales, elegida } = sucursalesEfectivas(
       catalogo.branchMode,
@@ -603,7 +603,7 @@ export class CatalogoPublicoService {
       datos.sucursalId &&
       !catalogo.sucursalesDelCatalogo.some((s) => s.id === datos.sucursalId)
     )
-      throw new BadRequestException("Esa sucursal no está en el catálogo.");
+      throw new BadRequestException("Esa sucursal no está en la tienda.");
     const conPunto = puntoValido(datos.latitud, datos.longitud);
     await this.prisma.catalogPortalUser.update({
       where: { id: sesion.portalUserId },
@@ -1675,7 +1675,7 @@ export class CatalogoPublicoService {
         select: { id: true },
       });
       if (!producto)
-        throw new NotFoundException("Ese producto ya no está en el catálogo.");
+        throw new NotFoundException("Ese producto ya no está en la tienda.");
       await this.prisma.catalogFavorite.createMany({
         data: [
           {
@@ -1939,7 +1939,7 @@ export class CatalogoPublicoService {
 
   private exigirAcceso(catalogo: Catalogo, sesion: SesionPortal | null) {
     if (catalogo.requireLogin && !sesion)
-      throw new UnauthorizedException("Ingresá para ver el catálogo.");
+      throw new UnauthorizedException("Ingresá para ver la tienda.");
   }
 
   async exigirSesion(slug: string, cookie: unknown) {
@@ -2116,7 +2116,7 @@ export class CatalogoPublicoService {
           );
           if (!reglas || !this.puntos)
             throw new BadRequestException(
-              "Ahora no se pueden usar puntos en el catálogo.",
+              "Ahora no se pueden usar puntos en la tienda.",
             );
           await this.puntos.bloquearCliente(tx, sesion.customerId);
           const { disponible } = await this.puntos.saldoDe(
@@ -2916,8 +2916,8 @@ export class CatalogoPublicoService {
       if (!disponibles.includes(formaDePago))
         throw new BadRequestException(
           disponibles.length
-            ? `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Elegí ${listaDeFormas(disponibles)}.`
-            : `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en el catálogo. Consultale cómo pagar.`,
+            ? `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en la tienda. Elegí ${listaDeFormas(disponibles)}.`
+            : `El local no acepta ${NOMBRE_DE_FORMA[formaDePago]} en la tienda. Consultale cómo pagar.`,
         );
       // Efectivo sólo con las entregas que el local acepta (SISTEMA-182).
       if (formaDePago === "CASH" && !efectivoVale(catalogo, entrega))

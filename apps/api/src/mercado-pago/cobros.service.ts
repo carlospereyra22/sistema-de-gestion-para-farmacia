@@ -27,6 +27,7 @@ import {
   estadoDeOrden,
   importeDeMp,
   MINUTOS_QR,
+  motivoDelImporte,
   type EstadoCobro,
   type OrdenMp,
 } from "./reglas";
@@ -87,6 +88,8 @@ export class MercadoPagoCobrosService {
         "La venta no tiene un pago con Mercado Pago.",
       );
     const amountMinor = BigInt(pago.amountMinor);
+    const importeInvalido = motivoDelImporte(amountMinor);
+    if (importeInvalido) throw new BadRequestException(importeInvalido);
     const { visible, motivo, caja, farmacia } =
       await this.conexion.disponibilidad(org, branch);
     if (!visible || !caja || motivo)

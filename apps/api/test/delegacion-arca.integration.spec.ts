@@ -315,6 +315,8 @@ describe("facturar con la autorización en ARCA (API completa, esquema aislado, 
       padron: false,
     });
     expect((await norte.vinculo()).buscaEnArca).toBe(false);
+    const padron = `/organizations/${norte.id}/fiscal/padron`;
+    expect(await pedir(padron, norte.token)).toEqual({ disponible: false });
     arca.autorizarPadron(COMPUTADOR);
     expect(await pedir(`${ruta}/probar`, admin, {})).toMatchObject({
       padron: true,
@@ -326,6 +328,8 @@ describe("facturar con la autorización en ARCA (API completa, esquema aislado, 
       code: "ARCA_SIN_RESPUESTA",
     });
     arca.estado.caida = false;
+    // Lo mismo decide el botón al cargar un cliente (SISTEMA-218).
+    expect(await pedir(padron, norte.token)).toEqual({ disponible: true });
     expect(await norte.vinculo()).toMatchObject({
       buscaEnArca: true,
       sistemaDelPunto: "Factura electrónica - Monotributo - Web Services",

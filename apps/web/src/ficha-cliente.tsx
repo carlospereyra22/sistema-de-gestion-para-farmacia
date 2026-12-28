@@ -191,7 +191,7 @@ function DetalleDeVenta({
             <div className="mt-2 flex flex-wrap gap-1.5">
               {venta.catalogo ? (
                 <span className="rounded-md bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">
-                  Pedido del catálogo online
+                  Pedido de la tienda online
                 </span>
               ) : null}
               {venta.devuelta ? (
@@ -312,7 +312,7 @@ function ListaDeCompras({
                   })}
                   {venta.catalogo ? (
                     <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700">
-                      Catálogo online
+                      Tienda online
                     </span>
                   ) : null}
                   {venta.devuelta ? (
@@ -941,7 +941,7 @@ export function FichaClienteVista({
             ) : null}
             {relacion ? (
               <section
-                aria-label="Cuenta, puntos y catálogo"
+                aria-label="Cuenta, puntos y tienda"
                 className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
               >
                 {ficha.cuentaCorriente || ficha.catalogo ? (
@@ -981,7 +981,7 @@ export function FichaClienteVista({
                             aria-hidden
                             className="text-violet-600"
                           />
-                          Catálogo online
+                          Tienda online
                         </p>
                         <p className="mt-1 text-xl font-semibold text-slate-900">
                           {ficha.catalogo.pedidos}{" "}

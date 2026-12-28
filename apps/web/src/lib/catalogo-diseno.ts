@@ -425,7 +425,7 @@ export type TipoDestinoEditor =
 
 export const TIPOS_DE_DESTINO: { value: TipoDestinoEditor; label: string }[] = [
   { value: "", label: "A ningún lado" },
-  { value: "PAGINA", label: "Una página del catálogo" },
+  { value: "PAGINA", label: "Una página de la tienda" },
   { value: "OFERTAS", label: "Ofertas" },
   { value: "CATEGORY", label: "Categorías" },
   { value: "LABORATORY", label: "Laboratorios" },

@@ -332,8 +332,8 @@ export class CatalogoBannersService {
       if (existen !== ids.length)
         throw new BadRequestException(
           uno
-            ? "Esa oferta no existe, ya terminó o no es del catálogo online."
-            : "Alguna de las ofertas no existe, ya terminó o no es del catálogo online.",
+            ? "Esa oferta no existe, ya terminó o no es de la tienda online."
+            : "Alguna de las ofertas no existe, ya terminó o no es de la tienda online.",
         );
       return;
     }
@@ -382,8 +382,8 @@ export class CatalogoBannersService {
       if (existen !== ids.length)
         throw new BadRequestException(
           uno
-            ? "Ese producto no se muestra en el catálogo (está de baja o es bajo receta y no se publican)."
-            : "Alguno de los productos no se muestra en el catálogo (está de baja o es bajo receta y no se publican).",
+            ? "Ese producto no se muestra en la tienda (está de baja o es bajo receta y no se publican)."
+            : "Alguno de los productos no se muestra en la tienda (está de baja o es bajo receta y no se publican).",
         );
       return;
     }

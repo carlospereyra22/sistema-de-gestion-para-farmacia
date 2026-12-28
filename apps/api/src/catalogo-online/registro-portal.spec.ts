@@ -72,10 +72,10 @@ describe("registro del catálogo (SISTEMA-172)", () => {
     // 02:00 UTC del 20/12 todavía es 19/12 en Argentina.
     const fecha = new Date("2026-12-20T02:00:00Z");
     expect(notaDelClienteRegistrado(fecha, "EMAIL")).toBe(
-      "Se registró en el catálogo el 19/12/2026.",
+      "Se registró en la tienda el 19/12/2026.",
     );
     expect(notaDelClienteRegistrado(fecha, "GOOGLE")).toBe(
-      "Se registró en el catálogo con Google el 19/12/2026.",
+      "Se registró en la tienda con Google el 19/12/2026.",
     );
   });
 

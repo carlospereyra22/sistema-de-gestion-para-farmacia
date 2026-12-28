@@ -81,7 +81,7 @@ export function linkDelCatalogo(
   return url.toString();
 }
 
-/** Nota del cliente que se crea solo: "Se registró en el catálogo el 19/12/2026". */
+/** Nota del cliente que se crea solo: "Se registró en la tienda el 19/12/2026". */
 export function notaDelClienteRegistrado(
   fecha: Date,
   via: "EMAIL" | "GOOGLE",
@@ -93,8 +93,8 @@ export function notaDelClienteRegistrado(
     year: "numeric",
   }).format(fecha);
   return via === "GOOGLE"
-    ? `Se registró en el catálogo con Google el ${dia}.`
-    : `Se registró en el catálogo el ${dia}.`;
+    ? `Se registró en la tienda con Google el ${dia}.`
+    : `Se registró en la tienda el ${dia}.`;
 }
 
 /** Qué hacer con un ingreso con Google, según lo que ya existe. */

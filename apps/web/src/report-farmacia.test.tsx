@@ -70,7 +70,7 @@ const puntos: ReportPointsProgram = {
   expiringSoon: 120,
   byChannel: [
     { id: "POS", name: "Farmacia", earned: 1000, redeemed: 300 },
-    { id: "CATALOG", name: "Catálogo online", earned: 200, redeemed: 0 },
+    { id: "CATALOG", name: "Tienda online", earned: 200, redeemed: 0 },
   ],
   top: [
     {
@@ -134,7 +134,7 @@ describe("análisis de farmacia en Reportes (SISTEMA-137)", () => {
           },
           {
             id: "CATALOG",
-            name: "Catálogo online",
+            name: "Tienda online",
             tickets: 3,
             amountMinor: "60000",
             averageMinor: "20000",
@@ -157,7 +157,7 @@ describe("análisis de farmacia en Reportes (SISTEMA-137)", () => {
       />,
     );
     expect(html).toContain("Canales de venta");
-    expect(html).toContain("Catálogo online");
+    expect(html).toContain("Tienda online");
     expect(html).toContain("vs período anterior");
     expect(html).toContain("+25 %");
   });
@@ -358,7 +358,7 @@ describe("análisis de farmacia en Reportes (SISTEMA-137)", () => {
     expect(html).toContain("Programa de puntos");
     expect(html).toContain("Ana Pérez");
     expect(html).toContain("Vencen en 30 días");
-    expect(html).toContain("Catálogo online");
+    expect(html).toContain("Tienda online");
   });
 
   it("uso del crédito: frenados por deuda vencida y cerca del límite", () => {

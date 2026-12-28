@@ -220,7 +220,7 @@ export function DetallePedidoCatalogo({
       icono={<ShoppingBag size={20} />}
       titulo={`Pedido ${numeroDePedido(pedido.number)}`}
       marcas={<EstadoPedidoEtiqueta estado={pedido.status} para="farmacia" />}
-      subtitulo={`${fechaYHora(pedido.createdAt)} · Catálogo online`}
+      subtitulo={`${fechaYHora(pedido.createdAt)} · Tienda online`}
       onClose={onClose}
       pie={
         hecho && !paso ? (

@@ -54,6 +54,10 @@ class UbicacionDto {
   @Type(() => Number) @IsLongitude() longitud!: number;
   @IsOptional() @IsString() @MaxLength(120) referencia?: string;
 }
+class PuntoDto {
+  @Type(() => Number) @IsLatitude() latitud!: number;
+  @Type(() => Number) @IsLongitude() longitud!: number;
+}
 class ActivaDto {
   @IsBoolean() activa!: boolean;
 }
@@ -102,6 +106,15 @@ export class MercadoPagoConexionController {
     @Query("provincia") provincia: string,
   ) {
     return this.conexion.ciudades(request.auth!.sub, org, provincia);
+  }
+
+  /** La dirección del punto marcado en el mapa (SISTEMA-218). */
+  @Get("direccion") direccion(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) org: string,
+    @Query() punto: PuntoDto,
+  ) {
+    return this.conexion.direccionDelPunto(request.auth!.sub, org, punto);
   }
 
   @Post("conectar") conectar(

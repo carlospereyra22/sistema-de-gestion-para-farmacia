@@ -666,7 +666,7 @@ function CatalogoDeFarmacia() {
           <span className="block truncate text-xs text-slate-500">
             {portada.user
               ? `Hola, ${portada.user.name.split(" ")[0]}`
-              : "Catálogo online"}
+              : "Tienda online"}
           </span>
         </span>
       ) : (

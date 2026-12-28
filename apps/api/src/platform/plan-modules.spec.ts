@@ -34,7 +34,7 @@ describe("módulos según el plan", () => {
   it("no deja prender el catálogo con Gestión", () => {
     expect(
       moduleOutsidePlan(gestion, false, { catalogEnabled: true }),
-    ).toContain("no incluye el catálogo online");
+    ).toContain("no incluye la tienda online");
   });
 
   it("no deja prender la IA con E-commerce", () => {

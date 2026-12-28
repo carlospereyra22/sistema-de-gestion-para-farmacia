@@ -126,18 +126,18 @@ const permissionModules: readonly PermissionModule[] = [
     ],
   },
   {
-    title: "Catálogo online",
+    title: "Tienda online",
     icon: Store,
     modulo: "catalog",
     permissions: [
-      { code: "SALE_READ", label: "Ver los pedidos del catálogo" },
+      { code: "SALE_READ", label: "Ver los pedidos de la tienda" },
       {
         code: "SALE_MANAGE",
         label: "Aceptar y entregar pedidos, y contestar mensajes",
       },
       {
         code: "CATALOGO_ONLINE_MANAGE",
-        label: "Configurar el catálogo: diseño, banners, usuarios y chat",
+        label: "Configurar la tienda: diseño, banners, usuarios y chat",
       },
       {
         code: "CATALOGO_TODAS_SUCURSALES",
@@ -372,7 +372,7 @@ const sharedPermissionLabels: Record<string, string> = {
   CATALOG_PRICE: "Cambiar precios y listas de precios",
   SALE_MANAGE: "Vender y cobrar",
   SALE_READ: "Ver ventas y pedidos",
-  CATALOGO_ONLINE_MANAGE: "Configurar el catálogo online y los juegos",
+  CATALOGO_ONLINE_MANAGE: "Configurar la tienda online y los juegos",
   PARTY_READ: "Ver clientes y proveedores",
   PARTY_MANAGE: "Crear y editar clientes",
   INVENTORY_MANAGE: "Gestionar inventario y transferencias",

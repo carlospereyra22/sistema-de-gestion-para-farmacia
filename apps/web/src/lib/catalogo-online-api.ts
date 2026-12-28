@@ -369,7 +369,7 @@ export async function getConfiguracionCatalogo(
   if (!response.ok)
     throw await error(
       response,
-      "No se pudo ver la configuración del catálogo.",
+      "No se pudo ver la configuración de la tienda.",
     );
   return (await response.json()) as ConfiguracionCatalogo;
 }
@@ -424,7 +424,7 @@ export async function getProductosOcultosCatalogo(
   if (!response.ok)
     throw await error(
       response,
-      "No se pudo ver qué productos muestra el catálogo.",
+      "No se pudo ver qué productos muestra la tienda.",
     );
   return (await response.json()) as ProductosOcultosCatalogo;
 }
@@ -500,7 +500,7 @@ export async function guardarProductosOcultosCatalogo(
   if (!response.ok)
     throw await error(
       response,
-      "No se pudo guardar qué productos muestra el catálogo.",
+      "No se pudo guardar qué productos muestra la tienda.",
     );
   return (await response.json()) as ProductosOcultosCatalogo;
 }
@@ -549,7 +549,7 @@ export async function getSucursalesCatalogo(
   if (!response.ok)
     throw await error(
       response,
-      "No se pudieron ver las sucursales del catálogo.",
+      "No se pudieron ver las sucursales de la tienda.",
     );
   return (await response.json()) as SucursalesDelCatalogo;
 }
@@ -579,7 +579,7 @@ export async function guardarSucursalesCatalogo(
   if (!response.ok)
     throw await error(
       response,
-      "No se pudieron guardar las sucursales del catálogo.",
+      "No se pudieron guardar las sucursales de la tienda.",
     );
   return (await response.json()) as SucursalesDelCatalogo;
 }
@@ -631,7 +631,7 @@ export async function getLogoCatalogo(
     headers: conToken(token),
   });
   if (!response.ok)
-    throw await error(response, "No se pudo ver el logo del catálogo.");
+    throw await error(response, "No se pudo ver el logo de la tienda.");
   return (await response.json()) as LogosCatalogo;
 }
 
@@ -647,7 +647,7 @@ export async function guardarLogoCatalogo(
     body: JSON.stringify({ dataUrl }),
   });
   if (!response.ok)
-    throw await error(response, "No se pudo guardar el logo del catálogo.");
+    throw await error(response, "No se pudo guardar el logo de la tienda.");
   return (await response.json()) as LogosCatalogo;
 }
 
@@ -1447,7 +1447,7 @@ export const getDisenoCatalogo = (token: string, organizationId: string) =>
   pedirDiseno<EstadoDisenoCatalogo>(
     gestion(organizationId, "diseno"),
     { headers: conToken(token) },
-    "No se pudo ver el diseño del catálogo.",
+    "No se pudo ver el diseño de la tienda.",
   );
 
 export const guardarDisenoCatalogo = (
@@ -1488,7 +1488,7 @@ export const desactivarDisenoCatalogo = (
   pedirDiseno<{ activo: false; version?: string }>(
     gestion(organizationId, "diseno/desactivar"),
     { method: "POST", headers: conToken(token) },
-    "No se pudo volver al catálogo de siempre.",
+    "No se pudo volver a la tienda de siempre.",
   );
 
 /** Marca el diseño al que lleva "Volver al de siempre" (SISTEMA-140). */
