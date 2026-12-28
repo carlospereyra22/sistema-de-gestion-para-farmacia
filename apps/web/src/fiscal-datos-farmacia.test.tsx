@@ -154,8 +154,7 @@ describe("datos fiscales de la empresa (SISTEMA-96)", () => {
   it("al querer seguir marca los datos que faltan, hasta completarlos", () => {
     const faltan = ["Razón social", "CUIT", "Inicio de actividades"];
     const marcados = (perfil: FiscalProfile) =>
-      render(perfil, { faltan }).match(/Falta completar este dato/g)?.length ??
-      0;
+      render(perfil, { faltan }).match(/>Falta completar</g)?.length ?? 0;
     expect(render(vacio)).not.toContain("Falta completar");
     expect(marcados(vacio)).toBe(3);
     expect(marcados({ ...vacio, legalName: "Comercio" })).toBe(2);

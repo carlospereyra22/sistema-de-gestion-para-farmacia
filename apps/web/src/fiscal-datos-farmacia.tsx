@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactElement,
@@ -58,26 +59,71 @@ type Busqueda =
 
 const NADA: string[] = [];
 
-/** Un bloque corto de campos con título e ícono. */
+/** Una parte del formulario: de qué se trata a un lado y los campos al otro. */
 function Bloque({
   titulo,
+  ayuda,
   icono,
   children,
 }: {
   titulo: string;
+  ayuda: string;
   icono: ReactElement;
   children: ReactNode;
 }) {
+  const id = useId();
   return (
-    <fieldset className="rounded-xl border border-slate-200 p-4">
-      <legend className="flex items-center gap-2 px-1 text-sm font-semibold text-slate-900">
-        {icono}
-        {titulo}
-      </legend>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-    </fieldset>
+    <div
+      role="group"
+      aria-labelledby={id}
+      className="grid gap-x-10 gap-y-4 border-t border-slate-100 pt-6 first:border-t-0 first:pt-0 @3xl:grid-cols-[250px_minmax(0,1fr)]"
+    >
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="grid size-9 shrink-0 place-items-center rounded-lg bg-marca-970 text-marca-535"
+        >
+          {icono}
+        </span>
+        <div className="min-w-0">
+          <h4 id={id} className="text-sm font-semibold text-slate-900">
+            {titulo}
+          </h4>
+          <p className="mt-0.5 text-sm leading-5 text-slate-500">{ayuda}</p>
+        </div>
+      </div>
+      <div className="grid items-start gap-4 @xl:grid-cols-6">{children}</div>
+    </div>
   );
 }
+
+/** El nombre del campo y, si falta, se dice al lado y no en otro renglón. */
+const Nombre = ({
+  falta,
+  children,
+}: {
+  falta?: string;
+  children: ReactNode;
+}) => (
+  <span className="flex items-baseline justify-between gap-3">
+    <span>{children}</span>
+    {falta && <span className="shrink-0 text-amber-800">{falta}</span>}
+  </span>
+);
+/** El lugar del campo, marcado si hay algo para revisar. */
+const Marco = ({
+  revisar,
+  children,
+}: {
+  revisar: boolean;
+  children: ReactNode;
+}) => (
+  <span
+    className={`mt-1.5 block rounded-lg font-normal ${revisar ? "ring-2 ring-amber-400" : ""}`}
+  >
+    {children}
+  </span>
+);
 
 const Ayuda = ({ children }: { children: ReactNode }) => (
   <span className="mt-1 block text-sm font-normal text-slate-500">
@@ -105,6 +151,8 @@ export function DatosDeLaFarmacia(props: {
   conSiguiente?: boolean;
   /** Lo que faltaba al querer seguir: se marca y se va al primero. */
   faltan?: string[];
+  /** Un botón de apoyo, en el pie. */
+  alPie?: ReactNode;
   onChange: (profile: FiscalProfile) => void;
   onGuardar: (continuar: boolean) => void;
   /** Sólo para tests: la fecha de hoy. */
@@ -120,6 +168,7 @@ export function DatosDeLaFarmacia(props: {
     buscarEnArca,
     conSiguiente = false,
     faltan = NADA,
+    alPie,
     onChange,
     onGuardar,
     hoy,
@@ -129,7 +178,10 @@ export function DatosDeLaFarmacia(props: {
   );
   const formulario = useRef<HTMLFormElement>(null);
   const equivocados = avisosDeDatosFiscales(profile, hoy);
-  const avisos = { ...camposSinCompletar(faltan, profile), ...equivocados };
+  const vacios = camposSinCompletar(faltan, profile);
+  /** Para llevar el cursor: los equivocados y los que faltan. */
+  const revisar = (clave: CampoFiscal) =>
+    equivocados[clave] || vacios[clave] ? "" : undefined;
   /** Lleva el cursor al primer dato con aviso, aunque esté más arriba. */
   const irAlPrimero = () =>
     formulario.current
@@ -159,20 +211,30 @@ export function DatosDeLaFarmacia(props: {
   const campo = (
     clave: CampoFiscal,
     nombre: string,
-    extra: { max: number; ayuda?: string; placeholder?: string },
+    extra: {
+      max: number;
+      ancho: string;
+      ayuda?: string;
+      placeholder?: string;
+    },
   ) => (
-    <label data-revisar={avisos[clave] ? "" : undefined} className={etiqueta}>
-      {nombre}
-      <input
-        disabled={busy}
-        className={`${control} mt-1.5`}
-        maxLength={extra.max}
-        placeholder={extra.placeholder}
-        value={profile[clave]}
-        onChange={(event) => cambiar(clave, event.target.value)}
-      />
+    <label
+      data-revisar={revisar(clave)}
+      className={`${etiqueta} ${extra.ancho}`}
+    >
+      <Nombre falta={vacios[clave]}>{nombre}</Nombre>
+      <Marco revisar={revisar(clave) === ""}>
+        <input
+          disabled={busy}
+          className={control}
+          maxLength={extra.max}
+          placeholder={extra.placeholder}
+          value={profile[clave]}
+          onChange={(event) => cambiar(clave, event.target.value)}
+        />
+      </Marco>
       {extra.ayuda && <Ayuda>{extra.ayuda}</Ayuda>}
-      {avisos[clave] && <Aviso>{avisos[clave]}</Aviso>}
+      {equivocados[clave] && <Aviso>{equivocados[clave]}</Aviso>}
     </label>
   );
   return (
@@ -183,38 +245,43 @@ export function DatosDeLaFarmacia(props: {
         if (Object.keys(equivocados).length) irAlPrimero();
         else onGuardar(true);
       }}
-      className="space-y-5"
+      className="@container space-y-6"
     >
       <Bloque
         titulo="Identificación"
-        icono={<Building2 size={16} className="text-teal-700" />}
+        ayuda="Como figura en la constancia de inscripción de ARCA."
+        icono={<Building2 size={18} />}
       >
         <div
-          data-revisar={avisos.cuit ? "" : undefined}
-          className={`${etiqueta} sm:col-span-2`}
+          data-revisar={revisar("cuit")}
+          className={`${etiqueta} ${buscarEnArca ? "@xl:col-span-6" : "@xl:col-span-2"}`}
         >
-          <label htmlFor="cuit-emisor">CUIT de la empresa</label>
-          <div className="mt-1.5 flex flex-wrap gap-2">
-            <div className="w-56 max-w-full">
-              <input
-                id="cuit-emisor"
-                disabled={busy}
-                inputMode="numeric"
-                maxLength={13}
-                placeholder="20-12345678-9"
-                className={`${control} tabular-nums`}
-                value={formatearCuit(profile.cuit)}
-                onChange={(event) => {
-                  cambiar("cuit", digitosCuit(event.target.value));
-                  setBusqueda({ estado: "nada" });
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && buscarEnArca) {
-                    event.preventDefault();
-                    void buscar();
-                  }
-                }}
-              />
+          <div className="flex flex-wrap items-end gap-2">
+            <div className={buscarEnArca ? "w-60 max-w-full" : "w-full"}>
+              <label htmlFor="cuit-emisor">
+                <Nombre falta={vacios.cuit}>CUIT de la empresa</Nombre>
+              </label>
+              <Marco revisar={revisar("cuit") === ""}>
+                <input
+                  id="cuit-emisor"
+                  disabled={busy}
+                  inputMode="numeric"
+                  maxLength={13}
+                  placeholder="20-12345678-9"
+                  className={`${control} tabular-nums`}
+                  value={formatearCuit(profile.cuit)}
+                  onChange={(event) => {
+                    cambiar("cuit", digitosCuit(event.target.value));
+                    setBusqueda({ estado: "nada" });
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && buscarEnArca) {
+                      event.preventDefault();
+                      void buscar();
+                    }
+                  }}
+                />
+              </Marco>
             </div>
             {buscarEnArca && (
               <Boton
@@ -233,23 +300,21 @@ export function DatosDeLaFarmacia(props: {
               </Boton>
             )}
           </div>
-          <Ayuda>
-            Los 11 números, con o sin guiones.
-            {buscarEnArca &&
-              " Con «Buscar en ARCA» completamos el resto por vos."}
-          </Ayuda>
-          {avisos.cuit && <Aviso>{avisos.cuit}</Aviso>}
+          {buscarEnArca && (
+            <Ayuda>Con «Buscar en ARCA» completamos el resto por vos.</Ayuda>
+          )}
+          {equivocados.cuit && <Aviso>{equivocados.cuit}</Aviso>}
         </div>
         {busqueda.estado === "encontrado" && (
           <div
             role="group"
             aria-label="¿Estos son tus datos?"
-            className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 sm:col-span-2"
+            className="rounded-xl border border-teal-200 bg-teal-50/60 p-4 @xl:col-span-6"
           >
             <p className="text-sm font-semibold text-teal-900">
               ¿Estos son tus datos?
             </p>
-            <dl className="mt-2 grid gap-x-4 gap-y-2 text-sm text-slate-700 sm:grid-cols-2">
+            <dl className="mt-2 grid gap-x-4 gap-y-2 text-sm text-slate-700 @xl:grid-cols-2">
               <div>
                 <dt className="text-slate-500">Razón social</dt>
                 <dd className="font-medium">{busqueda.datos.nombre}</dd>
@@ -258,7 +323,7 @@ export function DatosDeLaFarmacia(props: {
                 <dt className="text-slate-500">Condición frente al IVA</dt>
                 <dd className="font-medium">{busqueda.datos.condicionIva}</dd>
               </div>
-              <div className="sm:col-span-2">
+              <div className="@xl:col-span-2">
                 <dt className="text-slate-500">Domicilio fiscal</dt>
                 <dd className="font-medium">
                   {[
@@ -295,21 +360,21 @@ export function DatosDeLaFarmacia(props: {
         {busqueda.estado === "error" && (
           <p
             role="status"
-            className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2"
+            className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 @xl:col-span-6"
           >
             {busqueda.mensaje}
           </p>
         )}
         {campo("legalName", "Razón social", {
           max: 160,
-          ayuda: "Como figura en tu constancia de inscripción de ARCA.",
+          ancho: buscarEnArca ? "@xl:col-span-3" : "@xl:col-span-4",
         })}
         <div
-          data-revisar={avisos.vatCondition ? "" : undefined}
-          className={etiqueta}
+          data-revisar={revisar("vatCondition")}
+          className={`${etiqueta} @xl:col-span-3`}
         >
-          <p>Condición frente al IVA</p>
-          <div className="mt-1.5 font-normal">
+          <Nombre falta={vacios.vatCondition}>Condición frente al IVA</Nombre>
+          <Marco revisar={revisar("vatCondition") === ""}>
             <ProductFilterSelect
               compact
               label="Condición frente al IVA"
@@ -319,14 +384,12 @@ export function DatosDeLaFarmacia(props: {
               options={condiciones}
               onChange={(value) => cambiar("vatCondition", value)}
             />
-          </div>
-          <Ayuda>También está en la constancia.</Ayuda>
-          {avisos.vatCondition && <Aviso>{avisos.vatCondition}</Aviso>}
+          </Marco>
         </div>
         {esResponsableInscripto(profile.vatCondition) && (
-          <div className={`${etiqueta} sm:col-span-2`}>
-            <p>Qué factura A te autorizó ARCA</p>
-            <div className="mt-1.5 max-w-md font-normal">
+          <div className={`${etiqueta} @xl:col-span-3`}>
+            <Nombre>Qué factura A te autorizó ARCA</Nombre>
+            <Marco revisar={false}>
               <ProductFilterSelect
                 compact
                 label="Qué factura A te autorizó ARCA"
@@ -341,7 +404,7 @@ export function DatosDeLaFarmacia(props: {
                   })
                 }
               />
-            </div>
+            </Marco>
             <Ayuda>
               Casi todas usan la común. Si no estás seguro, preguntale a tu
               contador. La B para consumidor final sale igual con las dos.
@@ -351,37 +414,34 @@ export function DatosDeLaFarmacia(props: {
       </Bloque>
       <Bloque
         titulo="Domicilio fiscal"
-        icono={<MapPin size={16} className="text-teal-700" />}
+        ayuda="El de la constancia, aunque el local esté en otro lado."
+        icono={<MapPin size={18} />}
       >
-        <div className="sm:col-span-2">
-          {campo("address", "Dirección", {
-            max: 200,
-            ayuda:
-              "La de la constancia de ARCA, aunque el local esté en otro lado.",
-          })}
-        </div>
-        {campo("city", "Localidad", { max: 100 })}
-        {campo("province", "Provincia", { max: 100 })}
+        {campo("address", "Dirección", { max: 200, ancho: "@xl:col-span-4" })}
         {campo("postalCode", "Código postal", {
           max: 20,
+          ancho: "@xl:col-span-2",
           placeholder: "3300 o N3300ABC",
         })}
+        {campo("city", "Localidad", { max: 100, ancho: "@xl:col-span-3" })}
+        {campo("province", "Provincia", { max: 100, ancho: "@xl:col-span-3" })}
       </Bloque>
       <Bloque
         titulo="Datos impositivos"
-        icono={<Landmark size={16} className="text-teal-700" />}
+        ayuda="La fecha de inicio también está en la constancia."
+        icono={<Landmark size={18} />}
       >
         {campo("grossIncomeId", "Ingresos Brutos", {
           max: 60,
-          ayuda:
-            "El número de inscripción. Si no te corresponde, escribí «No contribuyente».",
+          ancho: "@xl:col-span-3",
+          ayuda: "Si no te corresponde, escribí «No contribuyente».",
         })}
         <div
-          data-revisar={avisos.activityStart ? "" : undefined}
-          className={etiqueta}
+          data-revisar={revisar("activityStart")}
+          className={`${etiqueta} @xl:col-span-3`}
         >
-          <p>Inicio de actividades</p>
-          <div className="mt-1.5 font-normal">
+          <Nombre falta={vacios.activityStart}>Inicio de actividades</Nombre>
+          <Marco revisar={revisar("activityStart") === ""}>
             <SelectorFecha
               compact
               label="Inicio de actividades"
@@ -390,17 +450,16 @@ export function DatosDeLaFarmacia(props: {
               value={profile.activityStart}
               onChange={(value) => cambiar("activityStart", value)}
             />
-          </div>
-          <Ayuda>La fecha que dice la constancia.</Ayuda>
-          {avisos.activityStart && <Aviso>{avisos.activityStart}</Aviso>}
+          </Marco>
+          {equivocados.activityStart && (
+            <Aviso>{equivocados.activityStart}</Aviso>
+          )}
         </div>
       </Bloque>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {conSiguiente && (
-          <>
-            <p className="min-w-0 flex-1 basis-56 text-sm text-slate-500">
-              Podés guardar aunque falten datos y completarlos después.
-            </p>
+      <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-5">
+        {alPie}
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          {conSiguiente && (
             <Boton
               icono={<Save size={15} />}
               disabled={busy}
@@ -408,20 +467,20 @@ export function DatosDeLaFarmacia(props: {
             >
               Guardar borrador
             </Boton>
-          </>
-        )}
-        <Boton
-          type="submit"
-          variante="primario"
-          icono={conSiguiente ? <ArrowRight size={15} /> : <Save size={15} />}
-          disabled={busy}
-        >
-          {busy
-            ? "Guardando…"
-            : conSiguiente
-              ? "Guardar y continuar"
-              : "Guardar cambios"}
-        </Boton>
+          )}
+          <Boton
+            type="submit"
+            variante="primario"
+            icono={conSiguiente ? <ArrowRight size={15} /> : <Save size={15} />}
+            disabled={busy}
+          >
+            {busy
+              ? "Guardando…"
+              : conSiguiente
+                ? "Guardar y continuar"
+                : "Guardar cambios"}
+          </Boton>
+        </div>
       </div>
     </form>
   );

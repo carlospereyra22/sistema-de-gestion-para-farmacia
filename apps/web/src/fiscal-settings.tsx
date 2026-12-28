@@ -137,15 +137,15 @@ function Facturacion({ token, organizationId, visible }: Props) {
   );
 }
 
-/** Guarda el lugar de la lista de pasos y del contenido. */
+/** Guarda el lugar de los pasos y del contenido. */
 const Esqueleto = () => (
   <div
     aria-busy="true"
     aria-label="Cargando la facturación"
     className="@container aparece-si-tarda"
   >
-    <div className="grid gap-5 @4xl:grid-cols-[280px_minmax(0,1fr)]">
-      <div className="h-96 animate-pulse rounded-xl bg-slate-100 max-@4xl:h-20" />
+    <div className="grid gap-5">
+      <div className="h-32 animate-pulse rounded-xl bg-slate-100 max-@4xl:h-20" />
       <div className="h-96 animate-pulse rounded-xl bg-slate-100" />
     </div>
   </div>
