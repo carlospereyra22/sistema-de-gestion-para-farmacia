@@ -6880,7 +6880,7 @@ function Sales({
   // Mientras se escribe, el primer resultado vendible queda elegido para Enter.
   const selectedCatalogProduct =
     productoPorId(products, productId) ??
-    (searchTerm
+    (searchTerm && !aElegir
       ? (exactBarcodeProduct ??
         packSale?.product ??
         catalogRows.find(
@@ -6947,6 +6947,7 @@ function Sales({
     window.requestAnimationFrame(() => productSearchRef.current?.focus());
   const selectCatalogProduct = (id: string | undefined) => {
     if (!id) return;
+    setAElegir("");
     setCombinacionElegida("");
     setProductId(id);
     setDetailQuantity(1);
@@ -6997,19 +6998,36 @@ function Sales({
   // ese producto (con sus otras presentaciones) y queda marcado en la lista.
   const mostrarEnBuscador = (id: string) => {
     const producto = productoPorId(products, id);
-    if (!producto) return;
+    if (!producto) return elegirCuandoLlegue(id);
     setProductQuery(producto.name);
     setCatalogCategoryId("");
     selectCatalogProduct(id);
     setCombinacionElegida(id);
     focusProductSearch();
   };
+  // Con conexión el producto puede no haber llegado, o estar con el stock de
+  // antes de abrir la caja. Mientras tanto no queda nada elegido: «Agregar»
+  // cargaba la caja entera en lugar del blíster (SISTEMA-216).
+  const elegirCuandoLlegue = (id: string) => {
+    setProductId("");
+    setAElegir(id);
+    if (conCatalogoDeTrabajo)
+      void asegurarProductos([id]).catch(() =>
+        setAElegir((actual) => (actual === id ? "" : actual)),
+      );
+  };
+  const llegoElQueSeElige =
+    !!aElegir &&
+    !!productoPorId(products, aElegir) &&
+    (!conCatalogoDeTrabajo || catalogoDeVenta.listo(aElegir));
   useEffect(() => {
-    if (!aElegir || !productoPorId(products, aElegir)) return;
-    setAElegir("");
-    mostrarEnBuscador(aElegir);
-  }, [products, aElegir]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (llegoElQueSeElige) mostrarEnBuscador(aElegir);
+  }, [llegoElQueSeElige, aElegir]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (errorDePrecios) setAElegir("");
+  }, [errorDePrecios]);
   const clearCatalogSelection = () => {
+    setAElegir("");
     setProductId("");
     setProductQuery("");
     setDetailQuantity(1);
@@ -7223,6 +7241,7 @@ function Sales({
       productId,
       resultadoVigente,
       !!exactBarcodeProduct || !!packSale,
+      !!aElegir,
     );
     if (accion === "codigo") {
       scanIntoSale(productQuery, detailQuantity);
@@ -8412,7 +8431,7 @@ function Sales({
             setCajaAbierta(message);
             done();
             // Queda elegido lo abierto (el blíster), listo para agregar.
-            mostrarEnBuscador(targetProductId);
+            elegirCuandoLlegue(targetProductId);
           }}
         />
       )}
@@ -8446,7 +8465,7 @@ function Sales({
             setAbriendoEnNueva(undefined);
             setCajaAbierta(message);
             done();
-            setAElegir(targetProductId);
+            elegirCuandoLlegue(targetProductId);
           }}
         />
       )}
@@ -8496,6 +8515,7 @@ function Sales({
                 autoComplete="off"
                 onChange={(event) => {
                   setProductQuery(event.target.value);
+                  setAElegir("");
                   setProductId("");
                   setDetailQuantity(1);
                 }}
