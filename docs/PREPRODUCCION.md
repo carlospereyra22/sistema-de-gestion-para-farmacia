@@ -139,7 +139,8 @@ producción facture de verdad y test no. Sólo lee y nunca muestra un valor.
 
 - **OK**: anda. **FALTA**: es una cuenta de afuera que nunca se cargó, y dice cómo.
   **FALLA**: tenía que andar y no anda.
-- Los dos publicadores lo corren al terminar.
+- Los dos publicadores lo corren al terminar. El de producción lo corre además **antes** de
+  tocar nada, contra test: con una **FALLA** ahí, no publica.
 - La lista está en `deploy/ambientes/sonda.cjs`. Una variable nueva de la API que no se sume
   ahí hace fallar las pruebas.
 

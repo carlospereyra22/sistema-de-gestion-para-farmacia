@@ -244,3 +244,19 @@ test("los dos publicadores comprueban las funciones al terminar", (t) => {
       new RegExp(`ambientes\\\\comprobar\\.cjs'\\) ${ambiente}`),
     );
 });
+
+test("producción no se toca si en test hay una función con falla", (t) => {
+  const archivo = path.resolve(
+    __dirname,
+    "../../scripts/publicar-produccion.ps1",
+  );
+  if (!fs.existsSync(archivo)) return t.skip("sin publicadores en esta copia");
+  const publicador = fs.readFileSync(archivo, "utf8");
+  const control = publicador.indexOf("ambientes\\comprobar.cjs') test");
+  assert.ok(control > 0);
+  assert.ok(control < publicador.indexOf("PREPARANDO $releaseId"));
+  assert.match(
+    publicador.slice(control, control + 200),
+    /LASTEXITCODE -notin @\(0, 2\)\) \{ throw/,
+  );
+});

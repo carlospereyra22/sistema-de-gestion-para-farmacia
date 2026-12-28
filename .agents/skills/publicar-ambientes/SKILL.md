@@ -155,7 +155,8 @@ Checklist antes de produccion:
 
 Publicar no termina cuando el servidor responde: termina cuando
 `node deploy/ambientes/comprobar.cjs test|produccion` no muestra ninguna `FALLA` y se le
-dijo al usuario cada `FALTA`. Los publicadores lo corren solos al final. Ver la skill
+dijo al usuario cada `FALTA`. Los publicadores lo corren solos al final, y el de produccion no arranca si en test hay una
+`FALLA`. Ver la skill
 `funciona-en-todos-los-ambientes`.
 
 ## Hotfix (error urgente en produccion)

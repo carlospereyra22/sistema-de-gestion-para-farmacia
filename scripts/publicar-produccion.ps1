@@ -68,6 +68,10 @@ try {
                 $enTest = if ($testRevision) { $testRevision.Substring(0, [Math]::Min(8, $testRevision.Length)) } else { 'ninguno' }
                 throw "$version ($($revision.Substring(0,8))) no es lo que esta en test ($enTest). Publica preproduccion con ese commit y probalo antes. Solo con autorizacion: -SinVerificarTest."
             }
+            # El mismo commit no alcanza: cada funcion tiene que andar en test
+            # (SISTEMA-215). 2 es una cuenta de afuera sin cargar: avisa, no frena.
+            & node.exe (Join-Path $project 'deploy\ambientes\comprobar.cjs') test
+            if ($LASTEXITCODE -notin @(0, 2)) { throw 'En test hay funciones con FALLA (ver arriba). Produccion no se toco: corregirlas y publicar preproduccion antes.' }
         }
         $control = if ($SinVerificarTest) { 'SIN comparar con test' } else { 'la misma que esta en test' }
         Write-Host "Version a publicar: $version ($($revision.Substring(0,8))), $control."
