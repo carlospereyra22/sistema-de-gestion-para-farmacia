@@ -711,6 +711,15 @@ export function WorkspaceShell({
     (nombre !== "Catálogo online" || catalogoHabilitado) &&
     (nombre !== "Preventa" || preventaHabilitada) &&
     (nombre !== "Pedidos" || pedidosJuntos);
+  // Mensajes del catálogo: los mismos permisos que pide la API
+  // (catalogo-chat.service.ts). Quien atiende los pedidos contesta (SISTEMA-217);
+  // enseñarle al asistente es de quien administra.
+  const administraMensajes =
+    permissionCodes.includes("PREVENTA_MANAGE") ||
+    permissionCodes.includes("CATALOGO_ONLINE_MANAGE");
+  const puedeVerMensajes =
+    catalogoHabilitado &&
+    (administraMensajes || permissionCodes.includes("SALE_MANAGE"));
   // Con los pedidos juntos, Catálogo online y Preventa salen del menú y se
   // abren como pestañas de Pedidos (también si llegan por la dirección).
   const accesoPedidos = {
@@ -723,6 +732,7 @@ export function WorkspaceShell({
         "PREVENTA_MANAGE",
       ].some((code) => permissionCodes.includes(code)),
     verPreventa: pedidosJuntos && puedeVer("Preventa"),
+    verMensajes: pedidosJuntos && puedeVerMensajes,
     configurarCatalogo:
       pedidosJuntos &&
       catalogoHabilitado &&
@@ -819,13 +829,7 @@ export function WorkspaceShell({
   };
   // Chats con mensajes sin leer y aviso de mensaje nuevo (SISTEMA-135).
   // Mensajes es la primera pestaña de Catálogo online (con los pedidos
-  // juntos, la del catálogo dentro de Pedidos): quien ve los pedidos del
-  // catálogo o lo configura.
-  const puedeVerMensajes =
-    catalogoHabilitado &&
-    // Los mismos que pide la API (catalogo-chat.service.ts).
-    (permissionCodes.includes("PREVENTA_MANAGE") ||
-      permissionCodes.includes("CATALOGO_ONLINE_MANAGE"));
+  // juntos, la del catálogo dentro de Pedidos).
   const mensajesSinLeer = useMensajesSinLeer(
     accessToken,
     organizationId,
@@ -2928,6 +2932,7 @@ export function WorkspaceShell({
                   )}
                   juegosHabilitados={juegosHabilitados}
                   canSeeMessages={puedeVerMensajes}
+                  canTeachAssistant={administraMensajes}
                   mensajesSinLeer={mensajesSinLeer.chats}
                   irAMensajes={irAMensajes}
                   onIrAMensajesUsado={usarIrAMensajes}
@@ -2994,6 +2999,7 @@ export function WorkspaceShell({
                   onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
                   mensajes={{
                     puedeVer: puedeVerMensajes,
+                    puedeEnsenar: administraMensajes,
                     sinLeer: mensajesSinLeer.chats,
                     ir: irAMensajes,
                     onIrUsado: usarIrAMensajes,

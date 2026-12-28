@@ -112,14 +112,21 @@ export function pestanasVisibles(
   canConfigure: boolean,
   /** Módulo Juegos habilitado por la plataforma (SISTEMA-133). */
   juegosHabilitados = false,
-  /** Chat con los clientes (SISTEMA-135): quien ve pedidos o configura. Va primero. */
+  /**
+   * Chat con los clientes (SISTEMA-135): quien atiende pedidos o administra. Va
+   * primero para quien configura; para los demás, después de los pedidos.
+   */
   canSeeMessages = false,
   /** El pie del catálogo pide mails o arrepentimientos, o ya hay (SISTEMA-189). */
   conContactos = false,
 ): { id: PestanaCatalogo; label: string }[] {
+  const mensajes = canSeeMessages
+    ? [{ id: "mensajes" as const, label: "Mensajes" }]
+    : [];
   return [
-    ...(canSeeMessages ? [{ id: "mensajes" as const, label: "Mensajes" }] : []),
+    ...(canConfigure ? mensajes : []),
     ...(canSeeOrders ? [{ id: "pedidos" as const, label: "Pedidos" }] : []),
+    ...(canConfigure ? [] : mensajes),
     ...(canConfigure
       ? [
           { id: "usuarios" as const, label: "Usuarios del portal" },

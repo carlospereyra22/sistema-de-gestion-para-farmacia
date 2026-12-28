@@ -133,10 +133,10 @@ export function importeParaPlanilla(minor: string | null | undefined): string {
   return `${importe < 0n ? "-" : ""}${absoluto / 100n},${(absoluto % 100n).toString().padStart(2, "0")}`;
 }
 
-/** Descarga un texto como archivo. */
+/** Descarga un texto o un archivo que mandó la API. */
 export function descargar(
   nombre: string,
-  contenido: string,
+  contenido: string | Blob,
   tipo = "text/csv;charset=utf-8",
 ) {
   const url = URL.createObjectURL(new Blob([contenido], { type: tipo }));
@@ -221,6 +221,7 @@ export const ORIGENES_ASIENTO = [
   { value: "MONOTRIBUTO", label: "Monotributo" },
   { value: "LIQUIDACION_MP", label: "Liquidación de Mercado Pago" },
   { value: "TRANSFERENCIA_EMPRESAS", label: "Transferencia entre empresas" },
+  { value: "AJUSTE_STOCK", label: "Ajuste de stock" },
 ] as const;
 
 /** "5.3" de "5.3.08"; null en una cuenta de primer nivel. */

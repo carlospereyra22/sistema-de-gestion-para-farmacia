@@ -887,9 +887,12 @@ Traído de la droguería (DRO-39 a DRO-45) y adaptado a farmacia. Ver también
   tiene «Permitir seguir comprando con deuda vencida» y debe algo vencido, el
   pedido a cuenta corriente no se acepta y se le dice cuánto debe y que lo ve en
   Mi cuenta; puede elegir otra forma de pago. Ver `BUSINESS_RULES.md`.
-- **Mensajes**: primera pestaña de Catálogo online (con los pedidos juntos, la del
-  catálogo dentro de Pedidos), para quien ve los pedidos del catálogo (`SALE_READ`) o
-  lo configura (`ORGANIZATION_MANAGE`). Una conversación por cliente; emojis,
+- **Mensajes**: pestaña de Catálogo online (con los pedidos juntos, la del catálogo
+  dentro de Pedidos). Los lee y contesta quien atiende los pedidos (`SALE_MANAGE`,
+  desde SISTEMA-217) o administra (`PREVENTA_MANAGE`, `CATALOGO_ONLINE_MANAGE`), cada
+  uno los de sus sucursales. Enseñarle al asistente y cambiar los stickers es sólo de
+  quien administra. Para quien configura es la primera pestaña; para el resto va
+  después de Pedidos. Una conversación por cliente; emojis,
   stickers y archivos (fotos, PDF, Excel, Word, CSV o texto, hasta 10 MB). Avisos en
   la campanita y numerito en el menú (ver `NOTIFICATIONS.md`).
 - **Asistente automático**: contesta sólo si el superadmin habilitó la IA del

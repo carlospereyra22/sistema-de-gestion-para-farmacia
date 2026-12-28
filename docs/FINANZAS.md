@@ -206,6 +206,7 @@ meses y el botón **Generar**. Generar arma, para cada documento sin asiento:
 | Pago / anulación a proveedor | Proveedores a la cuenta de donde salió, o el inverso                                                                   |
 | Movimiento manual de caja    | Caja contra Otros ingresos o Gastos generales                                                                          |
 | Diferencia de caja           | Caja contra Diferencias de caja                                                                                        |
+| Ajuste manual de stock       | Baja: Mermas y diferencias de stock a Mercaderías, al costo del lote; una suma, el inverso                             |
 | Operación de Tesorería       | Las cuentas de las cuentas de Tesorería y la contrapartida elegida                                                     |
 | Cobro de preventa            | Medio a Ventas                                                                                                         |
 | Liquidación de Mercado Pago  | Comisiones de tarjetas, Costo de cuotas sin interés y Retenciones a la cuenta de Mercado Pago; un ajuste, a Comisiones |
@@ -220,6 +221,12 @@ meses y el botón **Generar**. Generar arma, para cada documento sin asiento:
   en Tesorería como ingreso en una y egreso en la otra, eligiendo como cuenta
   contable la de créditos o la de deudas. Lo que no tenía costo cargado no se
   inventa: queda sin asiento.
+- **Ajustes de stock** (SISTEMA-217): roturas, vencidos y diferencias de conteo que se
+  cargan en Inventario → «Ajustar» van a **Mermas y diferencias de stock** (5.4.03,
+  cuenta de Sistema). Son los mismos que suma Reportes → Inventario en «Mermas y
+  ajustes». No llevan asiento: lo que no tiene costo de lote, una suma con costo
+  cargado (es mercadería que entra, no una corrección), abrir cajas, la distribución,
+  las devoluciones al proveedor ni sacar un producto de la sucursal.
 - Un documento que no balancea queda afuera y se informa.
 - Un asiento por documento (único por origen): generar dos veces no duplica.
 - Numeración correlativa por farmacia, con bloqueo.

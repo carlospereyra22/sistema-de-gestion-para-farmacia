@@ -54,6 +54,8 @@ const RUTAS_NO_GUARDADAS = [
   // Recibir de otra empresa necesita internet: a qué producto entra y con qué
   // precio sólo vale recién consultado (SISTEMA-203).
   /\/transfers\/[^/]+\/recepcion(\/buscar)?$/,
+  // Exportar arma un Excel con lo de ahora: no hay copia (SISTEMA-217).
+  /\/reports\/exportar\//,
   // Los puntos de venta y su numeración se le preguntan a ARCA (SISTEMA-207).
   /\/vinculo-arca\/puntos(\/|$)/,
 ];

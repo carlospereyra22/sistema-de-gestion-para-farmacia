@@ -1042,6 +1042,14 @@ export default function GuiaContabilidad({
                     ],
                   },
                   {
+                    clave: "mermas",
+                    celdas: [
+                      "Mercadería rota o vencida que restaste del stock",
+                      "Mermas y diferencias de stock",
+                      "Mercaderías",
+                    ],
+                  },
+                  {
                     clave: "empresas-envia",
                     celdas: [
                       "Mercadería que mandaste a otra empresa tuya",

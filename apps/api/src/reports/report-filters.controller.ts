@@ -2,14 +2,19 @@ import {
   Controller,
   Get,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Query,
   Req,
+  StreamableFile,
   UseGuards,
 } from "@nestjs/common";
+import { REPORT_TABS, type ReportTab } from "@gestion/contracts";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
+import { TIPO_XLSX } from "./planilla-xlsx";
 import { ReportAccessService } from "./report-access.service";
+import { ReportExportService } from "./report-export.service";
 import { ReportFiltersQuery } from "./report-filters.dto";
 import { ReportOverviewService } from "./report-overview.service";
 import { ReportSalesService } from "./report-sales.service";
@@ -35,6 +40,7 @@ export class ReportFiltersController {
     private readonly inventoryReport: ReportInventoryService,
     private readonly purchasesReport: ReportPurchasesService,
     private readonly customersReport: ReportCustomersService,
+    private readonly exportReport: ReportExportService,
   ) {}
 
   @Get("filter-options") filterOptions(
@@ -108,5 +114,29 @@ export class ReportFiltersController {
     @Query() query: ReportFiltersQuery,
   ) {
     return this.customersReport.customers(req.auth!.sub, organizationId, query);
+  }
+
+  /** El Excel de una pestaña (SISTEMA-217): pide «Exportar reportes». */
+  @Get("exportar/:pestana") async exportar(
+    @Req() req: AuthenticatedRequest,
+    @Param("organizationId", ParseUUIDPipe) organizationId: string,
+    @Param(
+      "pestana",
+      new ParseEnumPipe(
+        Object.fromEntries(REPORT_TABS.map((tab) => [tab, tab])),
+      ),
+    )
+    pestana: ReportTab,
+    @Query() query: ReportFiltersQuery,
+  ) {
+    return new StreamableFile(
+      await this.exportReport.exportar(
+        req.auth!.sub,
+        organizationId,
+        pestana,
+        query,
+      ),
+      { type: TIPO_XLSX },
+    );
   }
 }

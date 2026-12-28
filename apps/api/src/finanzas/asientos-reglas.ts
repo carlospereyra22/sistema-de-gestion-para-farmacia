@@ -43,6 +43,8 @@ export const ORIGENES_ASIENTO = [
   "LIQUIDACION_MP",
   // Mercadería que pasa a otra empresa del mismo dueño (SISTEMA-203).
   "TRANSFERENCIA_EMPRESAS",
+  // Roturas, vencidos y diferencias de conteo (SISTEMA-217).
+  "AJUSTE_STOCK",
 ] as const;
 export type OrigenAsiento = (typeof ORIGENES_ASIENTO)[number];
 
@@ -72,6 +74,7 @@ export const NOMBRE_ORIGEN: Record<OrigenAsiento, string> = {
   MONOTRIBUTO: "Monotributo",
   LIQUIDACION_MP: "Liquidación de Mercado Pago",
   TRANSFERENCIA_EMPRESAS: "Transferencia entre empresas",
+  AJUSTE_STOCK: "Ajuste de stock",
 };
 
 /** Asientos del cierre de ejercicio: no son operación del período. */
@@ -270,6 +273,19 @@ export const asientoEntreEmpresas = (
         debe(sis("MERCADERIAS"), costoMinor),
         haber(sis("DEUDAS_EMPRESAS"), costoMinor),
       ];
+
+/**
+ * Ajuste de stock al costo del lote (SISTEMA-217): lo que se da de baja por
+ * rotura, vencimiento o faltante es un gasto; lo que se repone, al revés.
+ */
+export const asientoDeAjusteDeStock = (
+  /** Negativo: salió mercadería. */
+  costoMinor: bigint,
+): LineaAsiento[] =>
+  consolidar([
+    debe(sis("MERCADERIAS"), costoMinor),
+    haber(sis("MERMAS"), costoMinor),
+  ]);
 
 /** Pago a proveedor: baja la deuda y sale la plata de su cuenta. */
 export const asientoDePagoProveedor = (

@@ -131,7 +131,10 @@ const permissionModules: readonly PermissionModule[] = [
     modulo: "catalog",
     permissions: [
       { code: "SALE_READ", label: "Ver los pedidos del catálogo" },
-      { code: "SALE_MANAGE", label: "Aceptar y entregar pedidos" },
+      {
+        code: "SALE_MANAGE",
+        label: "Aceptar y entregar pedidos, y contestar mensajes",
+      },
       {
         code: "CATALOGO_ONLINE_MANAGE",
         label: "Configurar el catálogo: diseño, banners, usuarios y chat",

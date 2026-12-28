@@ -3,6 +3,7 @@ import { AuthModule } from "../auth/auth.module";
 import { CashModule } from "../cash/cash.module";
 import { ReportAccessService } from "./report-access.service";
 import { ReportFiltersController } from "./report-filters.controller";
+import { ReportExportService } from "./report-export.service";
 import { ReportEmpresasController } from "./report-empresas.controller";
 import { ReportEmpresasService } from "./report-empresas.service";
 import { ReportOverviewService } from "./report-overview.service";
@@ -36,6 +37,7 @@ import { ReportsService } from "./reports.service";
     ReportInventoryService,
     ReportPurchasesService,
     ReportCustomersService,
+    ReportExportService,
   ],
   // El asistente de la gestión contesta con los mismos reportes (SISTEMA-137).
   exports: [

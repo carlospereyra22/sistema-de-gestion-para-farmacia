@@ -104,7 +104,10 @@ import {
   horarioGuardado,
   momentoArgentino,
 } from "./catalogo-chat-reglas";
-import { CatalogoChatService } from "./catalogo-chat.service";
+import {
+  CatalogoChatService,
+  PERMISOS_MENSAJES,
+} from "./catalogo-chat.service";
 import { CatalogoOnlineService } from "./catalogo-online.service";
 import {
   CatalogoPublicoService,
@@ -185,10 +188,8 @@ const TOMADO_MS = 2 * 60_000;
  */
 const POR_VUELTA = 40;
 const CONVERSACIONES_A_LA_VEZ = 8;
-const PERMISOS_MENSAJES = [
-  "PREVENTA_MANAGE",
-  "CATALOGO_ONLINE_MANAGE",
-] as const;
+/** Enseñarle al asistente es configurarlo: no alcanza con atender. */
+const PERMISOS_ENSENAR = ["PREVENTA_MANAGE", "CATALOGO_ONLINE_MANAGE"] as const;
 /** Hasta cuántas conversaciones se le piden al asistente de una vez. */
 const PEDIDOS_AL_ASISTENTE = 200;
 
@@ -1784,7 +1785,7 @@ ${deLaBase.datos}`,
 
   /** Las respuestas aprendidas y las preguntas que no supo contestar. */
   async aprendizaje(actorId: string, organizationId: string) {
-    await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
+    await this.gestion.exigir(actorId, organizationId, PERMISOS_ENSENAR);
     const [respuestas, sinResponder] = await Promise.all([
       this.prisma.catalogChatAnswer.findMany({
         where: { organizationId },
@@ -1825,7 +1826,7 @@ ${deLaBase.datos}`,
     organizationId: string,
     nueva: RespuestaNueva & { fromMessageId?: string },
   ) {
-    await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
+    await this.gestion.exigir(actorId, organizationId, PERMISOS_ENSENAR);
     const { question, answer } = this.revisar(nueva);
     const activas = await this.prisma.catalogChatAnswer.count({
       where: { organizationId, active: true },
@@ -1855,7 +1856,7 @@ ${deLaBase.datos}`,
     answerId: string,
     cambio: CambioRespuesta,
   ) {
-    await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
+    await this.gestion.exigir(actorId, organizationId, PERMISOS_ENSENAR);
     const actual = await this.prisma.catalogChatAnswer.findFirst({
       where: { id: answerId, organizationId },
     });
@@ -1946,7 +1947,7 @@ ${deLaBase.datos}`,
     organizationId: string,
     messageId: string,
   ) {
-    await this.gestion.exigir(actorId, organizationId, PERMISOS_MENSAJES);
+    await this.gestion.exigir(actorId, organizationId, PERMISOS_ENSENAR);
     await this.prisma.catalogChatMessage.updateMany({
       where: { id: messageId, organizationId },
       data: { botUnanswered: false },

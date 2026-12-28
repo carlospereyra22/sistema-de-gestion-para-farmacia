@@ -50,6 +50,13 @@ describe("catálogo online: pantallas", () => {
     ]);
   });
 
+  it("Mensajes: primero para quien configura, después de Pedidos para quien atiende", () => {
+    const ver = (configura: boolean) =>
+      pestanasVisibles(true, configura, false, true).map(({ id }) => id);
+    expect(ver(false)).toEqual(["pedidos", "mensajes"]);
+    expect(ver(true).slice(0, 2)).toEqual(["mensajes", "pedidos"]);
+  });
+
   it("sin el módulo Juegos no muestra su pestaña (SISTEMA-133)", () => {
     expect(pestanasVisibles(true, true).map(({ id }) => id)).toEqual([
       "pedidos",

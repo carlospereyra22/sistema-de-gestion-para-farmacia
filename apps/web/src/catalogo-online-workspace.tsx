@@ -33,6 +33,7 @@ export function CatalogoOnlineWorkspace({
   incrustado = false,
   juegosHabilitados = false,
   canSeeMessages = false,
+  canTeachAssistant = false,
   mensajesSinLeer = 0,
   irAMensajes,
   onIrAMensajesUsado,
@@ -55,6 +56,8 @@ export function CatalogoOnlineWorkspace({
   juegosHabilitados?: boolean;
   /** Pestaña Mensajes: el chat con los clientes (SISTEMA-135). */
   canSeeMessages?: boolean;
+  /** Enseñarle al asistente lo que contestó el equipo: quien administra. */
+  canTeachAssistant?: boolean;
   /** Conversaciones sin leer: numerito de la pestaña. */
   mensajesSinLeer?: number;
   /** Pedido de abrir Mensajes (desde el aviso o la campanita), con su chat. */
@@ -169,6 +172,7 @@ export function CatalogoOnlineWorkspace({
           token={token}
           organizationId={organizationId}
           branches={verTodasLasSucursales ? branches : []}
+          puedeEnsenar={canTeachAssistant}
           chatInicial={chatInicial}
           onChatInicialUsado={() => setChatInicial(undefined)}
         />

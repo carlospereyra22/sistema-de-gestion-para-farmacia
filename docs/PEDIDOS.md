@@ -30,8 +30,9 @@ sucursales asignadas al usuario (ver "Varias sucursales" en `CATALOGO_ONLINE.md`
     Reparto, Clientes, Ofertas, Comisiones, Resumen, Configuración y "Versión
     celular"). Quien administra arranca en Reparto. Si hay pedidos tomados sin
     señal, la bandeja se muestra arriba de cualquier sección.
-  - **Catálogo online**: Usuarios del portal y Configuración, sólo para quien
-    tiene `ORGANIZATION_MANAGE`.
+  - **Catálogo online**: Mensajes, para quien atiende los pedidos o administra
+    (SISTEMA-217); Usuarios del portal y Configuración, sólo para quien lo configura
+    (`CATALOGO_ONLINE_MANAGE`).
 - Cada uno ve sólo las pestañas que puede abrir; con una sola no hay barra.
 - Una dirección vieja (`?pagina=preventa`, `?pagina=catalogo`) abre su pestaña
   dentro de Pedidos.

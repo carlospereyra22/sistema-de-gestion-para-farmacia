@@ -21,6 +21,15 @@ describe("Pedidos con Preventa y Catálogo online adentro (SISTEMA-119)", () => 
         configurarCatalogo: false,
       }),
     ).toEqual(["pedidos"]);
+    // El que atiende: también los mensajes, que están en Catálogo (SISTEMA-217).
+    expect(
+      pestanasDePedidos({
+        verPedidos: true,
+        verPreventa: false,
+        configurarCatalogo: false,
+        verMensajes: true,
+      }),
+    ).toEqual(["pedidos", "catalogo"]);
     // Preventista: pedidos y su preventa, sin configurar el catálogo.
     expect(
       pestanasDePedidos({

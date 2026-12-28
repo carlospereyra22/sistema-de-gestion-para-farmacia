@@ -93,6 +93,7 @@ export function MensajesWorkspace({
   token,
   organizationId,
   branches = [],
+  puedeEnsenar,
   chatInicial,
   onChatInicialUsado,
 }: {
@@ -100,6 +101,8 @@ export function MensajesWorkspace({
   organizationId: string;
   /** Sus sucursales (SISTEMA-173): con más de una, se puede filtrar. */
   branches?: { id: string; name: string }[];
+  /** Administra el catálogo o la preventa: le enseña al asistente. */
+  puedeEnsenar: boolean;
   /** Conversación que se pidió abrir desde el aviso de mensaje nuevo. */
   chatInicial?: string;
   onChatInicialUsado: () => void;
@@ -406,6 +409,7 @@ export function MensajesWorkspace({
             nombre={elegido?.customerName}
             ultimoAutor={elegido?.lastAuthor}
             conAsistente={conAsistente}
+            puedeEnsenar={puedeEnsenar}
             stickers={stickers}
             onVolver={() => setAbierto(undefined)}
             onCambio={() => void cargarBandeja()}
@@ -441,6 +445,7 @@ function ConversacionAbierta({
   nombre,
   ultimoAutor,
   conAsistente,
+  puedeEnsenar,
   stickers,
   onVolver,
   onCambio,
@@ -451,8 +456,9 @@ function ConversacionAbierta({
   nombre?: string;
   /** Según la bandeja, mientras llega la conversación. */
   ultimoAutor?: ChatEnBandeja["lastAuthor"];
-  /** Se puede pedir que conteste el asistente y enseñarle. */
+  /** Se puede pedir que conteste el asistente. */
   conAsistente: boolean;
+  puedeEnsenar: boolean;
   stickers: StickerDeLaGestion[] | null;
   onVolver: () => void;
   onCambio: () => void;
@@ -893,7 +899,7 @@ function ConversacionAbierta({
                   ) : null}
                 </span>
               </div>
-              {conAsistente && paraEnsenar ? (
+              {conAsistente && puedeEnsenar && paraEnsenar ? (
                 <BotonEnsenar
                   estado={ensenados[mensaje.id]}
                   onEnsenar={() => void ensenar(paraEnsenar, mensaje)}

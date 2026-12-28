@@ -330,7 +330,8 @@ el estilo y la animacion del Resumen, y funcionan con una o varias sucursales.
 - Tests: `report-tabs.spec.ts` (reglas puras), integracion en
   `test/report-overview.integration.spec.ts` (Rentabilidad concilia con el Resumen,
   permisos 403) y `report-tabs.test.tsx`.
-- Pendiente (tareas 11 y 12): filtros cruzados, detalle de transacciones y exportacion.
+- Pendiente (tarea 11): filtros cruzados y detalle de transacciones. La exportacion se
+  hizo en SISTEMA-217.
 
 ## Identidad propia de cada pestana y Fidelidad (SISTEMA-117, 22/11/2026)
 
@@ -427,8 +428,14 @@ Pedido del usuario:
 10. **Pestana Clientes** (saldos, cobranzas, antiguedad, mayores deudores, ultimos cobros).
 11. **Interaccion.** Filtros cruzados, drill-down de tiempo y categoria, `DrilldownDrawer`
     con detalle paginado y links a la operacion original.
-12. **Exportacion.** CSV (con proteccion de formulas), XLSX y vista de impresion/PDF,
-    revalidando permisos en backend.
+12. **Exportacion.** Hecha en Excel (28/12/2026, SISTEMA-217): botón «Exportar» en cada
+    pestaña, para quien tiene `REPORT_EXPORT` y puede ver esa pestaña. Un solo formato:
+    el CSV perdía los tipos y se abría mal con acentos. Lo arma la API
+    (`GET reports/exportar/:pestana`, `report-export.service.ts`) con los mismos
+    servicios y filtros que la pantalla, una hoja por cuadro y una primera hoja con
+    período, sucursales y fecha. Sin `REPORT_PROFIT_READ` no van las columnas de costo.
+    Un texto que empieza con «=» queda como texto. No se ofrece en «Todas las empresas»
+    ni sin conexión. El archivo se arma en `planilla-xlsx.ts`, sin dependencia nueva.
 13. **Rendimiento y cierre.** Indices necesarios, tests de negocio (pagos mixtos,
     devoluciones, recepciones parciales, aislamiento de sucursales), responsive,
     documentacion y `cerrar-tarea`.
