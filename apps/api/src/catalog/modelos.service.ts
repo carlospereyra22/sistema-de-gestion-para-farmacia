@@ -16,6 +16,7 @@ import { gtinSpellings } from "./equivalent-barcode";
 import { proponerCodigosInternos } from "./internal-barcode";
 import {
   claveDeCombinacion,
+  estaEliminado,
   huellaDeModelo,
   nombreDeCombinacion,
   ordenarCombinaciones,
@@ -284,6 +285,10 @@ export class ModelosService {
                 color: true,
                 categoryId: true,
                 laboratoryId: true,
+                branchStates: {
+                  where: { status: "DELETED" },
+                  select: { branchId: true },
+                },
               },
               orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             },
@@ -291,11 +296,20 @@ export class ModelosService {
         });
         if (!modelo)
           throw new NotFoundException("El modelo no está disponible.");
+        const sucursales = await tx.branch.findMany({
+          where: { organizationId, active: true },
+          select: { id: true },
+        });
+        const eliminada = (p: (typeof modelo.productos)[number]) =>
+          estaEliminado(
+            p.branchStates.map(({ branchId }) => branchId),
+            sucursales.map((s) => s.id),
+          );
+        const clave = (p: { talle: string | null; color: string | null }) =>
+          claveDeCombinacion(p.talle, p.color);
         const problema = problemaDeCombinaciones(
           nuevas,
-          new Set(
-            modelo.productos.map((p) => claveDeCombinacion(p.talle, p.color)),
-          ),
+          new Set(modelo.productos.filter((p) => !eliminada(p)).map(clave)),
         );
         if (problema)
           throw new ConflictException(
@@ -344,17 +358,33 @@ export class ModelosService {
             undefined,
           );
         }
-        const productos = nuevas.length
-          ? await this.agregar(
-              tx,
-              actorId,
+        let productos: Awaited<ReturnType<typeof this.agregar>> = [];
+        if (nuevas.length) {
+          const datosDe = await this.comoLasDelModelo(tx, organizationId, id);
+          // Una eliminada con ventas sigue guardada (SISTEMA-220): deja el
+          // modelo, con su nombre y su historial, y la nueva ocupa su lugar.
+          const pedidas = new Set(nuevas.map(clave));
+          await tx.product.updateMany({
+            where: {
               organizationId,
-              { id, nombre },
-              nuevas,
-              input,
-              await this.comoLasDelModelo(tx, organizationId, id),
-            )
-          : [];
+              id: {
+                in: modelo.productos
+                  .filter((p) => eliminada(p) && pedidas.has(clave(p)))
+                  .map((p) => p.id),
+              },
+            },
+            data: { modeloId: null, talle: null, color: null },
+          });
+          productos = await this.agregar(
+            tx,
+            actorId,
+            organizationId,
+            { id, nombre },
+            nuevas,
+            input,
+            datosDe,
+          );
+        }
         await this.auditar(tx, actorId, organizationId, id, {
           action: "PRODUCT_MODEL_UPDATED",
           before: {
