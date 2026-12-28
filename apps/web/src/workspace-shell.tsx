@@ -282,6 +282,7 @@ import {
   DashboardOverview,
 } from "./dashboard-overview";
 import { DashboardWelcome, DashboardDate } from "./dashboard-welcome";
+import { Contencion } from "./contencion";
 import { PantallaDeFondo } from "./pantalla-de-fondo";
 import {
   enFondo,
@@ -2869,62 +2870,70 @@ export function WorkspaceShell({
               </div>
             ) : null}
             {ready && view === "Productos" ? (
-              <Products
-                key={`products:${organizationId}:${branchId}`}
-                knownProducts={organizationProducts}
-                branchId={branchId}
-                branchName={
-                  branches.find((item) => item.id === branchId)?.name ??
-                  "la sucursal seleccionada"
-                }
-                token={accessToken!}
-                organizationId={organizationId!}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                canManage={administraCatalogo}
-                canSeeCosts={permissionCodes.includes("COST_READ")}
-                puedeCambiarMinimos={permissionCodes.includes(
-                  "INVENTORY_MANAGE",
-                )}
-                puedeCargarStock={permissionCodes.includes("INVENTORY_MANAGE")}
-                puedeCrearProveedor={permissionCodes.includes(
-                  "SUPPLIER_MANAGE",
-                )}
-                puedeCambiarPrecios={permissionCodes.includes("CATALOG_PRICE")}
-                onCreateOffer={
-                  permissionCodes.includes("OFFER_MANAGE")
-                    ? (producto) => {
-                        setOfertaParaProducto(producto);
-                        setPage("Ofertas");
-                      }
-                    : undefined
-                }
-                done={() => void refresh()}
-                error={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Products
+                  key={`products:${organizationId}:${branchId}`}
+                  knownProducts={organizationProducts}
+                  branchId={branchId}
+                  branchName={
+                    branches.find((item) => item.id === branchId)?.name ??
+                    "la sucursal seleccionada"
+                  }
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  canManage={administraCatalogo}
+                  canSeeCosts={permissionCodes.includes("COST_READ")}
+                  puedeCambiarMinimos={permissionCodes.includes(
+                    "INVENTORY_MANAGE",
+                  )}
+                  puedeCargarStock={permissionCodes.includes(
+                    "INVENTORY_MANAGE",
+                  )}
+                  puedeCrearProveedor={permissionCodes.includes(
+                    "SUPPLIER_MANAGE",
+                  )}
+                  puedeCambiarPrecios={permissionCodes.includes(
+                    "CATALOG_PRICE",
+                  )}
+                  onCreateOffer={
+                    permissionCodes.includes("OFFER_MANAGE")
+                      ? (producto) => {
+                          setOfertaParaProducto(producto);
+                          setPage("Ofertas");
+                        }
+                      : undefined
+                  }
+                  done={() => void refresh()}
+                  error={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Catálogo online" ? (
-              <CatalogoOnlineWorkspace
-                key={`catalogo:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branches={branches}
-                canSeeOrders={permissionCodes.includes("SALE_READ")}
-                canManageOrders={permissionCodes.includes("SALE_MANAGE")}
-                canConfigure={permissionCodes.includes(
-                  "CATALOGO_ONLINE_MANAGE",
-                )}
-                verTodasLasSucursales={permissionCodes.includes(
-                  "CATALOGO_TODAS_SUCURSALES",
-                )}
-                juegosHabilitados={juegosHabilitados}
-                canSeeMessages={puedeVerMensajes}
-                mensajesSinLeer={mensajesSinLeer.chats}
-                irAMensajes={irAMensajes}
-                onIrAMensajesUsado={usarIrAMensajes}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <CatalogoOnlineWorkspace
+                  key={`catalogo:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branches={branches}
+                  canSeeOrders={permissionCodes.includes("SALE_READ")}
+                  canManageOrders={permissionCodes.includes("SALE_MANAGE")}
+                  canConfigure={permissionCodes.includes(
+                    "CATALOGO_ONLINE_MANAGE",
+                  )}
+                  verTodasLasSucursales={permissionCodes.includes(
+                    "CATALOGO_TODAS_SUCURSALES",
+                  )}
+                  juegosHabilitados={juegosHabilitados}
+                  canSeeMessages={puedeVerMensajes}
+                  mensajesSinLeer={mensajesSinLeer.chats}
+                  irAMensajes={irAMensajes}
+                  onIrAMensajesUsado={usarIrAMensajes}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {/* Mensaje nuevo de una farmacia (DRO-39). */}
             {mensajesSinLeer.aviso ? (
@@ -2946,78 +2955,86 @@ export function WorkspaceShell({
               />
             ) : null}
             {ready && view === "Preventa" ? (
-              <PreventaWorkspace
-                key={`preventa:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branches={branches}
-                movil={false}
-                onAbrirMovil={onAbrirPreventaMovil}
-                nuevoPedidoPara={pedidoDelAsistente}
-                onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <PreventaWorkspace
+                  key={`preventa:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branches={branches}
+                  movil={false}
+                  onAbrirMovil={onAbrirPreventaMovil}
+                  nuevoPedidoPara={pedidoDelAsistente}
+                  onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Pedidos" ? (
-              <PedidosModulo
-                key={`pedidos:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branches={branches}
-                verTodasLasSucursales={permissionCodes.includes(
-                  "CATALOGO_TODAS_SUCURSALES",
-                )}
-                pestana={pestanaPedidos}
-                onPestana={(pestana) => {
-                  setPestanaPedidos(pestana);
-                  // La dirección queda en Pedidos aunque viniera de un módulo.
-                  if (location.view !== "Pedidos") setPage("Pedidos");
-                }}
-                acceso={accesoPedidos}
-                canManageCatalog={permissionCodes.includes("SALE_MANAGE")}
-                preventaParaEditar={preventaParaEditar}
-                onEditarPreventa={setPreventaParaEditar}
-                onAbrirPreventaMovil={onAbrirPreventaMovil}
-                juegosHabilitados={juegosHabilitados}
-                nuevoPedidoPara={pedidoDelAsistente}
-                onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
-                mensajes={{
-                  puedeVer: puedeVerMensajes,
-                  sinLeer: mensajesSinLeer.chats,
-                  ir: irAMensajes,
-                  onIrUsado: usarIrAMensajes,
-                }}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <PedidosModulo
+                  key={`pedidos:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branches={branches}
+                  verTodasLasSucursales={permissionCodes.includes(
+                    "CATALOGO_TODAS_SUCURSALES",
+                  )}
+                  pestana={pestanaPedidos}
+                  onPestana={(pestana) => {
+                    setPestanaPedidos(pestana);
+                    // La dirección queda en Pedidos aunque viniera de un módulo.
+                    if (location.view !== "Pedidos") setPage("Pedidos");
+                  }}
+                  acceso={accesoPedidos}
+                  canManageCatalog={permissionCodes.includes("SALE_MANAGE")}
+                  preventaParaEditar={preventaParaEditar}
+                  onEditarPreventa={setPreventaParaEditar}
+                  onAbrirPreventaMovil={onAbrirPreventaMovil}
+                  juegosHabilitados={juegosHabilitados}
+                  nuevoPedidoPara={pedidoDelAsistente}
+                  onNuevoPedidoParaUsado={limpiarPedidoDelAsistente}
+                  mensajes={{
+                    puedeVer: puedeVerMensajes,
+                    sinLeer: mensajesSinLeer.chats,
+                    ir: irAMensajes,
+                    onIrUsado: usarIrAMensajes,
+                  }}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Ofertas" ? (
-              <OfertasWorkspace
-                key={`ofertas:${organizationId}:${branchId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                branches={branches}
-                products={organizationProducts}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                canManage={permissionCodes.includes("OFFER_MANAGE")}
-                canSeeCosts={permissionCodes.includes("COST_READ")}
-                crearPara={ofertaParaProducto}
-                onCrearParaUsado={limpiarOfertaParaProducto}
-                ofertaNueva={ofertaDelAsistente}
-                onOfertaNuevaUsada={limpiarOfertaDelAsistente}
-                catalogoHabilitado={catalogoHabilitado}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <OfertasWorkspace
+                  key={`ofertas:${organizationId}:${branchId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  branches={branches}
+                  products={organizationProducts}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  canManage={permissionCodes.includes("OFFER_MANAGE")}
+                  canSeeCosts={permissionCodes.includes("COST_READ")}
+                  crearPara={ofertaParaProducto}
+                  onCrearParaUsado={limpiarOfertaParaProducto}
+                  ofertaNueva={ofertaDelAsistente}
+                  onOfertaNuevaUsada={limpiarOfertaDelAsistente}
+                  catalogoHabilitado={catalogoHabilitado}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Categorías y laboratorios" ? (
-              <CatalogOptionsManager
-                key={`catalog-options:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                puedeAdministrar={administraCatalogo}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <CatalogOptionsManager
+                  key={`catalog-options:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  puedeAdministrar={administraCatalogo}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready ? (
               <PriceListsWorkspace
@@ -3042,57 +3059,63 @@ export function WorkspaceShell({
               />
             ) : null}
             {ready && view === "Listas de precios" && listEditingProduct ? (
-              <Products
-                key={`${branchId}:${listEditingProduct.id}`}
-                branchId={branchId}
-                branchName={
-                  branches.find((item) => item.id === branchId)?.name ??
-                  "la sucursal seleccionada"
-                }
-                token={accessToken!}
-                organizationId={organizationId!}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                initialProduct={listEditingProduct}
-                onEditorClose={() => setListEditingProduct(undefined)}
-                done={() => void refresh()}
-                error={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Products
+                  key={`${branchId}:${listEditingProduct.id}`}
+                  branchId={branchId}
+                  branchName={
+                    branches.find((item) => item.id === branchId)?.name ??
+                    "la sucursal seleccionada"
+                  }
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  initialProduct={listEditingProduct}
+                  onEditorClose={() => setListEditingProduct(undefined)}
+                  done={() => void refresh()}
+                  error={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Inventario" ? (
-              <Inventory
-                key={`inventory:${organizationId}:${branchId}`}
-                inicio={inicioInventario}
-                colaDelAsistente={colaDelAsistente}
-                datoDeLaCola={datoDeLaCola}
-                onPosicionCola={moverColaDelAsistente}
-                puedeAjustar={permissionCodes.includes("INVENTORY_ADJUST")}
-                puedeMover={permissionCodes.includes("INVENTORY_MANAGE")}
-                veProveedores={permissionCodes.includes("PARTY_READ")}
-                puedeRegistrarDeuda={permissionCodes.includes("PAYABLE_MANAGE")}
-                onCuentasPorPagar={
-                  puedeVer("Cuentas por pagar")
-                    ? (deudaId) => {
-                        if (deudaId)
-                          setPayableInvoice({ id: deudaId, conNota: false });
-                        setPage("Cuentas por pagar");
-                      }
-                    : undefined
-                }
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                done={() => void refresh()}
-                error={setMessage}
-                onPurchase={(id) => {
-                  setInitialPurchaseId(id);
-                  setPage("Compras");
-                }}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Inventory
+                  key={`inventory:${organizationId}:${branchId}`}
+                  inicio={inicioInventario}
+                  colaDelAsistente={colaDelAsistente}
+                  datoDeLaCola={datoDeLaCola}
+                  onPosicionCola={moverColaDelAsistente}
+                  puedeAjustar={permissionCodes.includes("INVENTORY_ADJUST")}
+                  puedeMover={permissionCodes.includes("INVENTORY_MANAGE")}
+                  veProveedores={permissionCodes.includes("PARTY_READ")}
+                  puedeRegistrarDeuda={permissionCodes.includes(
+                    "PAYABLE_MANAGE",
+                  )}
+                  onCuentasPorPagar={
+                    puedeVer("Cuentas por pagar")
+                      ? (deudaId) => {
+                          if (deudaId)
+                            setPayableInvoice({ id: deudaId, conNota: false });
+                          setPage("Cuentas por pagar");
+                        }
+                      : undefined
+                  }
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  done={() => void refresh()}
+                  error={setMessage}
+                  onPurchase={(id) => {
+                    setInitialPurchaseId(id);
+                    setPage("Compras");
+                  }}
+                />
+              </Contencion>
             ) : null}
             {ready && (view === "Ventas" || salesVisited) ? (
               <PantallaDeFondo
@@ -3199,104 +3222,115 @@ export function WorkspaceShell({
               </PantallaDeFondo>
             ) : null}
             {ready && view === "Clientes" ? (
-              <CustomersWorkspace
-                key={`customers:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                puntos={
-                  puntosHabilitados
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <CustomersWorkspace
+                  key={`customers:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  puntos={
+                    puntosHabilitados
+                      ? {
+                          puedeAjustar:
+                            permissionCodes.includes("POINTS_MANAGE"),
+                        }
+                      : undefined
+                  }
+                  altaDelAsistente={clienteDelAsistente}
+                  onAltaDelAsistenteUsada={limpiarClienteDelAsistente}
+                  products={products}
+                  {...(puedeVer("Mascotas")
                     ? {
-                        puedeAjustar: permissionCodes.includes("POINTS_MANAGE"),
-                      }
-                    : undefined
-                }
-                altaDelAsistente={clienteDelAsistente}
-                onAltaDelAsistenteUsada={limpiarClienteDelAsistente}
-                products={products}
-                {...(puedeVer("Mascotas")
-                  ? {
-                      onVerMascota: (id: string) => {
-                        setMascotaParaVer(id);
-                        setPage("Mascotas");
-                      },
-                    }
-                  : {})}
-                {...(puedeVer("Trabajos")
-                  ? {
-                      optica: {
-                        ...(branchId ? { branchId } : {}),
-                        empresa: nombreParaImprimir,
-                        veCostos: permissionCodes.includes("COST_READ"),
-                        onAbrirTrabajo: (id: string) => {
-                          setTrabajoParaVer(id);
-                          setPage("Trabajos");
+                        onVerMascota: (id: string) => {
+                          setMascotaParaVer(id);
+                          setPage("Mascotas");
                         },
-                      },
-                    }
-                  : {})}
-              />
+                      }
+                    : {})}
+                  {...(puedeVer("Trabajos")
+                    ? {
+                        optica: {
+                          ...(branchId ? { branchId } : {}),
+                          empresa: nombreParaImprimir,
+                          veCostos: permissionCodes.includes("COST_READ"),
+                          onAbrirTrabajo: (id: string) => {
+                            setTrabajoParaVer(id);
+                            setPage("Trabajos");
+                          },
+                        },
+                      }
+                    : {})}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Trabajos" ? (
-              <TrabajosWorkspace
-                key={`trabajos:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                {...(branchId ? { branchId } : {})}
-                sucursal={
-                  branches.find((item) => item.id === branchId)?.name ?? ""
-                }
-                empresa={nombreParaImprimir}
-                veCostos={permissionCodes.includes("COST_READ")}
-                administra={permissionCodes.includes("ORGANIZATION_MANAGE")}
-                {...(trabajoParaVer ? { trabajoInicial: trabajoParaVer } : {})}
-                onTrabajoInicialUsado={limpiarTrabajoParaVer}
-                {...(permissionCodes.includes("SALE_MANAGE") &&
-                puedeVer("Ventas")
-                  ? {
-                      onCobrar: (trabajo: CobroParaVentas) => {
-                        // Una venta a medio armar no se pisa ni se mezcla.
-                        if (pendingSale)
-                          return setMessage(
-                            "Hay una venta sin terminar en Ventas. Cobrala o vaciala y volvé a cobrar el trabajo.",
-                          );
-                        setVentaDelAsistente({
-                          clienteId: trabajo.clienteId,
-                          renglones: [],
-                          avisos: [],
-                          trabajo,
-                        });
-                        setSalesScreen("pos");
-                        setPage("Ventas");
-                      },
-                    }
-                  : {})}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <TrabajosWorkspace
+                  key={`trabajos:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  {...(branchId ? { branchId } : {})}
+                  sucursal={
+                    branches.find((item) => item.id === branchId)?.name ?? ""
+                  }
+                  empresa={nombreParaImprimir}
+                  veCostos={permissionCodes.includes("COST_READ")}
+                  administra={permissionCodes.includes("ORGANIZATION_MANAGE")}
+                  {...(trabajoParaVer
+                    ? { trabajoInicial: trabajoParaVer }
+                    : {})}
+                  onTrabajoInicialUsado={limpiarTrabajoParaVer}
+                  {...(permissionCodes.includes("SALE_MANAGE") &&
+                  puedeVer("Ventas")
+                    ? {
+                        onCobrar: (trabajo: CobroParaVentas) => {
+                          // Una venta a medio armar no se pisa ni se mezcla.
+                          if (pendingSale)
+                            return setMessage(
+                              "Hay una venta sin terminar en Ventas. Cobrala o vaciala y volvé a cobrar el trabajo.",
+                            );
+                          setVentaDelAsistente({
+                            clienteId: trabajo.clienteId,
+                            renglones: [],
+                            avisos: [],
+                            trabajo,
+                          });
+                          setSalesScreen("pos");
+                          setPage("Ventas");
+                        },
+                      }
+                    : {})}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Mascotas" ? (
-              <MascotasWorkspace
-                key={`mascotas:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                {...(mascotaParaVer ? { mascotaInicial: mascotaParaVer } : {})}
-                onMascotaInicialUsada={limpiarMascotaParaVer}
-                empresa={nombreParaImprimir}
-                {...(permissionCodes.includes("SALE_MANAGE") &&
-                puedeVer("Ventas")
-                  ? {
-                      onCobrar: (clienteId: string) => {
-                        setVentaDelAsistente({
-                          clienteId,
-                          renglones: [],
-                          avisos: [],
-                        });
-                        setSalesScreen("pos");
-                        setPage("Ventas");
-                      },
-                    }
-                  : {})}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <MascotasWorkspace
+                  key={`mascotas:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  {...(mascotaParaVer
+                    ? { mascotaInicial: mascotaParaVer }
+                    : {})}
+                  onMascotaInicialUsada={limpiarMascotaParaVer}
+                  empresa={nombreParaImprimir}
+                  {...(permissionCodes.includes("SALE_MANAGE") &&
+                  puedeVer("Ventas")
+                    ? {
+                        onCobrar: (clienteId: string) => {
+                          setVentaDelAsistente({
+                            clienteId,
+                            renglones: [],
+                            avisos: [],
+                          });
+                          setSalesScreen("pos");
+                          setPage("Ventas");
+                        },
+                      }
+                    : {})}
+                />
+              </Contencion>
             ) : null}
             {ready &&
             (view === "Cuentas corrientes" ||
@@ -3425,137 +3459,151 @@ export function WorkspaceShell({
               />
             ) : null}
             {ready && view === "Administración" ? (
-              <Administration
-                key={`administracion:${administrationTab}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                initialTab={administrationTab}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Administration
+                  key={`administracion:${administrationTab}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  initialTab={administrationTab}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Tesorería" ? (
-              <TesoreriaWorkspace
-                key={`tesoreria:${email}:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                permissionCodes={permissionCodes}
-                onIrACaja={
-                  canOpenView("Caja", permissionCodes)
-                    ? () => volverA("Caja")
-                    : undefined
-                }
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <TesoreriaWorkspace
+                  key={`tesoreria:${email}:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  permissionCodes={permissionCodes}
+                  onIrACaja={
+                    canOpenView("Caja", permissionCodes)
+                      ? () => volverA("Caja")
+                      : undefined
+                  }
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Contabilidad" ? (
-              <ContabilidadWorkspace
-                key={`contabilidad:${email}:${organizationId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                permissionCodes={permissionCodes}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <ContabilidadWorkspace
+                  key={`contabilidad:${email}:${organizationId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  permissionCodes={permissionCodes}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Cuentas por pagar" ? (
-              <SupplierPayablesWorkspace
-                key={`payables:${email}:${organizationId}:${branchId}:${JSON.stringify(permissionCodes)}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                branchName={
-                  branches.find((b) => b.id === branchId)?.name ??
-                  "Sucursal actual"
-                }
-                userKey={email}
-                initialPurchaseId={payablePurchaseId}
-                onInitialConsumed={consumePayablePurchase}
-                initialInvoice={payableInvoice}
-                onInitialInvoiceConsumed={consumePayableInvoice}
-                onPurchase={(id) => {
-                  setInitialPurchaseId(id);
-                  setPage("Compras");
-                }}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <SupplierPayablesWorkspace
+                  key={`payables:${email}:${organizationId}:${branchId}:${JSON.stringify(permissionCodes)}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  branchName={
+                    branches.find((b) => b.id === branchId)?.name ??
+                    "Sucursal actual"
+                  }
+                  userKey={email}
+                  initialPurchaseId={payablePurchaseId}
+                  onInitialConsumed={consumePayablePurchase}
+                  initialInvoice={payableInvoice}
+                  onInitialInvoiceConsumed={consumePayableInvoice}
+                  onPurchase={(id) => {
+                    setInitialPurchaseId(id);
+                    setPage("Compras");
+                  }}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Compras" ? (
-              <PurchasesWorkspace
-                key={`purchases:${email}:${organizationId}:${branchId}`}
-                inicio={inicioCompras}
-                facturaDelAsistente={facturaDelAsistente}
-                onFacturaDelAsistenteUsada={limpiarFacturaDelAsistente}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                toolbarTarget={purchaseToolbarTarget}
-                branchName={
-                  branches.find((b) => b.id === branchId)?.name ??
-                  "Sucursal actual"
-                }
-                branches={branches}
-                userKey={email}
-                canBuy={permissionCodes.includes("PURCHASE_MANAGE")}
-                canReceiveGoods={permissionCodes.includes("PURCHASE_RECEIVE")}
-                canRegisterDebt={permissionCodes.includes("PAYABLE_MANAGE")}
-                stockLots={stock}
-                onChanged={() => void refresh()}
-                initialPurchaseId={initialPurchaseId}
-                onInitialConsumed={consumeInitialPurchase}
-                onCreateProduct={createProductForPurchase}
-                onRegisterDebt={(id) => {
-                  setPayablePurchaseId(id);
-                  setPage("Cuentas por pagar");
-                }}
-                onCreditNote={(invoiceId) => {
-                  setPayableInvoice({ id: invoiceId, conNota: true });
-                  setPage("Cuentas por pagar");
-                }}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <PurchasesWorkspace
+                  key={`purchases:${email}:${organizationId}:${branchId}`}
+                  inicio={inicioCompras}
+                  facturaDelAsistente={facturaDelAsistente}
+                  onFacturaDelAsistenteUsada={limpiarFacturaDelAsistente}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  toolbarTarget={purchaseToolbarTarget}
+                  branchName={
+                    branches.find((b) => b.id === branchId)?.name ??
+                    "Sucursal actual"
+                  }
+                  branches={branches}
+                  userKey={email}
+                  canBuy={permissionCodes.includes("PURCHASE_MANAGE")}
+                  canReceiveGoods={permissionCodes.includes("PURCHASE_RECEIVE")}
+                  canRegisterDebt={permissionCodes.includes("PAYABLE_MANAGE")}
+                  stockLots={stock}
+                  onChanged={() => void refresh()}
+                  initialPurchaseId={initialPurchaseId}
+                  onInitialConsumed={consumeInitialPurchase}
+                  onCreateProduct={createProductForPurchase}
+                  onRegisterDebt={(id) => {
+                    setPayablePurchaseId(id);
+                    setPage("Cuentas por pagar");
+                  }}
+                  onCreditNote={(invoiceId) => {
+                    setPayableInvoice({ id: invoiceId, conNota: true });
+                    setPage("Cuentas por pagar");
+                  }}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Compras" && purchaseNewProduct ? (
-              <Products
-                key={`purchase-product:${purchaseNewProduct.key}`}
-                branchId={branchId}
-                branchName={
-                  branches.find((item) => item.id === branchId)?.name ??
-                  "la sucursal seleccionada"
-                }
-                token={accessToken!}
-                organizationId={organizationId!}
-                products={products}
-                revisionDeDatos={revisionDeDatos}
-                stock={stock}
-                initialNewProduct={purchaseNewProduct.draft}
-                onSaved={(id) => purchaseNewProduct.resolve(id)}
-                onEditorClose={() => {
-                  purchaseNewProduct.resolve();
-                  setPurchaseNewProduct(undefined);
-                }}
-                done={() => void refresh()}
-                error={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Products
+                  key={`purchase-product:${purchaseNewProduct.key}`}
+                  branchId={branchId}
+                  branchName={
+                    branches.find((item) => item.id === branchId)?.name ??
+                    "la sucursal seleccionada"
+                  }
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  products={products}
+                  revisionDeDatos={revisionDeDatos}
+                  stock={stock}
+                  initialNewProduct={purchaseNewProduct.draft}
+                  onSaved={(id) => purchaseNewProduct.resolve(id)}
+                  onEditorClose={() => {
+                    purchaseNewProduct.resolve();
+                    setPurchaseNewProduct(undefined);
+                  }}
+                  done={() => void refresh()}
+                  error={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready && view === "Transferencias" ? (
-              <Transferencias
-                toolbarTarget={transferToolbarTarget}
-                key={`transferencias:${organizationId}:${branchId}`}
-                token={accessToken!}
-                organizationId={organizationId!}
-                branchId={branchId}
-                branches={branches}
-                products={operationalProducts}
-                revisionDeDatos={revisionDeDatos}
-                sharedProducts={organizationProducts}
-                stock={stock}
-                alcance={alcance}
-                sePuedePreparar={vistaHabilitada(
-                  "Transferencias",
-                  empresas.modulosApagados,
-                  empresas.rubro,
-                )}
-                veCostos={permissionCodes.includes("COST_READ")}
-                done={() => void refresh()}
-                onError={setMessage}
-              />
+              <Contencion clave={`${organizationId}:${branchId}`}>
+                <Transferencias
+                  toolbarTarget={transferToolbarTarget}
+                  key={`transferencias:${organizationId}:${branchId}`}
+                  token={accessToken!}
+                  organizationId={organizationId!}
+                  branchId={branchId}
+                  branches={branches}
+                  products={operationalProducts}
+                  revisionDeDatos={revisionDeDatos}
+                  sharedProducts={organizationProducts}
+                  stock={stock}
+                  alcance={alcance}
+                  sePuedePreparar={vistaHabilitada(
+                    "Transferencias",
+                    empresas.modulosApagados,
+                    empresas.rubro,
+                  )}
+                  veCostos={permissionCodes.includes("COST_READ")}
+                  done={() => void refresh()}
+                  onError={setMessage}
+                />
+              </Contencion>
             ) : null}
             {ready &&
             (view === "Reportes" || visitedReportsScope === organizationId) ? (

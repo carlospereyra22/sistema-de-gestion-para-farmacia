@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
 
+import { Contencion } from "./contencion";
 import { sigueQuieta, type EstadoDeFondo } from "./lib/pantalla-de-fondo";
 
 /**
@@ -12,7 +13,14 @@ import { sigueQuieta, type EstadoDeFondo } from "./lib/pantalla-de-fondo";
  * empresa o sucursal: se arma de nuevo enseguida, no al volver).
  */
 export const PantallaDeFondo = memo(function PantallaDeFondo({
+  activa,
+  clave,
   children,
 }: EstadoDeFondo & { children: ReactNode }) {
-  return children;
+  // Si falla, falla sólo esta pantalla; al volver a entrar se prueba de nuevo.
+  return (
+    <Contencion clave={`${clave}:${activa}`} oculta={!activa}>
+      {children}
+    </Contencion>
+  );
 }, sigueQuieta);

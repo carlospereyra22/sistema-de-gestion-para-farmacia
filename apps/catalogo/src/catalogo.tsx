@@ -55,6 +55,7 @@ import type {
 } from "@gestion/contracts";
 
 import { ChatCatalogo } from "./chat-catalogo";
+import { Contencion } from "./contencion";
 import { AvisoSucursalCercana, BotonEntrega } from "./boton-entrega";
 import { PanelEntrega } from "./panel-entrega";
 import { useEntrega } from "./use-entrega";
@@ -886,98 +887,100 @@ function CatalogoDeFarmacia() {
             : `mx-auto w-full flex-1 ${anchoDelContenido} px-4 pb-8 pt-4 md:pb-12 md:pt-6`
         }
       >
-        {bloqueado ? (
-          <Routes>
-            {rutasDeCuenta}
-            <Route
-              path="*"
-              element={<CatalogoPublicoIngresar contexto={contexto} />}
-            />
-          </Routes>
-        ) : (
-          // Al cambiar de sucursal (SISTEMA-173) las páginas vuelven a pedir
-          // productos, stock y precios.
-          <Routes key={sucursalElegida}>
-            <Route
-              index
-              element={
-                diseno ? (
-                  <PaginaDisenada
-                    contexto={contexto}
-                    diseno={diseno}
-                    marcada={codigoVista ? marcada : null}
-                  />
-                ) : (
-                  <CatalogoPublicoProductos contexto={contexto} />
-                )
-              }
-            />
-            {/* El catálogo con filtros cuando el diseño propio no lo pone en
+        <Contencion clave={pathname}>
+          {bloqueado ? (
+            <Routes>
+              {rutasDeCuenta}
+              <Route
+                path="*"
+                element={<CatalogoPublicoIngresar contexto={contexto} />}
+              />
+            </Routes>
+          ) : (
+            // Al cambiar de sucursal (SISTEMA-173) las páginas vuelven a pedir
+            // productos, stock y precios.
+            <Routes key={sucursalElegida}>
+              <Route
+                index
+                element={
+                  diseno ? (
+                    <PaginaDisenada
+                      contexto={contexto}
+                      diseno={diseno}
+                      marcada={codigoVista ? marcada : null}
+                    />
+                  ) : (
+                    <CatalogoPublicoProductos contexto={contexto} />
+                  )
+                }
+              />
+              {/* El catálogo con filtros cuando el diseño propio no lo pone en
                 el inicio (SISTEMA-139). Sin diseño, es el mismo inicio. */}
-            <Route
-              path="buscar"
-              element={
-                <CatalogoPublicoProductos
-                  contexto={contexto}
-                  opciones={diseno?.paginaCatalogo}
-                />
-              }
-            />
-            <Route
-              path="productos"
-              element={
-                portada.productosHabilitado ? (
-                  <CatalogoPublicoLista contexto={contexto} />
-                ) : (
-                  <NoDisponible mensaje="Esta página no está disponible." />
-                )
-              }
-            />
-            <Route
-              path="ofertas"
-              element={
-                portada.hayOfertas ? (
-                  <CatalogoPublicoProductos contexto={contexto} soloOfertas />
-                ) : (
-                  <NoDisponible mensaje="Por ahora no hay ofertas." />
-                )
-              }
-            />
-            <Route
-              path="juegos/*"
-              element={<CatalogoPublicoJuegos contexto={contexto} />}
-            />
-            <Route
-              path="carrito"
-              element={<CatalogoPublicoCarrito contexto={contexto} />}
-            />
-            <Route
-              path="pedidos/*"
-              element={<CatalogoPublicoPedidos contexto={contexto} />}
-            />
-            <Route
-              path="cuenta"
-              element={<CatalogoPublicoCuenta contexto={contexto} />}
-            />
-            <Route
-              path="cuenta/comprobante/:saleId"
-              element={<CatalogoPublicoComprobante contexto={contexto} />}
-            />
-            <Route
-              path="cuenta/recibo/:movementId"
-              element={<CatalogoPublicoRecibo contexto={contexto} />}
-            />
-            <Route
-              path="ingresar"
-              element={<CatalogoPublicoIngresar contexto={contexto} />}
-            />
-            {rutasDeCuenta}
-            <Route
-              path="*"
-              element={<NoDisponible mensaje="No encontramos esa página." />}
-            />
-          </Routes>
-        )}
+              <Route
+                path="buscar"
+                element={
+                  <CatalogoPublicoProductos
+                    contexto={contexto}
+                    opciones={diseno?.paginaCatalogo}
+                  />
+                }
+              />
+              <Route
+                path="productos"
+                element={
+                  portada.productosHabilitado ? (
+                    <CatalogoPublicoLista contexto={contexto} />
+                  ) : (
+                    <NoDisponible mensaje="Esta página no está disponible." />
+                  )
+                }
+              />
+              <Route
+                path="ofertas"
+                element={
+                  portada.hayOfertas ? (
+                    <CatalogoPublicoProductos contexto={contexto} soloOfertas />
+                  ) : (
+                    <NoDisponible mensaje="Por ahora no hay ofertas." />
+                  )
+                }
+              />
+              <Route
+                path="juegos/*"
+                element={<CatalogoPublicoJuegos contexto={contexto} />}
+              />
+              <Route
+                path="carrito"
+                element={<CatalogoPublicoCarrito contexto={contexto} />}
+              />
+              <Route
+                path="pedidos/*"
+                element={<CatalogoPublicoPedidos contexto={contexto} />}
+              />
+              <Route
+                path="cuenta"
+                element={<CatalogoPublicoCuenta contexto={contexto} />}
+              />
+              <Route
+                path="cuenta/comprobante/:saleId"
+                element={<CatalogoPublicoComprobante contexto={contexto} />}
+              />
+              <Route
+                path="cuenta/recibo/:movementId"
+                element={<CatalogoPublicoRecibo contexto={contexto} />}
+              />
+              <Route
+                path="ingresar"
+                element={<CatalogoPublicoIngresar contexto={contexto} />}
+              />
+              {rutasDeCuenta}
+              <Route
+                path="*"
+                element={<NoDisponible mensaje="No encontramos esa página." />}
+              />
+            </Routes>
+          )}
+        </Contencion>
       </main>
 
       {diseno?.pie?.visible && !bloqueado ? (
@@ -1107,30 +1110,32 @@ function CatalogoDeFarmacia() {
           (la API no manda el chat sin sesión). No en el carrito, que tiene su
           propio botón abajo. */}
       {portada.chat && pathname !== `${raiz}/carrito` ? (
-        <ChatCatalogo
-          key={`${portada.user?.email ?? ""}:${sucursalElegida}`}
-          sucursal={entrega.sucursal}
-          conSucursales={entrega.modo === "VARIAS"}
-          onElegirSucursal={() => entrega.abrir()}
-          slug={slug}
-          datos={portada.chat}
-          nombre={portada.name}
-          logo={<Logo portada={portada} slug={slug} />}
-          conSesion={Boolean(portada.user)}
-          conCatalogo={conCatalogo}
-          onIngresar={() => navigate(`${raiz}/ingresar`)}
-          onAgregarAlCarrito={(renglones) =>
-            setCarrito(conLoDelChat(carrito, renglones))
-          }
-          abajo={alturaDelBoton(
-            !bloqueado,
-            !conTarjetaCarrito
-              ? "NINGUNA"
-              : portada.minimumOrderMinor
-                ? "CON_MINIMO"
-                : "SIMPLE",
-          )}
-        />
+        <Contencion reemplazo={null}>
+          <ChatCatalogo
+            key={`${portada.user?.email ?? ""}:${sucursalElegida}`}
+            sucursal={entrega.sucursal}
+            conSucursales={entrega.modo === "VARIAS"}
+            onElegirSucursal={() => entrega.abrir()}
+            slug={slug}
+            datos={portada.chat}
+            nombre={portada.name}
+            logo={<Logo portada={portada} slug={slug} />}
+            conSesion={Boolean(portada.user)}
+            conCatalogo={conCatalogo}
+            onIngresar={() => navigate(`${raiz}/ingresar`)}
+            onAgregarAlCarrito={(renglones) =>
+              setCarrito(conLoDelChat(carrito, renglones))
+            }
+            abajo={alturaDelBoton(
+              !bloqueado,
+              !conTarjetaCarrito
+                ? "NINGUNA"
+                : portada.minimumOrderMinor
+                  ? "CON_MINIMO"
+                  : "SIMPLE",
+            )}
+          />
+        </Contencion>
       ) : null}
     </div>
   );
