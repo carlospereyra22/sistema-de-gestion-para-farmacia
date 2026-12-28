@@ -89,7 +89,9 @@ function armar({
       sign: "firma",
     })),
     /** De qué certificado contestó mal ARCA la última vez. */
-    problema: jest.fn<Promise<object | null>, [Firmante]>(async () => null),
+    problema: jest.fn<Promise<{ codigo: string | null } | null>, [Firmante]>(
+      async () => null,
+    ),
   };
   const soap = {
     call: jest.fn().mockResolvedValue({
@@ -174,7 +176,7 @@ describe("con qué certificado se consulta el padrón", () => {
     expect(caso.soap.call).not.toHaveBeenCalled();
   });
 
-  it("se ofrece sólo si hay un certificado que ARCA no haya rechazado, sin preguntarle", async () => {
+  it("se ofrece sólo si hay un certificado que ARCA no haya rechazado", async () => {
     const caso = armar({ propio: false });
     await expect(caso.disponible()).resolves.toBe(true);
     // El de la plataforma falla: queda el del proveedor.
@@ -182,6 +184,7 @@ describe("con qué certificado se consulta el padrón", () => {
       deQuien === "padron" ? { codigo: "coe.notAuthorized" } : null,
     );
     await expect(caso.disponible()).resolves.toBe(true);
+    expect(caso.permisos.obtener).not.toHaveBeenCalled();
     caso.permisos.problema.mockResolvedValue({ codigo: "coe.notAuthorized" });
     await expect(caso.disponible()).resolves.toBe(false);
     await expect(
@@ -191,7 +194,33 @@ describe("con qué certificado se consulta el padrón", () => {
         proveedor: false,
       }).disponible(),
     ).resolves.toBe(false);
+  });
+
+  it("que ARCA esté caída o haya dado un permiso recién no esconde el botón (SISTEMA-219)", async () => {
+    const caso = armar();
+    for (const codigo of [
+      null,
+      "",
+      "ns1:wsaa.unavailable",
+      "ns1:wsn.unavailable",
+      "ns1:coe.alreadyAuthenticated",
+    ]) {
+      caso.permisos.problema.mockResolvedValue({ codigo });
+      await expect(caso.disponible()).resolves.toBe(true);
+    }
     expect(caso.permisos.obtener).not.toHaveBeenCalled();
+  });
+
+  it("si ARCA negó el permiso vuelve a probar por atrás, sin mostrar el error (SISTEMA-219)", async () => {
+    const caso = armar({ plataforma: false, proveedor: false });
+    caso.permisos.problema.mockResolvedValueOnce({
+      codigo: "ns1:coe.notAuthorized",
+    });
+    caso.permisos.obtener.mockRejectedValueOnce(negado());
+    await expect(caso.disponible()).resolves.toBe(false);
+    expect(caso.permisos.obtener).toHaveBeenCalledTimes(1);
+    // Ya lo autorizaron: el problema se borró solo y el botón vuelve.
+    await expect(caso.disponible()).resolves.toBe(true);
   });
 
   it("sin ningún certificado lo dice; sin permiso no consulta", async () => {
