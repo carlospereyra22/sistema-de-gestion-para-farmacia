@@ -9,6 +9,8 @@ import {
 import type { Request, Response } from "express";
 import { Prisma } from "@prisma/client";
 
+import { esChoqueDeTransacciones } from "../../prisma/choque-de-transacciones";
+
 type ErrorResponse = {
   code: string;
   message: string;
@@ -69,10 +71,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
         HttpStatus.CONFLICT,
       );
     }
-    if (
-      exception instanceof Prisma.PrismaClientKnownRequestError &&
-      exception.code === "P2034"
-    ) {
+    if (esChoqueDeTransacciones(exception)) {
       exception = new HttpException(
         "Otra operación modificó estos datos. Actualizá y volvé a intentarlo.",
         HttpStatus.CONFLICT,

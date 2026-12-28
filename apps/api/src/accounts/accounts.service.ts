@@ -1268,7 +1268,11 @@ export class AccountsService {
           ...(points ? { points } : {}),
         };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        // Los avisos de lo hecho sin conexión se juntan afuera.
+        unaSolaVez: Boolean(contexto),
+      },
     );
   }
   async items(actorId: string, organizationId: string, customerId: string) {
@@ -2624,7 +2628,11 @@ export class AccountsService {
           entityId: movement.id,
         });
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        // Los avisos de lo hecho sin conexión se juntan afuera.
+        unaSolaVez: true,
+      },
     );
   }
   private async increaseDebtOffline(
@@ -2768,7 +2776,11 @@ export class AccountsService {
           entityId: movement.id,
         });
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        // Los avisos de lo hecho sin conexión se juntan afuera.
+        unaSolaVez: true,
+      },
     );
   }
   private async increaseTotalDebtOffline(
@@ -2857,7 +2869,11 @@ export class AccountsService {
           entityId: firstId || null,
         });
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        // Los avisos de lo hecho sin conexión se juntan afuera.
+        unaSolaVez: true,
+      },
     );
   }
   private async updatePricesOffline(
@@ -2960,7 +2976,11 @@ export class AccountsService {
           entityId,
         });
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        // Los avisos de lo hecho sin conexión se juntan afuera.
+        unaSolaVez: true,
+      },
     );
   }
   private async configureOffline(
@@ -3067,7 +3087,11 @@ export class AccountsService {
           entityId: customerId,
         });
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        // Los avisos de lo hecho sin conexión se juntan afuera.
+        unaSolaVez: true,
+      },
     );
   }
   private balance(

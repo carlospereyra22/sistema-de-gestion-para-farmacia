@@ -1098,3 +1098,10 @@ Pedido del usuario. A la izquierda ocupaban un cuarto de la pantalla y dejaban a
 Había dos reglas. Reportes y los pedidos de preventa lo daban por bueno todo ese día; Ventas, Productos y el catálogo lo
 comparaban con la hora UTC y lo vencían a las 21 del día anterior. Un pedido se tomaba con stock que después no se podía
 entregar. Quedó una sola, `valeDesde`, con el día de Argentina. Ver [Reglas](BUSINESS_RULES.md).
+
+## Dos operaciones a la vez se resuelven solas (28/12/2026, SISTEMA-216)
+
+Con dos cajas cobrando en el mismo instante la base rechaza una, y a esa cajera le aparecía «Otra operación modificó
+estos datos». Ahora el servidor la repite solo, hasta 8 veces, y el cartel queda para cuando ni así entra. La base ya
+había deshecho todo lo de la operación rechazada, así que no puede quedar una venta doble. Lo que se sincroniza de una PC
+sin conexión no se repite acá: ya tiene su propio reintento. Ver [Arquitectura](ARCHITECTURE.md).
