@@ -415,6 +415,7 @@ import {
   type SalesPaymentMethod,
   type SalesShortcut,
 } from "./lib/sales-shortcuts";
+import { aplicarCampoEnEdicion } from "./lib/campo-en-edicion";
 import { cashAmountDraft } from "./lib/sale-quick-amounts";
 import { SaleCurrentPanel } from "./sale-current-panel";
 import { SalePoints } from "./sale-points";
@@ -7648,6 +7649,7 @@ function Sales({
       if (shortcut) {
         event.preventDefault();
         event.stopPropagation();
+        if (shortcut.action === "checkout") aplicarCampoEnEdicion();
         runSalesShortcut.current(shortcut);
         return;
       }
