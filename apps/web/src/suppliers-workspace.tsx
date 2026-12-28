@@ -250,7 +250,7 @@ export function SuppliersWorkspace({
       )}
       {selected ? (
         <FichaProveedorVista
-          key={selected.id}
+          key={`ficha:${selected.id}`}
           token={token}
           organizationId={organizationId}
           proveedor={selected}
@@ -549,7 +549,7 @@ export function SuppliersWorkspace({
       )}
       {editor && (
         <SupplierEditor
-          key={editor.supplier?.id ?? "new"}
+          key={`editor:${editor.supplier?.id ?? "nuevo"}`}
           {...editor}
           token={token}
           organizationId={organizationId}

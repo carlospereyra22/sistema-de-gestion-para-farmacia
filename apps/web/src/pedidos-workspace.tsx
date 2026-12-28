@@ -866,7 +866,7 @@ export function PedidosWorkspace({
 
       {pedidoAbierto?.origen === "catalogo" && datos ? (
         <DetallePedidoCatalogo
-          key={pedidoAbierto.pedido.id}
+          key={`catalogo:${pedidoAbierto.pedido.id}`}
           onClose={() => setAbierto(null)}
           pedido={pedidoAbierto.pedido}
           canManage={canManageCatalog}
@@ -910,7 +910,7 @@ export function PedidosWorkspace({
 
       {pedidoAbierto?.origen === "preventa" && contexto ? (
         <PreventaPedidoDetalle
-          key={pedidoAbierto.pedido.id}
+          key={`preventa:${pedidoAbierto.pedido.id}`}
           token={token}
           organizationId={organizationId}
           contexto={contexto}

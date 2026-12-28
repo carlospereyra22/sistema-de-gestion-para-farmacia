@@ -3253,7 +3253,7 @@ export function Products({
                   {/* Siempre arriba y visible: aparecer sólo con Es medicamento
                     movía el resto del formulario. */}
                   <ProductFormSection
-                    key={retailLinkSearchRevision}
+                    key={`busqueda:${retailLinkSearchRevision}`}
                     title={
                       editingProduct?.externalReferenceName
                         ? "Cambiar vinculación"
@@ -4209,7 +4209,7 @@ export function Products({
                   )}
                   {conStockInicial && !conTalles && (
                     <ProductStockInicial
-                      key={editingProduct?.id ?? newFormRevision}
+                      key={`stock:${editingProduct?.id ?? newFormRevision}`}
                       {...(editingProduct
                         ? {
                             titulo: "Cargar stock",

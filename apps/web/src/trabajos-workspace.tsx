@@ -184,7 +184,7 @@ export function TrabajosWorkspace({
     <div className="flex min-h-[calc(100dvh-120px)] flex-col gap-4">
       {abierto ? (
         <FichaDeTrabajoVista
-          key={abierto}
+          key={`ficha:${abierto}`}
           {...sesion}
           id={abierto}
           onVolver={volver}
