@@ -208,7 +208,7 @@ No requiere migraciones. Implementado en local, sin alterar datos de producción
 
 ## Códigos internos y etiquetas
 
-Acceso: Productos → Nuevo/Editar producto → **Código interno**, arriba del formulario, con el mismo popup. Consultar/reimprimir exige CATALOG_READ; generar exige CATALOG_MANAGE. Desde SISTEMA-164 (18/12/2026, pedido del usuario), generar muestra el código en el momento y permite imprimir las etiquetas antes de guardar, con el nombre y la unidad del formulario. Ese código es una propuesta: no se escribe nada en la base hasta guardar el producto. Cerrar sólo el popup lo conserva (se ve en el botón); cancelar el formulario o «Descartar código» lo elimina, y la ventana avisa que las etiquetas ya impresas no sirven. Los códigos ya guardados se reimprimen y no se eliminan al cancelar una edición; para esos, guardar primero los cambios de nombre/unidad. Sin conexión no se puede ver antes: queda pedido y se crea al guardar.
+Acceso: Productos → Nuevo/Editar producto → **Códigos y etiquetas**, arriba del formulario, con el mismo popup. Si el producto tiene código de barras se elige entre **De barras** e **Interno** (SISTEMA-214): la etiqueta sale con el mismo diseño; abre con el interno si ya tiene uno y si no con el de barras. Consultar/reimprimir exige CATALOG_READ; generar exige CATALOG_MANAGE. Desde SISTEMA-164 (18/12/2026, pedido del usuario), generar muestra el código en el momento y permite imprimir las etiquetas antes de guardar, con el nombre y la unidad del formulario. Ese código es una propuesta: no se escribe nada en la base hasta guardar el producto. Cerrar sólo el popup lo conserva (se ve en el botón); cancelar el formulario o «Descartar código» lo elimina, y la ventana avisa que las etiquetas ya impresas no sirven. Los códigos ya guardados se reimprimen y no se eliminan al cancelar una edición; para esos, guardar primero los cambios de nombre/unidad. Sin conexión no se puede ver antes: queda pedido y se crea al guardar.
 
 La API ofrece GET `organizations/:organizationId/catalog/products/:productId/internal-barcode` para consultar. POST `organizations/:organizationId/catalog/internal-barcode/propuesta` (CATALOG_MANAGE) devuelve `{ productId, code }` sin escribir: en un alta propone también el id del producto, porque el código sale de él, y el alta lo recibe en `productId` (sólo vale con `generateInternalBarcode`; un id ya usado da 409). Se retiró el POST que guardaba el código por separado: alta y edición reciben `generateInternalBarcode` opcional y generan dentro de su transacción, bajo bloqueo del producto, verificando pertenencia y actividad. Reutilizan el código existente o agregan un ProductBarcode secundario y auditoría PRODUCT_INTERNAL_BARCODE_CREATED. El identificador es estable (hash SHA-256 acotado, prefijo privado SG); una colisión con otro producto revierte el guardado completo, nunca se reasigna. La restricción única de base protege carreras. No requiere migraciones, no reemplaza el código principal ni convierte unidades de stock.
 
@@ -223,7 +223,7 @@ Las droguerías a veces entregan un medicamento importado idéntico al nacional 
 - API: `POST organizations/:organizationId/catalog/products/:productId/equivalent-barcodes` (`{ code }`) y `DELETE .../equivalent-barcodes/:code`; el alta acepta `equivalentBarcodes` (hasta 10). Requiere CATALOG_MANAGE, bloquea el producto, valida GTIN y audita PRODUCT_EQUIVALENT_BARCODE_ADDED/REMOVED. Quitar sólo afecta equivalentes, nunca el principal ni el SG.
 - Un código identifica un solo producto dentro de la organización (otra organización puede usarlo). Un GTIN cuenta igual con o sin ceros a la izquierda. Si el código ya pertenece a otro producto se rechaza indicando cuál.
 
-JsBarcode genera Code 128 localmente sin servicios externos. Vista previa e impresión HTML/SVG aislada en iframe, textos escapados, de 1 a 210 copias. Tamaño, datos y forma salen del diseño de la empresa (ver «Configurar la etiqueta»); arranca con una hoja completa. No corresponde a una plantilla comercial de papel autoadhesivo. El código no es EAN/GTIN ni reemplaza identificación sanitaria.
+JsBarcode genera las barras localmente sin servicios externos: Code 128 para los internos y EAN-13, EAN-8 o UPC-A para los de los envases (SISTEMA-214). Vista previa e impresión HTML/SVG aislada en iframe, textos escapados, de 1 a 210 copias. Tamaño, datos y forma salen del diseño de la empresa (ver «Configurar la etiqueta»); arranca con una hoja completa. No corresponde a una plantilla comercial de papel autoadhesivo. El código interno no es EAN/GTIN ni reemplaza identificación sanitaria.
 
 Imprimir al 100%, sin ajustar escala y sin encabezados/pies del navegador. Probar primero una etiqueta con el lector real. Las pruebas automáticas verifican generación estable, reutilización, permisos, aislamiento, colisión, escape HTML, Code 128 y paginado. La impresión física y lectura óptica requieren validación en el equipo del usuario. No se despliega producción automáticamente.
 
@@ -396,7 +396,7 @@ inhalador, crema, gel y pomada (`catalog/forma-farmaceutica.ts`). Lo que no
 reconoce, incluidas las formas del padrón (`Cápsulas/Softgels`), se guarda como
 vino. Los productos ya guardados no se modificaron: se ordenan al editarlos.
 
-## Imprimir: cotización o códigos internos (SISTEMA-184, 22/12/2026)
+## Imprimir: cotización o etiquetas (SISTEMA-184, 22/12/2026)
 
 **Imprimir**, en Productos, pregunta primero qué se imprime. Es igual para todas las empresas.
 
@@ -406,15 +406,21 @@ vale para Sin stock, Quedando sin stock y Lo que estoy viendo, y cambia sus cant
 queda.
 
 - **Lista de cotización**: el pedido de siempre.
-- **Códigos internos**: etiquetas de varios productos juntas en hojas A4. Lista los productos activos que ya
-  tienen código interno (`products/buscar?codigo=internal`); se eligen todos o algunos, y cuántas etiquetas de
-  cada uno. No genera códigos nuevos.
+- **Etiquetas**: de varios productos juntas en hojas A4. Lista los productos activos que ya tienen el código
+  elegido; se eligen todos o algunos, y cuántas etiquetas de cada uno. No genera códigos nuevos.
+- **Código** (SISTEMA-214, 27/12/2026, pedido del usuario): **De barras**, el del envase
+  (`products/buscar?codigo=package`), o **Interno** (`codigo=internal`). Los dos usan el mismo diseño. Arranca en De barras y recuerda el último mientras no se cierra la sesión. Al pasar de uno al otro quedan los mismos productos
+  elegidos, con sus cantidades; la ventana avisa cuántos no tienen ese código y no salen. Del envase se usa el principal, nunca un equivalente.
+- Los del envase salen con sus barras de siempre (EAN-13, EAN-8 o UPC-A) si el dígito verificador está bien; con
+  otro largo, letras o el dígito mal, en Code 128. Un código con tildes o eñe no se puede dibujar y no se lista. Si un
+  código es largo y sus barras quedan de menos de 0,25 mm, la ventana avisa.
+- Con más de 2.000 productos se muestran los primeros por nombre y lo que se escribe se busca en todo el catálogo.
 - **Con stock** (SISTEMA-205): switch, apagado al abrir. Prendido, se listan, se eligen y se imprimen sólo los que
   tienen unidades en la sucursal, con el mismo criterio que el filtro Con stock de Productos. Lo elegido sin stock no
   se imprime mientras esté prendido y vuelve al apagarlo.
-- **Categoría** (SISTEMA-208, 26/12/2026, pedido del usuario): filtra los códigos internos por categoría, con las de
+- **Categoría** (SISTEMA-208, 26/12/2026, pedido del usuario): filtra los productos por categoría, con las de
   adentro, y arranca con la de la pantalla. Sólo cambia lo que se ve: lo elegido en una categoría queda al pasar a
-  otra y se imprime todo junto; el contador avisa cuántos hay elegidos de otras. Si hay más de 2.000 con código, los
+  otra y se imprime todo junto; el contador avisa cuántos hay elegidos fuera de la lista. Si hay más de 2.000 con código, los
   de la categoría se piden aparte para que no falte ninguno.
 - Tamaños: Chica (80 por hoja, la que viene elegida), Mediana (44) y Grande (21). La chica es el límite: su barra
   más fina mide 0,25 mm, y más angosta muchos lectores no la leen. Hay que imprimir al 100 %.
@@ -422,8 +428,8 @@ queda.
 
 ### Configurar la etiqueta (SISTEMA-208, 26/12/2026)
 
-Pedido del usuario: que la etiqueta sea totalmente personalizable. **Configurar etiqueta**, arriba en Códigos
-internos, abre el diseño con vista previa. Es uno por empresa, igual en todas las PC y para todos los rubros.
+Pedido del usuario: que la etiqueta sea totalmente personalizable. **Configurar etiqueta**, arriba en
+Imprimir etiquetas, abre el diseño con vista previa. Es uno por empresa, igual en todas las PC y para todos los rubros.
 
 - **Qué lleva**: logo, nombre de la empresa, nombre del producto, presentación, marca, código de barras, número del
   código, precio y un texto propio (60 letras). Cada uno se prende o apaga, se sube o baja, y lleva su tamaño de
@@ -457,6 +463,6 @@ internos, abre el diseño con vista previa. Es uno por empresa, igual en todas l
   cambió; `PATCH` (CATALOG_MANAGE) la guarda entera y audita `LABEL_TEMPLATE_UPDATED`. Tipos y límites en
   `packages/contracts` (`etiquetas.ts`); el dibujo en `apps/web/src/lib/barcode-labels.ts` y las formas en
   `formas-de-etiqueta.ts`.
-- El popup **Código interno** de la ficha de un producto usa este mismo diseño (pedido del usuario del 26/12/2026),
+- El popup **Códigos y etiquetas** de la ficha de un producto usa este mismo diseño (pedido del usuario del 26/12/2026),
   con su interruptor de franja de oferta. Con el código ya guardado salen el precio y los datos guardados; antes de
   guardar, los del formulario. Hasta tener el diseño no deja imprimir.

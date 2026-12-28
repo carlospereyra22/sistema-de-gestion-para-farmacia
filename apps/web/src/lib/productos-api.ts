@@ -32,7 +32,7 @@ export type FiltrosDeProductos = {
   tipo?: "medicine" | "other";
   referencia?: "linked" | "unlinked";
   imagen?: "with" | "without";
-  codigo?: "with" | "without" | "internal";
+  codigo?: "with" | "without" | "internal" | "package";
   /** Sólo genéricos (Ventas). */
   generico?: boolean;
   /** Alcance y orden de Inventario. */

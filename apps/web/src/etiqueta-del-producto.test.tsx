@@ -50,6 +50,19 @@ it("la franja de oferta no sale sola", () => {
   };
   expect(etiqueta({ plantilla: puesta })).toContain("OFERTA");
 });
+it("avisa si un código largo queda con las barras muy finas", () => {
+  const con = (codigo: string) =>
+    renderToStaticMarkup(
+      <EtiquetaDelProducto
+        producto={{ nombre: "Alcohol en gel", codigo }}
+        plantilla={PLANTILLA_INICIAL}
+        negocio={{}}
+        onError={() => {}}
+      />,
+    );
+  expect(con("7790040872202")).not.toContain("muy finas");
+  expect(con("LOTE-ABCDEFGHIJ-0123456789")).toContain("muy finas");
+});
 it("avisa si el diseño lleva precio y el producto no tiene", () => {
   expect(etiqueta({})).not.toContain("no tiene precio");
   expect(etiqueta({ precioMinor: null })).toContain("no tiene precio");

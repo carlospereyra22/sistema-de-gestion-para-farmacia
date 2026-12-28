@@ -9,7 +9,7 @@ import {
   type PlantillaDeEtiqueta,
 } from "@gestion/contracts";
 
-// Diseño de la etiqueta de códigos internos (SISTEMA-208): qué lleva, en qué
+// Diseño de la etiqueta de los productos (SISTEMA-208): qué lleva, en qué
 // orden y cómo se ve. Lo guarda la API por empresa; acá, los diseños listos y
 // las cuentas de cuántas entran en la hoja.
 

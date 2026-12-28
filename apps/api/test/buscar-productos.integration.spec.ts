@@ -224,6 +224,21 @@ describe("buscar productos en el servidor (esquema aislado)", () => {
     expect(resultado.items[0]?.barcodes).toContainEqual(
       expect.objectContaining({ code: "SG123456789012", kind: "INTERNAL" }),
     );
+    // Los del envase, aparte: uno que sólo tiene el interno no entra.
+    const delEnvase = await buscar({ codigo: "package", estado: "active" });
+    expect(delEnvase.total).toBeGreaterThan(0);
+    for (const { barcodes } of delEnvase.items)
+      expect(barcodes.some(({ kind }) => kind === "PACKAGE")).toBe(true);
+    const envases = await db.productBarcode.findMany({
+      where: { productId: ids.a!, kind: "PACKAGE" },
+    });
+    await db.productBarcode.deleteMany({
+      where: { productId: ids.a!, kind: "PACKAGE" },
+    });
+    expect(await nombres({ codigo: "package" })).not.toContain(
+      "Ibuprofeno 400",
+    );
+    await db.productBarcode.createMany({ data: envases });
     await db.productBarcode.delete({ where: { id: interno.id } });
   });
 

@@ -21,7 +21,7 @@ import type {
 
 /**
  * «Imprimir» de Productos (SISTEMA-184, pedido del usuario): primero se elige
- * qué se imprime, el pedido de cotización o las etiquetas de códigos internos.
+ * qué se imprime, el pedido de cotización o las etiquetas de los productos.
  */
 export function ImprimirDeProductos({
   cargarEtiquetas,
@@ -149,8 +149,8 @@ function ElegirQueImprimir({
         {opcion(
           "etiquetas",
           <Barcode size={22} aria-hidden />,
-          "Códigos internos",
-          "Etiquetas de varios productos juntas en hojas A4: todos o los que elijas.",
+          "Etiquetas",
+          "Con el código de barras o el interno, de varios productos juntos en hojas A4.",
         )}
       </div>
     </dialog>

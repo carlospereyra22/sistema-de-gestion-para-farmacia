@@ -31,11 +31,37 @@ const escape = (value: string) =>
         character
       ]!,
   );
-/** Barras del código interno: "1" es negro. */
+/** Se puede dibujar: letras sin tilde, números y signos comunes. */
+export const codigoImprimible = (code: string) =>
+  /^[\x21-\x7e](?:[\x20-\x7e]{0,46}[\x21-\x7e])?$/.test(code);
+
+/**
+ * Los de los envases salen con sus barras de siempre (EAN-13, EAN-8 o UPC-A,
+ * SISTEMA-214); los internos y cualquier otro, en Code 128.
+ */
+function formatoDeBarras(code: string) {
+  if (!/^(?:\d{8}|\d{12,13})$/.test(code)) return "CODE128";
+  const suma = [...code.slice(0, -1)]
+    .reverse()
+    .reduce((t, digito, i) => t + Number(digito) * (i % 2 ? 1 : 3), 0);
+  // Con el verificador mal no es un EAN: el lector lo rechazaría.
+  if ((10 - (suma % 10)) % 10 !== Number(code.at(-1))) return "CODE128";
+  return code.length === 13 ? "EAN13" : code.length === 12 ? "UPC" : "EAN8";
+}
+/** Blanco a cada lado, en barras: lo que cada norma le pide al lector. */
+const blancoDe = (code: string) =>
+  formatoDeBarras(code) === "CODE128" ? 10 : 11;
+
+/** Barras del código: "1" es negro. */
 function barrasDelCodigo(code: string) {
-  if (!/^SG\d{12}$/.test(code)) throw new Error("Código interno inválido.");
+  if (!codigoImprimible(code))
+    throw new Error("Hay un código que no se puede imprimir como barras.");
   const result: { encodings?: { data: string }[] } = {};
-  JsBarcode(result, code, { format: "CODE128", displayValue: false });
+  JsBarcode(result, code, {
+    format: formatoDeBarras(code),
+    displayValue: false,
+    flat: true,
+  });
   const bits = result.encodings?.map((encoding) => encoding.data).join("");
   if (!bits || !/^[01]+$/.test(bits))
     throw new Error("No se pudo dibujar el código.");
@@ -105,13 +131,14 @@ export const porHoja = (
 /** Tope por impresión: 25 hojas de las chicas. */
 export const MAXIMO_DE_ETIQUETAS = 2000;
 
-/** Barras en un solo trazo, con las 10 de blanco que el lector necesita. */
+/** Barras en un solo trazo, con el blanco que el lector necesita. */
 function barrasCompactas(code: string) {
   const bits = barrasDelCodigo(code);
+  const blanco = blancoDe(code);
   const trazo = [...bits.matchAll(/1+/g)]
-    .map((m) => `M${m.index + 10} 0h${m[0].length}v1h-${m[0].length}z`)
+    .map((m) => `M${m.index + blanco} 0h${m[0].length}v1h-${m[0].length}z`)
     .join("");
-  return `<svg viewBox="0 0 ${bits.length + 20} 1" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="${code}"><path d="${trazo}"/></svg>`;
+  return `<svg viewBox="0 0 ${bits.length + 2 * blanco} 1" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="${escape(code)}"><path d="${trazo}"/></svg>`;
 }
 
 export type ProductoDeEtiqueta = {
@@ -376,6 +403,7 @@ function lugarParaLaCinta(
   limite: number,
   tamano: TamanoDeEtiqueta,
   plantilla: PlantillaDeEtiqueta,
+  codigo: string,
 ) {
   const { letra, ancho, alto } = medidasDeEtiqueta(tamano, plantilla);
   const m = margenesDeForma(plantilla.forma, ancho, alto);
@@ -452,7 +480,7 @@ function lugarParaLaCinta(
             : 0;
     // Las barras no se angostan más de lo que un lector puede leer.
     if (caja.barras) {
-      const minima = 0.25 * (barrasDelCodigo("SG000000000000").length + 20);
+      const minima = 0.25 * modulosDe(codigo);
       const borde = lugar * 0.065;
       return Math.max(0, Math.min(falta - borde, lugar - minima));
     }
@@ -530,7 +558,15 @@ function dibujarEtiqueta(
   // La cinta cruzada va por encima; si se pide, lo que quede debajo se corre.
   const corridos =
     conOferta && cinta && oferta.correr
-      ? lugarParaLaCinta(filas, textoDe, cinta, limite, tamano, plantilla)
+      ? lugarParaLaCinta(
+          filas,
+          textoDe,
+          cinta,
+          limite,
+          tamano,
+          plantilla,
+          producto.codigo,
+        )
       : [];
   const renglones = filas
     .map((renglon, fila) => {
@@ -663,13 +699,19 @@ export function etiquetasDeProductosHtml(
     (_, i) =>
       `<section class="hoja">${etiquetas.slice(i * cada, (i + 1) * cada).join("")}</section>`,
   ).join("");
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Etiquetas de códigos internos</title><style>@page{size:A4 portrait;margin:0}${estiloDeEtiquetas(tamano, plantilla, negocio)}.hoja{display:grid;grid-template-columns:repeat(${columnas},${ancho}mm);grid-auto-rows:${alto}mm;gap:${separacion}mm;align-content:start;justify-content:center;width:210mm;height:296.5mm;padding:${margen}mm 0;overflow:hidden;break-after:page}.hoja:last-child{break-after:auto}@media screen{.hoja+.hoja{margin-top:24px}}</style></head><body>${hojas}</body></html>`;
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Etiquetas</title><style>@page{size:A4 portrait;margin:0}${estiloDeEtiquetas(tamano, plantilla, negocio)}.hoja{display:grid;grid-template-columns:repeat(${columnas},${ancho}mm);grid-auto-rows:${alto}mm;gap:${separacion}mm;align-content:start;justify-content:center;width:210mm;height:296.5mm;padding:${margen}mm 0;overflow:hidden;break-after:page}.hoja:last-child{break-after:auto}@media screen{.hoja+.hoja{margin-top:24px}}</style></head><body>${hojas}</body></html>`;
 }
+
+/** El interno: más largo que el de un envase, si entra uno entra el otro. */
+const CODIGO_DE_MUESTRA = "SG000000000000";
+/** Cuántas barras ocupa a lo ancho, con su blanco. */
+const modulosDe = (code: string) =>
+  barrasDelCodigo(code).length + 2 * blancoDe(code);
 
 /** Un nombre que ocupa todos sus renglones y un precio largo. */
 const LA_MAS_LLENA: ProductoDeEtiqueta = {
   nombre: "Producto con un nombre muy largo ".repeat(12),
-  codigo: "SG000000000000",
+  codigo: CODIGO_DE_MUESTRA,
   presentacion: "x 100 comprimidos",
   marca: "Laboratorio",
   precioMinor: "125999950",
@@ -743,16 +785,20 @@ export function laCintaTapa(documento: Document, ancho: number) {
   );
 }
 
-/** Milímetros de la barra más fina; con menos de 0,25 muchos lectores fallan. */
+/** Con menos milímetros por barra muchos lectores fallan (0,25 con margen). */
+export const BARRA_MINIMA = 0.245;
+
+/** Milímetros de la barra más fina de ese código. */
 export function barraMasFina(
   tamano: TamanoDeEtiqueta,
   plantilla: PlantillaDeEtiqueta,
+  codigo = CODIGO_DE_MUESTRA,
 ) {
   const renglon = renglonesDe(bloquesConLugar(plantilla)).find((r) =>
     r.some((b) => b.tipo === "barras"),
   );
   if (!renglon) return undefined;
-  const modulos = barrasDelCodigo("SG000000000000").length + 20;
+  const modulos = modulosDe(codigo);
   const { ancho, alto } = medidasDeEtiqueta(tamano, plantilla);
   const { izquierda, derecha } = margenesDeForma(plantilla.forma, ancho, alto);
   return (ancho - izquierda - derecha) / renglon.length / modulos;
