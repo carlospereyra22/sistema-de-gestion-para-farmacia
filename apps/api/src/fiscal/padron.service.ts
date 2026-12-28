@@ -28,6 +28,10 @@ type AccesoPadron = {
   cuit: string;
 };
 
+/** ARCA dijo que no: ni un corte ni un permiso que dio hace un momento. */
+const negado = (codigo?: string | null) =>
+  Boolean(codigo) && !arcaCaida(codigo!) && !yaDioUnPermiso(codigo!);
+
 /** Acceso al padrón que dejó la versión anterior, si hay. */
 const permisoAnterior = (
   cifrado: string | null,
@@ -74,13 +78,22 @@ export class PadronService {
   }
 
   /**
-   * ¿Se puede buscar? Hay un certificado y ARCA no lo rechazó la última vez. No
-   * le pregunta nada: es para no ofrecer un botón que no va a andar.
+   * ¿Se puede buscar? Hay un certificado y ARCA no le negó el permiso. Si está
+   * caída igual se ofrece: vuelve sola. Si se lo negó se prueba de nuevo por
+   * atrás, así el botón aparece cuando lo autorizan, sin que nadie avise.
    */
   async disponible(organizationId: string) {
-    for (const { firmante } of await this.certificados(organizationId))
-      if (!(await this.permisos.problema(firmante, PADRON_SERVICE)))
-        return true;
+    const negados: Firmante[] = [];
+    for (const { firmante } of await this.certificados(organizationId)) {
+      const problema = await this.permisos.problema(firmante, PADRON_SERVICE);
+      if (!negado(problema?.codigo)) return true;
+      negados.push(firmante);
+    }
+    // Respeta la espera anotada (15 minutos): no le insiste a ARCA.
+    for (const firmante of negados)
+      void this.permisos
+        .obtener(firmante, PADRON_SERVICE)
+        .catch(() => undefined);
     return false;
   }
 
