@@ -506,21 +506,28 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
               </li>
             ))}
           </ul>
-          {pedido.ahorroMinor !== "0" ? (
-            <p className="flex justify-between border-t border-slate-200 px-4 pt-3 text-sm font-medium text-emerald-700 sm:px-5">
-              <span>Ahorraste con ofertas</span>
-              <span className="tabular-nums">-{pesos(pedido.ahorroMinor)}</span>
-            </p>
-          ) : null}
-          {pedido.pagoConPuntos ? (
-            <p className="flex justify-between px-4 pt-3 text-sm font-medium text-teal-800 sm:px-5">
-              <span>
-                Puntos ({pedido.pagoConPuntos.puntos.toLocaleString("es-AR")})
-              </span>
-              <span className="tabular-nums">
-                -{pesos(pedido.pagoConPuntos.descuentoMinor)}
-              </span>
-            </p>
+          {pedido.ahorroMinor !== "0" || pedido.pagoConPuntos ? (
+            <div className="space-y-1.5 border-t border-slate-200 px-4 py-3 text-sm font-medium sm:px-5">
+              {pedido.ahorroMinor !== "0" ? (
+                <p className="flex justify-between text-emerald-700">
+                  <span>Ahorraste con ofertas</span>
+                  <span className="tabular-nums">
+                    -{pesos(pedido.ahorroMinor)}
+                  </span>
+                </p>
+              ) : null}
+              {pedido.pagoConPuntos ? (
+                <p className="flex justify-between text-teal-800">
+                  <span>
+                    Puntos (
+                    {pedido.pagoConPuntos.puntos.toLocaleString("es-AR")})
+                  </span>
+                  <span className="tabular-nums">
+                    -{pesos(pedido.pagoConPuntos.descuentoMinor)}
+                  </span>
+                </p>
+              ) : null}
+            </div>
           ) : null}
           <p className="flex justify-between border-t border-slate-200 px-4 py-4 text-lg font-bold sm:px-5">
             <span>Total</span>
