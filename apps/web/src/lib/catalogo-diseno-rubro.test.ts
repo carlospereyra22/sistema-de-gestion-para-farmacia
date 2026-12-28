@@ -63,6 +63,13 @@ describe("diseños de partida por rubro (SISTEMA-194)", () => {
     expect(diseno.secciones.some((s) => s.tipo === "CATALOGO")).toBe(true);
   });
 
+  it("Tienda: desde el menú de la cuenta se llega al Catálogo (SISTEMA-216)", () => {
+    for (const rubro of ["FARMACIA", "PANALERA", "COMERCIO"] as const)
+      expect(
+        disenoDeBase("TIENDA", actual, nuevoId, rubro).encabezado.enMenuCuenta,
+      ).toEqual(["CATALOGO", "PRODUCTOS", "JUEGOS"]);
+  });
+
   it("los títulos en mayúsculas siguen en mayúsculas", () => {
     const tienda = disenoDeBase("TIENDA", actual, nuevoId, "PANALERA");
     const mosaico = tienda.secciones.find((s) => s.tipo === "MOSAICO");

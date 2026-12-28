@@ -310,6 +310,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "Pestañas: «Mensajes» (el chat con los clientes), «Pedidos», «Usuarios del portal» (quién puede entrar), «Vitrina» y «Configuración».",
       "Publicarlo: «Configuración» → «Cobros»: prendé una forma de pago y guardala. Después, en «General», prendé «Catálogo publicado» y guardá. El link para los clientes está ahí mismo.",
       "Los banners y avisos se cargan en «Vitrina»; el diseño, en «Configuración» → «Apariencia y productos».",
+      "Sacar a un usuario del catálogo: «Usuarios del portal» → en su renglón, «Desactivar» (no entra hasta activarlo) o «Eliminar» (sale de la lista; sus pedidos y su cliente quedan).",
     ].join("\n"),
   },
   {

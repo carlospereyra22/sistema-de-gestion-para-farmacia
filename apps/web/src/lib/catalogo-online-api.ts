@@ -762,6 +762,20 @@ export async function cambiarUsuarioPortal(
   return (await response.json()) as UsuarioPortal;
 }
 
+/** Pierde el acceso y sale de la lista; sus pedidos y su cliente quedan. */
+export async function eliminarUsuarioPortal(
+  token: string,
+  organizationId: string,
+  userId: string,
+): Promise<void> {
+  const response = await apiFetch(
+    gestion(organizationId, `usuarios/${userId}`),
+    { method: "DELETE", headers: conToken(token) },
+  );
+  if (!response.ok)
+    throw await error(response, "No se pudo eliminar el usuario.");
+}
+
 export const PEDIDOS_POR_PAGINA = 10;
 
 export type PaginaDePedidos = {

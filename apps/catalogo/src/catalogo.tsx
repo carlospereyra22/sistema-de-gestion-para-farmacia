@@ -20,7 +20,6 @@ import {
   House,
   List,
   LogIn,
-  LogOut,
   MapPin,
   Package,
   Phone,
@@ -42,7 +41,6 @@ import {
 import { usePosicionAlVolver } from "./lib/al-volver";
 import {
   guardarCarrito,
-  iniciales,
   leerCarrito,
   unidadesEnCarrito,
   type EstadoDelCarrito,
@@ -94,6 +92,7 @@ import { CatalogoPublicoJuegos } from "./pagina-juegos";
 import { CatalogoPublicoPedidos } from "./pagina-pedidos";
 import { CatalogoPublicoProductos } from "./pagina-productos";
 import { CatalogoPublicoLista } from "./pagina-lista";
+import { MenuCuenta } from "./menu-cuenta";
 import { PaginaDisenada } from "./pagina-disenada";
 import {
   BarraMenu,
@@ -1300,99 +1299,6 @@ function EnlaceAbajo({
         </>
       )}
     </NavLink>
-  );
-}
-
-function MenuCuenta({
-  inicio,
-  extra,
-  nombre,
-  email,
-  onSalir,
-}: {
-  inicio: string;
-  /** Enlaces sacados de la barra que la farmacia puso acá (SISTEMA-143). */
-  extra: {
-    clave: string;
-    to: string;
-    icono: ReactNode;
-    texto: string;
-    end?: boolean;
-  }[];
-  nombre: string;
-  email: string;
-  onSalir: () => void;
-}) {
-  const [abierto, setAbierto] = useState(false);
-  const raiz = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!abierto) return;
-    const cerrar = (event: PointerEvent) => {
-      if (!raiz.current?.contains(event.target as Node)) setAbierto(false);
-    };
-    document.addEventListener("pointerdown", cerrar);
-    return () => document.removeEventListener("pointerdown", cerrar);
-  }, [abierto]);
-  return (
-    <div ref={raiz} className="relative">
-      <button
-        type="button"
-        aria-label="Tu cuenta"
-        aria-expanded={abierto}
-        onClick={() => setAbierto(!abierto)}
-        className="flex size-10 items-center justify-center rounded-full bg-teal-100 text-sm font-semibold text-teal-800 ring-teal-600 hover:ring-2"
-      >
-        {iniciales(nombre)}
-      </button>
-      {abierto ? (
-        <div className="absolute right-0 top-12 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-          <div className="border-b border-slate-100 p-4">
-            <p className="truncate text-sm font-semibold">{nombre}</p>
-            <p className="truncate text-xs text-slate-500">{email}</p>
-          </div>
-          {extra.map((e) => (
-            <NavLink
-              key={e.clave}
-              to={e.to}
-              end={e.end}
-              onClick={() => setAbierto(false)}
-              className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50 [&_svg]:size-4"
-            >
-              <span aria-hidden className="contents">
-                {e.icono}
-              </span>
-              {e.texto}
-            </NavLink>
-          ))}
-          {extra.length ? (
-            <div aria-hidden className="border-t border-slate-100" />
-          ) : null}
-          {/* Mi cuenta es para todos los clientes (SISTEMA-139): ahí están todos
-              sus movimientos, tengan o no cuenta corriente o puntos. */}
-          <NavLink
-            to={`${inicio}/cuenta`}
-            onClick={() => setAbierto(false)}
-            className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50"
-          >
-            <Wallet size={16} aria-hidden /> Mi cuenta
-          </NavLink>
-          <NavLink
-            to={`${inicio}/pedidos`}
-            onClick={() => setAbierto(false)}
-            className="flex w-full items-center gap-2 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50"
-          >
-            <Package size={16} aria-hidden /> Mis pedidos
-          </NavLink>
-          <button
-            type="button"
-            onClick={onSalir}
-            className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50"
-          >
-            <LogOut size={16} aria-hidden /> Salir
-          </button>
-        </div>
-      ) : null}
-    </div>
   );
 }
 

@@ -1119,6 +1119,19 @@ export class CatalogoOnlineController {
     );
   }
 
+  @Delete("usuarios/:userId")
+  eliminarUsuario(
+    @Param("organizationId", new ParseUUIDPipe()) organizationId: string,
+    @Param("userId", new ParseUUIDPipe()) userId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.catalogo.eliminarUsuario(
+      request.auth!.sub,
+      organizationId,
+      userId,
+    );
+  }
+
   /** Numerito del menú: pedidos que llegaron sin ver (SISTEMA-132). */
   @Get("pedidos/sin-ver")
   pedidosSinVer(

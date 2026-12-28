@@ -48,7 +48,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const response = context.getResponse<Response>();
     const conocido = errorDeDatos(exception);
     // Lo hecho sin internet no se da por rechazado: se vuelve a mandar.
-    if (conocido && !/\/offline\b/.test(request.originalUrl ?? "")) {
+    if (conocido && !/\/offline(?:\/|\?|$)/.test(request.originalUrl ?? "")) {
       this.logger.warn(
         `${request.method} ${request.originalUrl} → ${conocido.getStatus()}: ${(exception as Error).message.replace(/\s+/g, " ").slice(-200)}`,
       );

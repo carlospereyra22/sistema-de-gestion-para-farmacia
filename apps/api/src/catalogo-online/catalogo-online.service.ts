@@ -796,7 +796,7 @@ export class CatalogoOnlineService {
   async usuarios(actorId: string, organizationId: string) {
     await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
     const usuarios = await this.prisma.catalogPortalUser.findMany({
-      where: { organizationId },
+      where: { organizationId, deletedAt: null },
       orderBy: [{ active: "desc" }, { name: "asc" }],
       include: {
         customer: {
@@ -884,7 +884,7 @@ export class CatalogoOnlineService {
       : undefined;
     return this.prisma.$transaction(async (tx) => {
       const antes = await tx.catalogPortalUser.findFirst({
-        where: { id: userId, organizationId },
+        where: { id: userId, organizationId, deletedAt: null },
       });
       if (!antes)
         throw new NotFoundException("No encontramos ese usuario del portal.");
@@ -939,6 +939,64 @@ export class CatalogoOnlineService {
         },
       });
       return this.serializarUsuario(actualizado);
+    });
+  }
+
+  /**
+   * Elimina un usuario del catálogo (SISTEMA-216): pierde el acceso y sale de la
+   * lista. La fila queda sin sus datos de ingreso, porque los pedidos y mensajes
+   * la nombran; la ficha del cliente no se toca. Su correo queda libre.
+   */
+  async eliminarUsuario(
+    actorId: string,
+    organizationId: string,
+    userId: string,
+  ) {
+    await this.exigir(actorId, organizationId, ["CATALOGO_ONLINE_MANAGE"]);
+    return this.prisma.$transaction(async (tx) => {
+      // De a uno: dos clics seguidos no la eliminan dos veces.
+      await tx.$queryRaw`SELECT id FROM "CatalogPortalUser" WHERE id=${userId}::uuid AND "organizationId"=${organizationId}::uuid FOR UPDATE`;
+      const antes = await tx.catalogPortalUser.findFirst({
+        where: { id: userId, organizationId, deletedAt: null },
+      });
+      if (!antes)
+        throw new NotFoundException("No encontramos ese usuario del portal.");
+      const ahora = new Date();
+      await tx.catalogPortalSession.updateMany({
+        where: { portalUserId: antes.id, revokedAt: null },
+        data: { revokedAt: ahora },
+      });
+      await tx.catalogPortalToken.deleteMany({
+        where: { portalUserId: antes.id },
+      });
+      await tx.catalogFavorite.deleteMany({
+        where: { portalUserId: antes.id },
+      });
+      await tx.catalogPortalUser.update({
+        where: { id: antes.id },
+        data: {
+          active: false,
+          deletedAt: ahora,
+          email: `eliminado-${antes.id}@catalogo.invalid`,
+          passwordHash: null,
+          googleSub: null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organizationId,
+          actorId,
+          entityType: "CatalogPortalUser",
+          entityId: antes.id,
+          action: "CATALOG_PORTAL_USER_DELETED",
+          before: {
+            name: antes.name,
+            email: antes.email,
+            customerId: antes.customerId,
+          },
+        },
+      });
+      return { id: antes.id };
     });
   }
 

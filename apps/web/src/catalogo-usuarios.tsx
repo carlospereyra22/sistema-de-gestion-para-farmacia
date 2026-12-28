@@ -1,22 +1,32 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { useRecordado } from "./lib/recordado";
 import {
+  KeyRound,
   Plus,
+  Power,
+  PowerOff,
   RotateCcw,
   Save,
   ShoppingBag,
+  Trash2,
+  UserPlus,
   UserRound,
+  UserX,
   Users,
   X,
 } from "lucide-react";
 
 import { Boton } from "./boton";
+import { BotonConAyuda } from "./boton-con-ayuda";
+import { CellText, DataTable, DataTableCell, DataTableRow } from "./data-table";
+import { EstadoDeFila } from "./estado-de-fila";
 
 import { getParties, type Party } from "./lib/api";
 import {
   asignarGrupoDeCliente,
   cambiarUsuarioPortal,
   crearUsuarioPortal,
+  eliminarUsuarioPortal,
   getGruposDeClientes,
   getUsuariosPortal,
   type GrupoDeClientes,
@@ -54,6 +64,9 @@ const fecha = (iso: string | null) =>
       }).format(new Date(iso))
     : "Nunca";
 
+const mensajeDe = (cause: unknown) =>
+  cause instanceof Error ? cause.message : String(cause);
+
 const campo =
   "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm";
 
@@ -73,7 +86,9 @@ export function CatalogoUsuarios({
   const usuarios = leidos ?? [];
   const [clientes, setClientes] = useState<Party[]>([]);
   const [creando, setCreando] = useState(false);
-  const [claveDe, setClaveDe] = useState<string>();
+  const [claveDe, setClaveDe] = useState<UsuarioPortal>();
+  const [eliminando, setEliminando] = useState<UsuarioPortal>();
+  const [cambiando, setCambiando] = useState<string>();
   // Mínimo propio del usuario (SISTEMA-125).
   const [minimoDe, setMinimoDe] = useState<UsuarioPortal>();
   const [guardado, setGuardado] = useState("");
@@ -150,6 +165,26 @@ export function CatalogoUsuarios({
         : [...lista, nuevo];
     });
 
+  const alternarAcceso = async (usuario: UsuarioPortal) => {
+    setCambiando(usuario.id);
+    try {
+      reemplazar(
+        await cambiarUsuarioPortal(token, organizationId, usuario.id, {
+          active: !usuario.active,
+        }),
+      );
+      setGuardado(
+        usuario.active
+          ? `${usuario.name} ya no puede entrar al catálogo.`
+          : `${usuario.name} puede entrar al catálogo.`,
+      );
+    } catch (cause) {
+      falla(cause);
+    } finally {
+      setCambiando(undefined);
+    }
+  };
+
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -164,13 +199,13 @@ export function CatalogoUsuarios({
           >
             Grupos
           </Boton>
-          <button
-            type="button"
+          <Boton
+            variante="primario"
+            icono={<Plus size={15} />}
             onClick={() => setCreando(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800"
           >
-            <Plus size={16} aria-hidden /> Agregar usuario
-          </button>
+            Agregar usuario
+          </Boton>
         </div>
       </div>
       {creando ? (
@@ -183,154 +218,123 @@ export function CatalogoUsuarios({
                 await crearUsuarioPortal(token, organizationId, datos),
               );
               setCreando(false);
+              setGuardado(`${datos.name.trim()} ya puede entrar al catálogo.`);
             } catch (cause) {
-              falla(cause);
+              return mensajeDe(cause);
             }
           }}
         />
       ) : null}
       <div
         data-posicion="usuarios-del-portal"
-        className="min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 bg-white"
+        className="relative flex min-h-0 flex-1 flex-col overflow-auto"
       >
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
-            <tr>
-              <th className="px-4 py-2.5 font-medium">Nombre</th>
-              <th className="px-4 py-2.5 font-medium">Correo</th>
-              <th className="px-4 py-2.5 font-medium">Cliente</th>
-              <th className="px-4 py-2.5 font-medium">Grupo</th>
-              <th className="px-4 py-2.5 font-medium">Estado</th>
-              <th className="px-4 py-2.5 font-medium">Pedido mínimo</th>
-              <th className="px-4 py-2.5 font-medium">Último ingreso</th>
-              <th className="px-4 py-2.5 font-medium">
-                <span className="sr-only">Acciones</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {usuarios.map((usuario) => (
-              <tr key={usuario.id} className="border-t border-slate-100">
-                <td className="px-4 py-3 font-medium text-slate-800">
-                  {usuario.name}
-                </td>
-                <td className="px-4 py-3 text-slate-600">
-                  {usuario.email}
-                  {/* Cómo se creó (SISTEMA-172). */}
-                  <span className="block text-[13px] text-slate-500">
-                    {origenDelUsuario(usuario.signupSource, usuario.google)}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-slate-700">
-                  {usuario.customerName}
-                </td>
-                <td className="w-52 px-4 py-2">
-                  {grupos.length ? (
-                    <ProductFilterSelect
-                      compact
-                      flotante
-                      label={`Grupo de ${usuario.customerName}`}
-                      icon={null}
-                      value={usuario.groupId ?? ""}
-                      options={[
-                        { value: "", label: "Sin grupo" },
-                        ...grupos.map((g) => ({ value: g.id, label: g.name })),
-                      ]}
-                      onChange={(groupId) => void elegirGrupo(usuario, groupId)}
-                    />
-                  ) : (
-                    <span className="text-slate-400">—</span>
+        <DataTable
+          llena
+          label="Usuarios del portal"
+          minWidthClass="min-w-235"
+          columns={[
+            { label: "Usuario" },
+            { label: "Cliente" },
+            ...(grupos.length ? [{ label: "Grupo" }] : []),
+            { label: "Acceso" },
+            { label: "Pedido mínimo" },
+            { label: "Último ingreso" },
+            { label: "Acciones", align: "right" as const },
+          ]}
+        >
+          {usuarios.map((usuario) => (
+            <DataTableRow key={usuario.id}>
+              <DataTableCell>
+                <CellText primary={usuario.name} secondary={usuario.email} />
+              </DataTableCell>
+              <DataTableCell>{usuario.customerName}</DataTableCell>
+              {grupos.length ? (
+                <DataTableCell className="w-52">
+                  <ProductFilterSelect
+                    compact
+                    flotante
+                    label={`Grupo de ${usuario.customerName}`}
+                    icon={null}
+                    value={usuario.groupId ?? ""}
+                    options={[
+                      { value: "", label: "Sin grupo" },
+                      ...grupos.map((g) => ({ value: g.id, label: g.name })),
+                    ]}
+                    onChange={(groupId) => void elegirGrupo(usuario, groupId)}
+                  />
+                </DataTableCell>
+              ) : null}
+              <DataTableCell>
+                <EstadoDeFila
+                  tono={usuario.active ? "verde" : "gris"}
+                  // Cómo se creó (SISTEMA-172).
+                  detalle={origenDelUsuario(
+                    usuario.signupSource,
+                    usuario.google,
                   )}
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                >
+                  {usuario.active ? "Activo" : "Desactivado"}
+                </EstadoDeFila>
+              </DataTableCell>
+              <DataTableCell numeric>
+                {usuario.minimumOrderMinor ? (
+                  <span className="font-medium text-slate-800">
+                    {pesos(usuario.minimumOrderMinor)}
+                  </span>
+                ) : (
+                  <span className="text-slate-500">El de la empresa</span>
+                )}
+              </DataTableCell>
+              <DataTableCell numeric>
+                {fecha(usuario.lastLoginAt)}
+              </DataTableCell>
+              <DataTableCell>
+                <div className="flex justify-end gap-1">
+                  <BotonConAyuda
+                    label={`Pedido mínimo de ${usuario.name}`}
+                    title="Pedido mínimo"
+                    description="Ponerle uno propio, distinto al de la empresa."
+                    icon={ShoppingBag}
+                    onClick={() => setMinimoDe(usuario)}
+                  />
+                  <BotonConAyuda
+                    label={`Cambiar la contraseña de ${usuario.name}`}
+                    title="Cambiar contraseña"
+                    icon={KeyRound}
+                    onClick={() => setClaveDe(usuario)}
+                  />
+                  <BotonConAyuda
+                    label={`${usuario.active ? "Desactivar" : "Activar"} a ${usuario.name}`}
+                    title={usuario.active ? "Desactivar" : "Activar"}
+                    description={
                       usuario.active
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {usuario.active ? "Activo" : "Inactivo"}
-                  </span>
-                </td>
-                <td className="px-4 py-3 tabular-nums">
-                  {usuario.minimumOrderMinor ? (
-                    <span className="font-medium text-slate-800">
-                      {pesos(usuario.minimumOrderMinor)}
-                    </span>
-                  ) : (
-                    <span className="text-slate-500">El de la empresa</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-slate-600">
-                  {fecha(usuario.lastLoginAt)}
-                </td>
-                <td className="px-4 py-3">
-                  {claveDe === usuario.id ? (
-                    <NuevaClave
-                      onCancelar={() => setClaveDe(undefined)}
-                      onGuardar={async (password) => {
-                        try {
-                          reemplazar(
-                            await cambiarUsuarioPortal(
-                              token,
-                              organizationId,
-                              usuario.id,
-                              { password },
-                            ),
-                          );
-                          setClaveDe(undefined);
-                        } catch (cause) {
-                          falla(cause);
-                        }
-                      }}
-                    />
-                  ) : (
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setMinimoDe(usuario)}
-                        className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
-                      >
-                        Pedido mínimo
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setClaveDe(usuario.id)}
-                        className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
-                      >
-                        Cambiar contraseña
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void cambiarUsuarioPortal(
-                            token,
-                            organizationId,
-                            usuario.id,
-                            { active: !usuario.active },
-                          )
-                            .then(reemplazar)
-                            .catch(falla)
-                        }
-                        className="whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50"
-                      >
-                        {usuario.active ? "Desactivar" : "Activar"}
-                      </button>
-                    </div>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                        ? "No puede entrar hasta que lo actives de nuevo."
+                        : "Vuelve a entrar con sus mismos datos."
+                    }
+                    icon={usuario.active ? PowerOff : Power}
+                    disabled={cambiando === usuario.id}
+                    onClick={() => void alternarAcceso(usuario)}
+                  />
+                  <BotonConAyuda
+                    label={`Eliminar a ${usuario.name}`}
+                    title="Eliminar"
+                    icon={Trash2}
+                    tone="danger"
+                    onClick={() => setEliminando(usuario)}
+                  />
+                </div>
+              </DataTableCell>
+            </DataTableRow>
+          ))}
+        </DataTable>
         {!leidos && fallo ? (
-          <p className="p-10 text-center">
+          <p className="absolute inset-x-0 top-12 p-10 text-center">
             <SinRespuesta onReintentar={reintentar} />
           </p>
         ) : null}
         {leidos && !usuarios.length ? (
-          <div className="flex flex-col items-center gap-2 p-10 text-center text-sm text-slate-500">
+          <div className="absolute inset-x-0 top-12 flex flex-col items-center gap-2 p-10 text-center text-sm text-slate-500">
             <UserRound size={28} aria-hidden />
             Todavía no hay usuarios del portal. Agregá uno para que un cliente
             pueda pedir desde el catálogo.
@@ -356,6 +360,43 @@ export function CatalogoUsuarios({
               );
             } catch (cause) {
               falla(cause);
+            }
+          }}
+        />
+      ) : null}
+      {claveDe ? (
+        <NuevaClave
+          usuario={claveDe}
+          onCancelar={() => setClaveDe(undefined)}
+          onGuardar={async (password) => {
+            try {
+              reemplazar(
+                await cambiarUsuarioPortal(token, organizationId, claveDe.id, {
+                  password,
+                }),
+              );
+              setClaveDe(undefined);
+              setGuardado(`Cambiaste la contraseña de ${claveDe.name}.`);
+            } catch (cause) {
+              return mensajeDe(cause);
+            }
+          }}
+        />
+      ) : null}
+      {eliminando ? (
+        <EliminarUsuario
+          usuario={eliminando}
+          onCancelar={() => setEliminando(undefined)}
+          onEliminar={async () => {
+            try {
+              await eliminarUsuarioPortal(token, organizationId, eliminando.id);
+              setUsuarios((lista) =>
+                lista?.filter(({ id }) => id !== eliminando.id),
+              );
+              setEliminando(undefined);
+              setGuardado(`Eliminaste a ${eliminando.name}.`);
+            } catch (cause) {
+              return mensajeDe(cause);
             }
           }}
         />
@@ -479,6 +520,37 @@ function MinimoDelUsuario({
   );
 }
 
+/** Lo que salió mal, en el pie de la ventana: no se cierra ni tapa otra. */
+function ErrorEnElPie({ children }: { children: string }) {
+  return children ? (
+    <p
+      role="alert"
+      className="mr-auto min-w-0 flex-1 basis-40 text-sm text-rose-700"
+    >
+      {children}
+    </p>
+  ) : null;
+}
+
+/** Guarda y, si no se pudo, devuelve qué pasó. */
+type Guardar<T extends unknown[]> = (
+  ...datos: T
+) => Promise<string | undefined>;
+
+function useGuardar() {
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState("");
+  const correr = async (accion: () => Promise<string | undefined>) => {
+    setOcupado(true);
+    setError("");
+    const fallo = await accion();
+    if (!fallo) return;
+    setError(fallo);
+    setOcupado(false);
+  };
+  return { ocupado, error, correr };
+}
+
 function NuevoUsuario({
   clientes,
   onCancelar,
@@ -486,148 +558,228 @@ function NuevoUsuario({
 }: {
   clientes: Party[];
   onCancelar: () => void;
-  onGuardar: (datos: {
-    customerId: string;
-    name: string;
-    email: string;
-    password: string;
-  }) => Promise<void>;
+  onGuardar: Guardar<
+    [{ customerId: string; name: string; email: string; password: string }]
+  >;
 }) {
   const [customerId, setCustomerId] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const enviar = async (event: FormEvent) => {
+  const formulario = useId();
+  const { ocupado, error, correr } = useGuardar();
+  const enviar = (event: FormEvent) => {
     event.preventDefault();
-    setEnviando(true);
-    try {
-      await onGuardar({ customerId, name, email, password });
-    } finally {
-      setEnviando(false);
-    }
+    void correr(() => onGuardar({ customerId, name, email, password }));
   };
   return (
-    <form
-      onSubmit={(event) => void enviar(event)}
-      className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2 xl:grid-cols-4"
+    <VentanaPopup
+      titulo="Nuevo usuario del catálogo"
+      icono={<UserPlus size={20} />}
+      ancho="640px"
+      ocupado={ocupado}
+      onCerrar={onCancelar}
+      pie={
+        <>
+          <ErrorEnElPie>{error}</ErrorEnElPie>
+          <Boton
+            icono={<X size={15} />}
+            tecla="Esc"
+            disabled={ocupado}
+            onClick={onCancelar}
+          >
+            Cancelar
+          </Boton>
+          <Boton
+            variante="primario"
+            icono={<Save size={15} />}
+            type="submit"
+            form={formulario}
+            disabled={ocupado || !customerId}
+          >
+            Crear usuario
+          </Boton>
+        </>
+      }
     >
-      <div className="text-sm font-medium text-slate-700">
-        Cliente
-        <div className="mt-1">
-          <ProductFilterSelect
-            label="Cliente"
-            value={customerId}
-            icon={<UserRound size={16} aria-hidden />}
-            options={[
-              { value: "", label: "Elegí un cliente" },
-              ...clientes.map((c) => ({ value: c.id, label: c.name })),
-            ]}
-            onChange={(value) => {
-              setCustomerId(value);
-              const cliente = clientes.find((c) => c.id === value);
-              if (cliente && !name) setName(cliente.name);
-              if (cliente?.email && !email) setEmail(cliente.email);
-            }}
-          />
+      <form
+        id={formulario}
+        onSubmit={enviar}
+        className="grid gap-3 sm:grid-cols-2"
+      >
+        <div className="text-sm font-medium text-slate-700">
+          Cliente
+          <div className="mt-1">
+            <ProductFilterSelect
+              compact
+              flotante
+              label="Cliente"
+              value={customerId}
+              icon={<UserRound size={16} aria-hidden />}
+              options={[
+                { value: "", label: "Elegí un cliente" },
+                ...clientes.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+              onChange={(value) => {
+                setCustomerId(value);
+                const cliente = clientes.find((c) => c.id === value);
+                if (cliente && !name) setName(cliente.name);
+                if (cliente?.email && !email) setEmail(cliente.email);
+              }}
+            />
+          </div>
         </div>
-      </div>
-      <label className="text-sm font-medium text-slate-700">
-        Nombre
-        <input
-          className={campo}
-          value={name}
-          maxLength={120}
-          required
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
-      <label className="text-sm font-medium text-slate-700">
-        Correo
-        <input
-          className={campo}
-          type="email"
-          value={email}
-          maxLength={254}
-          required
-          onChange={(event) => setEmail(event.target.value)}
-        />
-      </label>
-      <label className="text-sm font-medium text-slate-700">
-        Contraseña inicial
-        <input
-          className={campo}
-          type="password"
-          value={password}
-          minLength={8}
-          required
-          autoComplete="new-password"
-          onChange={(event) => setPassword(event.target.value)}
-        />
-      </label>
-      <div className="flex gap-2 md:col-span-2 xl:col-span-4">
-        <button
-          type="submit"
-          disabled={enviando || !customerId}
-          className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-        >
-          Crear usuario
-        </button>
-        <button
-          type="button"
-          onClick={onCancelar}
-          className="rounded-lg border border-slate-200 px-4 py-2 text-sm"
-        >
-          Cancelar
-        </button>
-        <p className="self-center text-xs text-slate-500">
-          Pasale el correo y la contraseña al cliente. Mínimo 8 caracteres.
-        </p>
-      </div>
-    </form>
+        <label className="text-sm font-medium text-slate-700">
+          Nombre
+          <input
+            className={campo}
+            value={name}
+            maxLength={120}
+            required
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <label className="text-sm font-medium text-slate-700">
+          Correo
+          <input
+            className={campo}
+            type="email"
+            value={email}
+            maxLength={254}
+            required
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
+        <label className="text-sm font-medium text-slate-700">
+          Contraseña inicial (mínimo 8 caracteres)
+          <input
+            className={campo}
+            type="password"
+            value={password}
+            minLength={8}
+            required
+            autoComplete="new-password"
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+      </form>
+    </VentanaPopup>
   );
 }
 
 function NuevaClave({
+  usuario,
   onCancelar,
   onGuardar,
 }: {
+  usuario: UsuarioPortal;
   onCancelar: () => void;
-  onGuardar: (password: string) => Promise<void>;
+  onGuardar: Guardar<[string]>;
 }) {
   const [password, setPassword] = useState("");
+  const formulario = useId();
+  const { ocupado, error, correr } = useGuardar();
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void onGuardar(password);
-      }}
-      className="flex justify-end gap-2"
+    <VentanaPopup
+      titulo="Cambiar contraseña"
+      subtitulo={`${usuario.name} · ${usuario.email}`}
+      icono={<KeyRound size={20} />}
+      ancho="640px"
+      ocupado={ocupado}
+      onCerrar={onCancelar}
+      pie={
+        <>
+          <ErrorEnElPie>{error}</ErrorEnElPie>
+          <Boton
+            icono={<X size={15} />}
+            tecla="Esc"
+            disabled={ocupado}
+            onClick={onCancelar}
+          >
+            Cancelar
+          </Boton>
+          <Boton
+            variante="primario"
+            icono={<Save size={15} />}
+            type="submit"
+            form={formulario}
+            disabled={ocupado}
+          >
+            Guardar
+          </Boton>
+        </>
+      }
     >
-      <input
-        type="password"
-        aria-label="Contraseña nueva"
-        placeholder="Contraseña nueva"
-        minLength={8}
-        required
-        autoComplete="new-password"
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
-        className="w-40 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
-      />
-      <button
-        type="submit"
-        className="rounded-lg bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white"
+      <form
+        id={formulario}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void correr(() => onGuardar(password));
+        }}
       >
-        Guardar
-      </button>
-      <button
-        type="button"
-        onClick={onCancelar}
-        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
-      >
-        Cancelar
-      </button>
-    </form>
+        <label className="text-sm font-medium text-slate-700">
+          Contraseña nueva (mínimo 8 caracteres)
+          <input
+            className={campo}
+            type="password"
+            autoFocus
+            minLength={8}
+            required
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+      </form>
+    </VentanaPopup>
+  );
+}
+
+/** Eliminar un usuario del catálogo (SISTEMA-216). */
+export function EliminarUsuario({
+  usuario,
+  onCancelar,
+  onEliminar,
+}: {
+  usuario: UsuarioPortal;
+  onCancelar: () => void;
+  onEliminar: Guardar<[]>;
+}) {
+  const { ocupado, error, correr } = useGuardar();
+  return (
+    <VentanaPopup
+      titulo={`¿Eliminar a ${usuario.name}?`}
+      subtitulo={usuario.email}
+      icono={<UserX size={20} />}
+      ancho="640px"
+      ocupado={ocupado}
+      onCerrar={onCancelar}
+      pie={
+        <>
+          <ErrorEnElPie>{error}</ErrorEnElPie>
+          <Boton
+            icono={<X size={15} />}
+            tecla="Esc"
+            disabled={ocupado}
+            onClick={onCancelar}
+          >
+            Cancelar
+          </Boton>
+          <Boton
+            variante="peligro"
+            icono={<Trash2 size={15} />}
+            disabled={ocupado}
+            onClick={() => void correr(onEliminar)}
+          >
+            Eliminar
+          </Boton>
+        </>
+      }
+    >
+      <p className="text-sm text-slate-600">
+        Ya no va a poder entrar al catálogo. Sus pedidos y su ficha en Clientes
+        quedan.
+      </p>
+    </VentanaPopup>
   );
 }
