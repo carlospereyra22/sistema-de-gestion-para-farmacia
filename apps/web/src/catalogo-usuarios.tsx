@@ -175,8 +175,8 @@ export function CatalogoUsuarios({
       );
       setGuardado(
         usuario.active
-          ? `${usuario.name} ya no puede entrar al catálogo.`
-          : `${usuario.name} puede entrar al catálogo.`,
+          ? `${usuario.name} ya no puede entrar a la tienda.`
+          : `${usuario.name} puede entrar a la tienda.`,
       );
     } catch (cause) {
       falla(cause);
@@ -218,7 +218,7 @@ export function CatalogoUsuarios({
                 await crearUsuarioPortal(token, organizationId, datos),
               );
               setCreando(false);
-              setGuardado(`${datos.name.trim()} ya puede entrar al catálogo.`);
+              setGuardado(`${datos.name.trim()} ya puede entrar a la tienda.`);
             } catch (cause) {
               return mensajeDe(cause);
             }
@@ -337,7 +337,7 @@ export function CatalogoUsuarios({
           <div className="absolute inset-x-0 top-12 flex flex-col items-center gap-2 p-10 text-center text-sm text-slate-500">
             <UserRound size={28} aria-hidden />
             Todavía no hay usuarios del portal. Agregá uno para que un cliente
-            pueda pedir desde el catálogo.
+            pueda pedir desde la tienda.
           </div>
         ) : null}
       </div>
@@ -574,7 +574,7 @@ function NuevoUsuario({
   };
   return (
     <VentanaPopup
-      titulo="Nuevo usuario del catálogo"
+      titulo="Nuevo usuario de la tienda"
       icono={<UserPlus size={20} />}
       ancho="640px"
       ocupado={ocupado}
@@ -777,7 +777,7 @@ export function EliminarUsuario({
       }
     >
       <p className="text-sm text-slate-600">
-        Ya no va a poder entrar al catálogo. Sus pedidos y su ficha en Clientes
+        Ya no va a poder entrar a la tienda. Sus pedidos y su ficha en Clientes
         quedan.
       </p>
     </VentanaPopup>

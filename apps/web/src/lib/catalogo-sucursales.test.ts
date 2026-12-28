@@ -65,7 +65,7 @@ describe("sucursales del catálogo en la gestión", () => {
       ),
     ).toBe("Envío sin límite de distancia");
     expect(resumenDeLaSucursal(sucursal({ enabled: false }))).toBe(
-      "No está en el catálogo",
+      "No está en la tienda",
     );
   });
 

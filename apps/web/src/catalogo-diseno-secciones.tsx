@@ -329,7 +329,7 @@ function Cuerpo({
                   <>
                     <ElegirImagen
                       etiqueta="Imagen"
-                      explica={`La foto que se muestra, con la forma de la tarjeta: así como la ves acá se ve en el catálogo. Para que no se recorte nada, usá una de ${MUESTRA_MOSAICO[seccion.forma].medida} píxeles (o con esa forma).`}
+                      explica={`La foto que se muestra, con la forma de la tarjeta: así como la ves acá se ve en la tienda. Para que no se recorte nada, usá una de ${MUESTRA_MOSAICO[seccion.forma].medida} píxeles (o con esa forma).`}
                       ayuda="Opcional. Sin imagen, se ve el color."
                       imagen={item.imagen}
                       proporcion={MUESTRA_MOSAICO[seccion.forma].proporcion}

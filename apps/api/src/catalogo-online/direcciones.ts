@@ -105,19 +105,56 @@ export function textoCorto(nombre: string): string {
  */
 export function leerInversa(cuerpo: unknown): string | null {
   if (!cuerpo || typeof cuerpo !== "object") return null;
-  const { address, display_name } = cuerpo as {
-    address?: Record<string, unknown>;
-    display_name?: unknown;
-  };
-  const calle = typeof address?.road === "string" ? address.road.trim() : "";
-  const altura =
-    typeof address?.house_number === "string"
-      ? address.house_number.trim()
-      : "";
+  const { display_name } = cuerpo as { display_name?: unknown };
+  const { calle, altura } = leerLugar(cuerpo);
   if (calle) return `${calle}${altura ? ` ${altura}` : ""}`.slice(0, 160);
   return typeof display_name === "string" && display_name.trim()
     ? textoCorto(display_name).slice(0, 160)
     : null;
+}
+
+/** La dirección de un punto, por partes (SISTEMA-218). */
+export type LugarDelPunto = {
+  /** Código ISO de la provincia: "AR-N". */
+  provinciaId: string;
+  /** De la más probable a la más general: ciudad, barrio, departamento. */
+  localidades: string[];
+  calle: string;
+  /** Vacía si el mapa no la tiene. */
+  altura: string;
+};
+
+/** Las partes de la respuesta de `/reverse`; lo que falta queda vacío. */
+export function leerLugar(cuerpo: unknown): LugarDelPunto {
+  const address = (cuerpo as { address?: Record<string, unknown> } | null)
+    ?.address;
+  const parte = (nombre: string) => {
+    const valor = address?.[nombre];
+    return typeof valor === "string" ? valor.trim() : "";
+  };
+  const provinciaId = parte("ISO3166-2-lvl4");
+  // En Capital, Mercado Pago pide el barrio en vez de la ciudad.
+  const barrio = ["suburb", "neighbourhood", "quarter"];
+  const ciudad = ["city", "town", "village", "hamlet", "city_district"];
+  const localidades = [
+    ...(provinciaId === "AR-C" ? barrio : [...ciudad, ...barrio]),
+    "municipality",
+    "county",
+    "state_district",
+  ]
+    .map((nombre) =>
+      parte(nombre).replace(
+        /^(municipio|municipalidad|departamento|partido|pedan[ií]a) (de(l)? )?/i,
+        "",
+      ),
+    )
+    .filter(Boolean);
+  return {
+    provinciaId,
+    localidades: [...new Set(localidades)],
+    calle: parte("road"),
+    altura: parte("house_number"),
+  };
 }
 
 /** Lo que devuelve Georef (`/direcciones`), sólo con punto. */
@@ -144,6 +181,10 @@ export class BuscadorDeDirecciones {
   private readonly cache = new Map<
     string,
     { hasta: number; resultado: DireccionEncontrada[] }
+  >();
+  private readonly puntos = new Map<
+    string,
+    { hasta: number; texto: string | null; lugar: LugarDelPunto }
   >();
   /** Los pedidos a Nominatim salen de a uno, con un segundo entre cada uno. */
   private cola: Promise<unknown> = Promise.resolve();
@@ -192,35 +233,55 @@ export class BuscadorDeDirecciones {
     punto: { latitud: number; longitud: number },
     limite?: string,
   ): Promise<string | null> {
+    return (await this.punto(punto, limite))?.texto ?? null;
+  }
+
+  /** Lo mismo por partes: provincia, ciudad, calle y altura. */
+  async lugar(
+    punto: { latitud: number; longitud: number },
+    limite?: string,
+  ): Promise<LugarDelPunto | null> {
+    return (await this.punto(punto, limite))?.lugar ?? null;
+  }
+
+  private async punto(
+    punto: { latitud: number; longitud: number },
+    limite?: string,
+  ) {
     if (limite) this.contar(limite);
     // Redondeado a ~10 m: tocar casi el mismo lugar no vuelve a preguntar.
-    const clave = `inversa:${punto.latitud.toFixed(4)},${punto.longitud.toFixed(4)}`;
-    const guardado = this.cache.get(clave);
-    if (guardado && guardado.hasta > Date.now())
-      return guardado.resultado[0]?.texto ?? null;
-    const texto = await this.enOrden(async () => {
+    const clave = `${punto.latitud.toFixed(4)},${punto.longitud.toFixed(4)}`;
+    const guardado = this.puntos.get(clave);
+    if (guardado && guardado.hasta > Date.now()) return guardado;
+    const cuerpo = await this.enOrden(async () => {
       const url = new URL(`${urlNominatim()}/reverse`);
       url.searchParams.set("lat", String(punto.latitud));
       url.searchParams.set("lon", String(punto.longitud));
       url.searchParams.set("format", "jsonv2");
       url.searchParams.set("zoom", "18");
+      // Sólo direcciones: un comercio o una plaza no suelen tener la altura.
+      url.searchParams.set("layer", "address");
       url.searchParams.set("accept-language", "es");
       const respuesta = await this.pedir(url.toString(), {
         headers: { "User-Agent": IDENTIFICACION, Accept: "application/json" },
         signal: AbortSignal.timeout(ESPERA_MS),
       });
       if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
-      return leerInversa(await respuesta.json());
+      return (await respuesta.json()) as unknown;
     }).catch((error: unknown) => {
       this.logger.warn(`Nominatim no respondió: ${String(error)}`);
       return null;
     });
-    if (this.cache.size >= CACHE_MAXIMO) this.cache.clear();
-    this.cache.set(clave, {
+    // Un corte no se guarda: al volver a tocar se pregunta de nuevo.
+    if (!cuerpo) return null;
+    const encontrado = {
       hasta: Date.now() + CACHE_MS,
-      resultado: texto ? [{ texto, ...punto }] : [],
-    });
-    return texto;
+      texto: leerInversa(cuerpo),
+      lugar: leerLugar(cuerpo),
+    };
+    if (this.puntos.size >= CACHE_MAXIMO) this.puntos.clear();
+    this.puntos.set(clave, encontrado);
+    return encontrado;
   }
 
   private contar(clave: string, ahora = Date.now()) {

@@ -231,7 +231,7 @@ export function ElegirGrupos({
           ? "Sólo lo ven los clientes de los grupos elegidos."
           : grupos.length
             ? "Lo ven todos. Elegí uno o varios grupos para que lo vean sólo esos."
-            : "Lo ven todos. Los grupos se arman en Catálogo online → Usuarios del portal → Grupos."}
+            : "Lo ven todos. Los grupos se arman en Tienda online → Usuarios del portal → Grupos."}
       </p>
     </div>
   );

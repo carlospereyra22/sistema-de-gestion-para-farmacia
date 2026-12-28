@@ -298,7 +298,7 @@ function FilaCobro({ cobro }: { cobro: CobroMp }) {
   const origen =
     cobro.origen === "QR"
       ? "Ventas · QR"
-      : `Catálogo · Pedido ${cobro.pedido ?? ""}`.trim();
+      : `Tienda · Pedido ${cobro.pedido ?? ""}`.trim();
   const secundario =
     cobro.estado === "SIN_DATOS"
       ? (cobro.detalle ?? "Se consulta en Mercado Pago en un rato.")

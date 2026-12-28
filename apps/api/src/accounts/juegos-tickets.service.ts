@@ -281,7 +281,7 @@ export class JuegosTicketsService {
       throw new BadRequestException("Este premio ya venció.");
     if (!PREMIOS_DE_DESCUENTO.includes(jugada.premioTipo))
       throw new BadRequestException(
-        "Este premio no es un descuento: entregalo desde Catálogo online → Juegos.",
+        "Este premio no es un descuento: entregalo desde Tienda online → Juegos.",
       );
     if (jugada.customerId !== datos.customerId)
       throw new BadRequestException(

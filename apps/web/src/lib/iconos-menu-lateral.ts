@@ -30,7 +30,7 @@ export const ICONOS_MENU_LATERAL = {
   Inicio: inicio,
   Ventas: ventas,
   Pedidos: pedidos,
-  "Catálogo online": catalogoOnline,
+  "Tienda online": catalogoOnline,
   Preventa: preventa,
   Productos: productos,
   "Categorías y laboratorios": categoriasYLaboratorios,
@@ -63,7 +63,7 @@ export const ICONOS_MENU_LATERAL = {
 const PRUEBA_COLOR = {
   Inicio: "inicio",
   Ventas: "ventas",
-  "Catálogo online": "catalogo-online",
+  "Tienda online": "catalogo-online",
   Productos: "productos",
   "Categorías y laboratorios": "categorias-y-laboratorios",
   "Listas de precios": "listas-de-precios",

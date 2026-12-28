@@ -28,7 +28,7 @@ export function detalleMovimiento(movimiento: MovimientoPuntos): string {
     partes.push(`Venta #${movimiento.saleId.slice(0, 8).toUpperCase()}`);
   else if (movimiento.accountMovementId)
     partes.push("Cobro de cuenta corriente");
-  if (movimiento.channel === "CATALOG") partes.push("Catálogo online");
+  if (movimiento.channel === "CATALOG") partes.push("Tienda online");
   if (movimiento.branchName) partes.push(movimiento.branchName);
   if (movimiento.type === "ADJUSTMENT" && movimiento.note)
     partes.push(movimiento.note);

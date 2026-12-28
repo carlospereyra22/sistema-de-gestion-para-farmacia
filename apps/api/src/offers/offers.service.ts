@@ -800,7 +800,7 @@ export class OffersService {
     });
     if (!organizacion?.catalogEnabled)
       throw new BadRequestException(
-        "Esta empresa no tiene el catálogo online: la oferta sólo puede ser de mostrador.",
+        "Esta empresa no tiene la tienda online: la oferta sólo puede ser de mostrador.",
       );
   }
 

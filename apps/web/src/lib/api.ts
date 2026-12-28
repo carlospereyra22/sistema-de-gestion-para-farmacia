@@ -5845,6 +5845,17 @@ export type DatosDePadron = {
   environment: "HOMOLOGATION" | "PRODUCTION";
 };
 
+/** Si la empresa puede buscar en ARCA: sin eso, el botón no se muestra. */
+export async function puedeBuscarEnArca(token: string, organizationId: string) {
+  const response = await fetch(
+    `${apiBaseUrl}/organizations/${organizationId}/fiscal/padron`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!response.ok)
+    throw await responseError(response, "No se pudo consultar ARCA.");
+  return ((await response.json()) as { disponible: boolean }).disponible;
+}
+
 /** Busca un CUIT en ARCA para completar la ficha del cliente. Necesita internet. */
 export async function buscarCuitEnArca(
   token: string,

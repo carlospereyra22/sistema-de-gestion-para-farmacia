@@ -9,7 +9,7 @@ export function ayudaDelRegistro(servidor: {
   googleConfigurado?: boolean;
 }): string {
   const base =
-    "Cualquiera se crea un usuario desde el catálogo y queda como cliente de la empresa, sin cuenta corriente.";
+    "Cualquiera se crea un usuario desde la tienda y queda como cliente de la empresa, sin cuenta corriente.";
   const correo = servidor.correoConfigurado ?? false;
   const google = servidor.googleConfigurado ?? false;
   if (correo && google)

@@ -177,7 +177,7 @@ describe("registro del catálogo", () => {
       priceListId: null,
       creditEnabled: false,
     });
-    expect(usuario.customer.notes).toMatch(/^Se registró en el catálogo el /);
+    expect(usuario.customer.notes).toMatch(/^Se registró en la tienda el /);
     expect(await db.catalogPortalSignup.count()).toBe(0);
     const auditorias = await db.auditLog.findMany({
       where: { organizationId: org.id },

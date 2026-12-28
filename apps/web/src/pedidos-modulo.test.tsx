@@ -57,7 +57,7 @@ describe("Pedidos con Preventa y Catálogo online adentro (SISTEMA-119)", () => 
     );
     expect(html).toContain('aria-label="Secciones de pedidos"');
     expect(html.match(/data-icono-imagen/g)?.length).toBeGreaterThanOrEqual(3);
-    expect(html).toMatch(/aria-current="page"[^>]*>.*Catálogo online/);
+    expect(html).toMatch(/aria-current="page"[^>]*>.*Tienda online/);
   });
 
   it("con una sola pestaña no muestra la barra", () => {

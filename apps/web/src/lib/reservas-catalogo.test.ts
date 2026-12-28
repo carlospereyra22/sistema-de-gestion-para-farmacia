@@ -49,7 +49,7 @@ describe("reservas del catálogo en Ventas", () => {
 
   it("arma el aviso", () => {
     expect(textoDelChoque({ nombre: "Crema", usadas: 2, pedidos: [15] })).toBe(
-      "2 unidades de Crema están reservadas por el pedido 000015 del catálogo, ya pagado. Si las vendés, ese pedido se queda sin stock.",
+      "2 unidades de Crema están reservadas por el pedido 000015 de la tienda, ya pagado. Si las vendés, ese pedido se queda sin stock.",
     );
   });
 });

@@ -61,7 +61,7 @@ export function OrganizacionVistaPedidos({
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold">Pedidos</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Tenés Catálogo online y Preventa. Elegí si querés ver sus pedidos en
+            Tenés Tienda online y Preventa. Elegí si querés ver sus pedidos en
             una sola pantalla o cada uno en su módulo.
           </p>
           <div className="mt-4 flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-niebla-973 px-4 py-3">
@@ -71,13 +71,13 @@ export function OrganizacionVistaPedidos({
               </p>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                 {unificados
-                  ? "Los ves en Pedidos, en el menú. Catálogo online y Preventa ya no muestran su pestaña Pedidos; la versión celular de preventa no cambia."
+                  ? "Los ves en Pedidos, en el menú. Tienda online y Preventa ya no muestran su pestaña Pedidos; la versión celular de preventa no cambia."
                   : "Ahora cada módulo muestra sus pedidos. Al prenderlo aparece Pedidos en el menú, con los dos juntos."}
               </p>
               <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
                   <Store size={14} className="text-teal-600" aria-hidden />
-                  Catálogo online
+                  Tienda online
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Route size={14} className="text-sky-600" aria-hidden />

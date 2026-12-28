@@ -11,7 +11,7 @@ const viewPermissions: Partial<Record<WorkspaceView, readonly string[]>> = {
   "Categorías y laboratorios": ["CATALOG_MANAGE"],
   "Listas de precios": ["CATALOG_PRICE"],
   Ofertas: ["OFFER_READ"],
-  "Catálogo online": ["SALE_READ", "CATALOGO_ONLINE_MANAGE"],
+  "Tienda online": ["SALE_READ", "CATALOGO_ONLINE_MANAGE"],
   Preventa: ["PREVENTA_SELL", "PREVENTA_DELIVER", "PREVENTA_MANAGE"],
   // Pedidos del catálogo y de preventa juntos (SISTEMA-119): ver alguno, o
   // configurar el catálogo, que con la vista unida está adentro.

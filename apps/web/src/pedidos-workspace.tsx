@@ -431,7 +431,7 @@ export function PedidosWorkspace({
             valor={String(porAtender)}
             detalle={
               ambos
-                ? `${datos.porAtender.catalogo} del catálogo · ${datos.porAtender.preventa} de preventa`
+                ? `${datos.porAtender.catalogo} de la tienda · ${datos.porAtender.preventa} de preventa`
                 : "Sin importar la fecha"
             }
             alerta={porAtender > 0}
@@ -441,7 +441,7 @@ export function PedidosWorkspace({
           {veoCatalogo ? (
             <TarjetaDato
               icono={<Store size={18} aria-hidden />}
-              titulo="Catálogo online por confirmar"
+              titulo="Tienda online por confirmar"
               valor={String(datos.porAtender.catalogo)}
               detalle="Pedidos que hicieron los clientes"
               activa={

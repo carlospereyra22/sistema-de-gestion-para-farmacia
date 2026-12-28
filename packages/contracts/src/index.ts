@@ -85,6 +85,9 @@ export type {
   ReportCustomerProfile,
 } from "./reports";
 // Los valores van aca: los demas archivos solo exportan tipos (la API los carga sin compilar).
+/** Lo mínimo que Mercado Pago cobra con un QR en Argentina: $15. */
+export const MINIMO_QR_MINOR = 1_500;
+
 export const REPORT_TABS = [
   "summary",
   "sales",

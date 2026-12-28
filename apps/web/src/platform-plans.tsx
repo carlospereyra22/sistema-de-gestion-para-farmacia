@@ -144,7 +144,7 @@ function TarjetaDelPlan({
           `Cada sucursal más trae ${plural(plan.usersPerExtraBranch, "usuario", "usuarios")}`,
         ]
       : []),
-    plan.catalogIncluded ? "Catálogo online y pedidos" : "Sin catálogo online",
+    plan.catalogIncluded ? "Tienda online y pedidos" : "Sin tienda online",
     plan.iaIncluded ? "Asistente e IA" : "Sin IA",
   ];
   const adicionales: [string, string][] = [

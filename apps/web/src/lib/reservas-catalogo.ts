@@ -59,5 +59,5 @@ export function textoDelChoque(choque: ChoqueConReserva): string {
     .join(", ");
   return `${choque.usadas} ${choque.usadas === 1 ? "unidad" : "unidades"} de ${choque.nombre} ${
     choque.usadas === 1 ? "está reservada" : "están reservadas"
-  } por ${choque.pedidos.length > 1 ? "los pedidos" : "el pedido"} ${pedidos} del catálogo, ya pagado. Si las vendés, ese pedido se queda sin stock.`;
+  } por ${choque.pedidos.length > 1 ? "los pedidos" : "el pedido"} ${pedidos} de la tienda, ya pagado. Si las vendés, ese pedido se queda sin stock.`;
 }

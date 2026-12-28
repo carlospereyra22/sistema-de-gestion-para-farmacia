@@ -24,7 +24,7 @@ export function problemaDeSucursales(
       return `El radio de envío de ${s.nombre} tiene que ser mayor a 0 km (o vacío, sin límite).`;
   if (modo !== "VARIAS") return null;
   const prendidas = sucursales.filter((s) => s.enabled);
-  if (!prendidas.length) return "Elegí al menos una sucursal para el catálogo.";
+  if (!prendidas.length) return "Elegí al menos una sucursal para la tienda.";
   const sinUbicar = prendidas.find((s) => !tieneUbicacion(s));
   if (sinUbicar)
     return `Marcá en el mapa dónde está ${sinUbicar.nombre}: sin eso no se puede saber cuál queda más cerca del cliente.`;
@@ -41,7 +41,7 @@ export function resumenDeLaSucursal(
     "enabled" | "pickupEnabled" | "deliveryEnabled" | "deliveryRadiusKm"
   >,
 ): string {
-  if (!s.enabled) return "No está en el catálogo";
+  if (!s.enabled) return "No está en la tienda";
   const envio = s.deliveryEnabled
     ? s.deliveryRadiusKm === null
       ? "envío sin límite de distancia"

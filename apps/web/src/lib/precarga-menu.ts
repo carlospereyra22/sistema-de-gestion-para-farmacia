@@ -74,7 +74,7 @@ export function precargarMenu(
     });
   }
   if (ver.mensajes)
-    preparar("Catálogo online", async () => {
+    preparar("Tienda online", async () => {
       if (memoria.mensajes) return;
       const datos = await mensajesApi.bandeja(token, organizationId);
       if (vigente) memoria.mensajes ??= datos;

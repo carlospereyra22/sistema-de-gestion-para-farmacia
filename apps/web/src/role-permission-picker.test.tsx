@@ -84,7 +84,7 @@ describe("permisos por módulo", () => {
         modulos={{ catalog: true }}
       />,
     );
-    expect(html).toContain("Catálogo online");
+    expect(html).toContain("Tienda online");
     expect(html).not.toContain("Preventa");
     expect(html).not.toContain("Mercado Pago");
     expect(html).toContain("Hacer descuentos");

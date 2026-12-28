@@ -275,7 +275,7 @@ export function TesoreriaWorkspace({
                 label: "Mercado Pago",
                 icono: <QrCode size={16} />,
                 ayuda:
-                  "Cada cobro por Mercado Pago (QR de Ventas y catálogo online): la comisión, el costo de las cuotas sin interés, las retenciones, el neto y cuándo se libera la plata.",
+                  "Cada cobro por Mercado Pago (QR de Ventas y tienda online): la comisión, el costo de las cuotas sin interés, las retenciones, el neto y cuándo se libera la plata.",
               },
               {
                 id: "guia",

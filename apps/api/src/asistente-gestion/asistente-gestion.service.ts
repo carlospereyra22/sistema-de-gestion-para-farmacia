@@ -1906,7 +1906,7 @@ export class AsistenteGestionService {
         `Compr. interno ${v.id.slice(0, 8).toUpperCase()}`;
       const fecha = fechaYHora(v.completedAt ?? v.createdAt);
       const origen = v.catalogOrderId
-        ? `Catálogo online (pedido #${pedidoDe.get(v.catalogOrderId) ?? "?"})`
+        ? `Tienda online (pedido #${pedidoDe.get(v.catalogOrderId) ?? "?"})`
         : "Mostrador";
       const pagos = v.payments
         .map(
@@ -1953,7 +1953,7 @@ export class AsistenteGestionService {
       cliente.uno.id,
     );
     const texto = [
-      `${cliente.uno.nombre}: ${puntos.disponible} puntos disponibles${puntos.reservado ? ` (${puntos.reservado} apartados en pedidos del catálogo)` : ""}.`,
+      `${cliente.uno.nombre}: ${puntos.disponible} puntos disponibles${puntos.reservado ? ` (${puntos.reservado} apartados en pedidos de la tienda)` : ""}.`,
       ...(puntos.porVencer
         ? [
             `${puntos.porVencer.puntos} vencen el ${fechaCorta(puntos.porVencer.fecha)}.`,
@@ -1980,7 +1980,7 @@ export class AsistenteGestionService {
       return {
         texto:
           !c.modulos.catalogo && !c.modulos.preventa
-            ? "Esta empresa no tiene Catálogo online ni Preventa: no hay pedidos de clientes. Las ventas de mostrador están en Ventas."
+            ? "Esta empresa no tiene Tienda online ni Preventa: no hay pedidos de clientes. Las ventas de mostrador están en Ventas."
             : "No tenés permiso para ver los pedidos.",
       };
     let clienteId: string | undefined;
@@ -2099,7 +2099,7 @@ export class AsistenteGestionService {
     if (elNumerado) return this.detalleDelPedido(c, elNumerado.id);
     const renglones = items.map(
       (p) =>
-        `• ${numeroDelPedido(p.origen, p.numero)} (${p.origen === "catalogo" ? "catálogo" : "preventa"}), ${p.cliente}: ${ESTADOS_DEL_PEDIDO[p.estado] ?? p.estado}, ${pesos(p.totalMinor)} (${fechaCorta(p.creado)})`,
+        `• ${numeroDelPedido(p.origen, p.numero)} (${p.origen === "catalogo" ? "tienda" : "preventa"}), ${p.cliente}: ${ESTADOS_DEL_PEDIDO[p.estado] ?? p.estado}, ${pesos(p.totalMinor)} (${fechaCorta(p.creado)})`,
     );
     const total = Object.values(cuantos).reduce((suma, n) => suma + n, 0);
     const conCuenta = Object.entries(cuantos).filter(([, n]) => n > 0);

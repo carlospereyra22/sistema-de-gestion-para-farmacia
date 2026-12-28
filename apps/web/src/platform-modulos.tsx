@@ -30,9 +30,9 @@ const MODULOS: {
 }[] = [
   {
     clave: "catalogEnabled",
-    nombre: "Catálogo online",
+    nombre: "Tienda online",
     detalle:
-      "Página para que sus clientes pidan, pedidos y ofertas del catálogo. Al apagarlo no se borra nada.",
+      "Página para que sus clientes pidan, pedidos y ofertas online. Al apagarla no se borra nada.",
     icono: Store,
   },
   {
@@ -46,21 +46,21 @@ const MODULOS: {
     clave: "pointsEnabled",
     nombre: "Puntos de clientes",
     detalle:
-      "Los clientes suman puntos con sus compras y los usan como descuento, en el local y en el catálogo. Al apagarlo los saldos quedan guardados.",
+      "Los clientes suman puntos con sus compras y los usan como descuento, en el local y en la tienda. Al apagarlo los saldos quedan guardados.",
     icono: Gift,
   },
   {
     clave: "juegosEnabled",
     nombre: "Juegos",
     detalle:
-      "Ruleta, raspadita y cajas en el catálogo online: tickets por compra y premios que se canjean en el local. Al apagarlo no se borra nada.",
+      "Ruleta, raspadita y cajas en la tienda online: tickets por compra y premios que se canjean en el local. Al apagarlo no se borra nada.",
     icono: Dices,
   },
   {
     clave: "iaCatalogoEnabled",
-    nombre: "IA del catálogo",
+    nombre: "IA de la tienda",
     detalle:
-      "El asistente del chat del catálogo contesta a los clientes. Además la empresa lo prende en la configuración del catálogo.",
+      "El asistente del chat de la tienda contesta a los clientes. Además la empresa lo prende en la configuración de la tienda.",
     icono: MessagesSquare,
   },
   {
@@ -156,7 +156,7 @@ export function PlatformModulos({
       title="Módulos"
       description={
         plan
-          ? `El catálogo online y la IA vienen con el plan (${plan.name}). Los demás se prenden aparte.`
+          ? `La tienda online y la IA vienen con el plan (${plan.name}). Los demás se prenden aparte.`
           : "Funciones que se contratan aparte del abono."
       }
     >

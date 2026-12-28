@@ -25,21 +25,21 @@ export const GRUPOS: { id: GrupoPedidos | ""; label: string }[] = [
 export const DETALLE_GRUPO: Record<GrupoPedidos | "", string> = {
   "": "Todos los pedidos de las fechas elegidas.",
   "por-atender":
-    "Del catálogo, por confirmar; de preventa, pendientes. Se ven todos, sin importar la fecha.",
+    "De la tienda, por confirmar; de preventa, pendientes. Se ven todos, sin importar la fecha.",
   "en-curso":
-    "Del catálogo, confirmados; de preventa, en reparto. Se ven todos, sin importar la fecha.",
+    "De la tienda, confirmados; de preventa, en reparto. Se ven todos, sin importar la fecha.",
   entregados: "Entregados en las fechas elegidas.",
   cerrados: "Rechazados por la empresa o cancelados.",
 };
 
 export const ORIGENES: Record<OrigenPedido, string> = {
-  catalogo: "Catálogo online",
+  catalogo: "Tienda online",
   preventa: "Preventa",
 };
 
 /** Etiqueta corta del origen, para la tabla. */
 export const ORIGEN_CORTO: Record<OrigenPedido, string> = {
-  catalogo: "Catálogo",
+  catalogo: "Tienda",
   preventa: "Preventa",
 };
 

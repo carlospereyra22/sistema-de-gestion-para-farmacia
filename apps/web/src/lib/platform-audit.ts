@@ -52,9 +52,9 @@ const actionLabels: Record<string, string> = {
 const modulos: Record<string, string> = {
   PLATFORM_POINTS: "Puntos",
   PLATFORM_JUEGOS: "Juegos",
-  PLATFORM_CATALOG: "Catálogo online",
+  PLATFORM_CATALOG: "Tienda online",
   PLATFORM_PREVENTA: "Preventa",
-  PLATFORM_IA_CATALOGO: "IA del catálogo",
+  PLATFORM_IA_CATALOGO: "IA de la tienda",
   PLATFORM_IA_GESTION: "IA de la gestión",
   PLATFORM_MERCADO_PAGO: "Mercado Pago",
 };

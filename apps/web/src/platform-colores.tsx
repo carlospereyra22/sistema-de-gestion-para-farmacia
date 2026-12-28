@@ -75,7 +75,7 @@ export function PlatformColores({
     <PlatformPanel
       icon={<Palette size={16} />}
       title="Colores de la empresa"
-      description="Se usan en la gestión, el catálogo online, el celular y los documentos impresos."
+      description="Se usan en la gestión, la tienda online, el celular y los documentos impresos."
       actions={
         <>
           {guardada ? (

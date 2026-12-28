@@ -293,7 +293,7 @@ export function CatalogoFormasDePago({
         {datos.cardEnabled || datos.mercadoPagoEnabled ? null : (
           <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             Prendé «Tarjeta de crédito o débito» o «Mercado Pago» en la pestaña
-            Cobros para que el catálogo los use.
+            Cobros para que la tienda los use.
           </p>
         )}
         <CuotasYFinanciacion
@@ -324,9 +324,9 @@ export function CatalogoFormasDePago({
             Formas de pago
           </h3>
           <p className="text-sm text-slate-500">
-            Cómo te pueden pagar los clientes en el catálogo. La cuenta
-            corriente se ofrece sola a los clientes que la tienen habilitada.
-            Las cuotas y los convenios están en «Cuotas y beneficios».
+            Cómo te pueden pagar los clientes en la tienda. La cuenta corriente
+            se ofrece sola a los clientes que la tienen habilitada. Las cuotas y
+            los convenios están en «Cuotas y beneficios».
           </p>
         </div>
       </div>
@@ -337,7 +337,7 @@ export function CatalogoFormasDePago({
           className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
         >
           <AlertTriangle size={17} className="mt-0.5 shrink-0" aria-hidden />
-          Tu catálogo está publicado pero no tiene ninguna forma de pago: los
+          Tu tienda está publicada pero no tiene ninguna forma de pago: los
           clientes no pueden hacer pedidos (salvo a cuenta corriente). Prendé al
           menos una.
         </p>
@@ -501,10 +501,10 @@ function CuotasYFinanciacion({
     0,
   );
   const avisoDelTope = !datos.cardCreditEnabled
-    ? "Con las tarjetas de crédito apagadas el catálogo no ofrece cuotas: todo se cobra en un pago."
+    ? "Con las tarjetas de crédito apagadas la tienda no ofrece cuotas: todo se cobra en un pago."
     : datos.cardMaxInstallments === 1
-      ? "Con «Sólo en un pago» el catálogo no ofrece cuotas, aunque Mercado Pago las tenga activas."
-      : `Con el tope de ${datos.cardMaxInstallments} cuotas el catálogo no ofrece ${afueraDelTope === 1 ? "1 plan" : `${afueraDelTope} planes`} que Mercado Pago tiene activos. Se ven sólo los que entran.`;
+      ? "Con «Sólo en un pago» la tienda no ofrece cuotas, aunque Mercado Pago las tenga activas."
+      : `Con el tope de ${datos.cardMaxInstallments} cuotas la tienda no ofrece ${afueraDelTope === 1 ? "1 plan" : `${afueraDelTope} planes`} que Mercado Pago tiene activos. Se ven sólo los que entran.`;
   const conectada = leidas.proveedores.some(
     (p) => p.proveedor === leidas.proveedorTarjeta && p.conectada,
   );
@@ -579,7 +579,7 @@ function CuotasYFinanciacion({
           </ol>
           <p className="mt-1 text-xs text-slate-500">
             Ese ajuste vale para todos los cobros online de esa cuenta, no sólo
-            para el catálogo. Guardar acá no lo activa.
+            para la tienda. Guardar acá no lo activa.
           </p>
         </div>
       </div>
@@ -606,7 +606,7 @@ function CuotasYFinanciacion({
             </p>
           ) : null}
           <DataTable
-            label="Cuotas que ofrece el catálogo, por tarjeta"
+            label="Cuotas que ofrece la tienda, por tarjeta"
             columns={[
               { label: "Tarjeta", className: "w-32" },
               { label: "Sin interés", className: "w-40" },

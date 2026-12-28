@@ -100,7 +100,7 @@ export function GrupoTarjeta({
   return (
     <Grupo
       titulo="Tarjeta de producto"
-      explica="Cómo se ve cada producto en todo el catálogo: el inicio, las búsquedas y las ofertas."
+      explica="Cómo se ve cada producto en toda la tienda: el inicio, las búsquedas y las ofertas."
     >
       <Segmentos
         etiqueta="Texto de la tarjeta"
@@ -564,11 +564,11 @@ function PartesDelPie({
       <Grupo
         titulo="Novedades por mail"
         onActivar={onActivar}
-        explica="Un campo para que tus clientes dejen su mail. Los ves en Catálogo online → Contactos. El sistema no les escribe solo."
+        explica="Un campo para que tus clientes dejen su mail. Los ves en Tienda online → Contactos. El sistema no les escribe solo."
       >
         <Llave
           etiqueta="Pedir el mail"
-          ayuda="Los ves en Catálogo online → Contactos."
+          ayuda="Los ves en Tienda online → Contactos."
           valor={novedades.visible}
           onCambiar={(visible) =>
             onCambiar({ novedades: { ...novedades, visible } })
@@ -629,7 +629,7 @@ function PartesDelPie({
       <Grupo
         titulo="Contacto"
         onActivar={onActivar}
-        explica="La dirección y el teléfono son los de la configuración del catálogo; acá se agrega el resto."
+        explica="La dirección y el teléfono son los de la configuración de la tienda; acá se agrega el resto."
       >
         <Llave
           etiqueta="Mostrar el contacto"
@@ -678,8 +678,8 @@ function PartesDelPie({
         ) : null}
         <Llave
           etiqueta="Botón de arrepentimiento"
-          explica="Abre un formulario para que el cliente pida cancelar una compra y le da un código de trámite. Los pedidos los ves en Catálogo online → Contactos: no cancela ni devuelve nada solo."
-          ayuda="Los pedidos llegan a Catálogo online → Contactos."
+          explica="Abre un formulario para que el cliente pida cancelar una compra y le da un código de trámite. Los pedidos los ves en Tienda online → Contactos: no cancela ni devuelve nada solo."
+          ayuda="Los pedidos llegan a Tienda online → Contactos."
           valor={pie.arrepentimiento}
           onCambiar={(arrepentimiento) => onCambiar({ arrepentimiento })}
         />
@@ -763,7 +763,7 @@ function GrupoEntrada({
     <Grupo
       titulo="Ventana al entrar"
       onActivar={onActivar}
-      explica="Una promo que sale al abrir el catálogo. El cliente la cierra y sigue. En la vista previa se ve mientras la editás."
+      explica="Una promo que sale al abrir la tienda. El cliente la cierra y sigue. En la vista previa se ve mientras la editás."
     >
       <Llave
         etiqueta="Mostrar una promo al entrar"

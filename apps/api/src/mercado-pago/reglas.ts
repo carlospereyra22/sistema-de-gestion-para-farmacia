@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { MINIMO_QR_MINOR } from "@gestion/contracts";
 
 /** Estados de un cobro con QR (SISTEMA-136). */
 export type EstadoCobro =
@@ -15,6 +16,32 @@ export const COBRO_ABIERTO: EstadoCobro[] = ["CREANDO", "PENDIENTE"];
 
 /** Cuánto dura el QR en pantalla. */
 export const MINUTOS_QR = 5;
+
+const avisoDeMinimo = (pesos: string) =>
+  `Mercado Pago cobra con QR desde $${pesos}. Elegí otro medio de pago.`;
+
+/** Por qué ese importe no se puede cobrar con QR, o undefined si se puede. */
+export const motivoDelImporte = (minor: bigint) =>
+  minor < BigInt(MINIMO_QR_MINOR)
+    ? avisoDeMinimo(String(MINIMO_QR_MINOR / 100))
+    : undefined;
+
+/**
+ * Un rechazo de Mercado Pago en palabras de quien cobra (SISTEMA-218). Llega en
+ * inglés y con nombres de campos: el texto original queda en el registro de la
+ * API. Si cambian el mínimo, se dice el que informan ellos.
+ */
+export function rechazoEnPalabras(mensaje: string): string {
+  const minimo =
+    /amount must be greater than or equal to (\d+(?:\.\d+)?)/i.exec(mensaje);
+  if (minimo)
+    return avisoDeMinimo(minimo[1]!.replace(/\.0+$/, "").replace(".", ","));
+  return /location|street|city_name|state_name|latitude|longitude/i.test(
+    mensaje,
+  )
+    ? "Mercado Pago no aceptó la dirección. Revisá la calle, el número y la ciudad."
+    : "Mercado Pago no aceptó el pedido. Probá de nuevo en unos minutos.";
+}
 
 /** Centavos → texto con dos decimales, sin pasar por números flotantes. */
 export function importeParaMp(minor: bigint): string {
@@ -180,7 +207,7 @@ export function textoDelPendiente(item: PendienteDeCuenta): string {
   const numero = String(item.numero).padStart(6, "0");
   switch (item.tipo) {
     case "REVISAR":
-      return `${numero}: el cobro requiere revisión. Resolvelo en Catálogo online → Pedidos.`;
+      return `${numero}: el cobro requiere revisión. Resolvelo en Tienda online → Pedidos.`;
     case "COBRO_EN_CURSO":
       return item.hasta
         ? `${numero}: el cliente está pagando. Se cierra solo a las ${horaAr(item.hasta)}.`

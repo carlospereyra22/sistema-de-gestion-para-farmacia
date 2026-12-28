@@ -65,10 +65,10 @@ export function ColoresDelCatalogo({
     <>
       <Llave
         etiqueta="Usar los colores de la empresa"
-        explica="Prendido, el catálogo usa los colores de tu empresa (los mismos de la gestión). Apagado, elegís colores propios sólo para el catálogo."
+        explica="Prendido, la tienda usa los colores de tu empresa (los mismos de la gestión). Apagado, elegís colores propios sólo para la tienda."
         ayuda={
           colores
-            ? "Apagado: el catálogo usa los colores de abajo."
+            ? "Apagado: la tienda usa los colores de abajo."
             : "Los mismos de la gestión."
         }
         valor={!colores}
@@ -124,7 +124,7 @@ export function ColoresDelCatalogo({
           <div>
             <div className="flex items-center justify-between gap-2">
               <Rotulo
-                etiqueta="Los colores del catálogo"
+                etiqueta="Los colores de la tienda"
                 explica="Tocá un color para cambiarlo. “Sugerir de nuevo” vuelve a calcular los demás a partir del principal."
               />
               <Boton

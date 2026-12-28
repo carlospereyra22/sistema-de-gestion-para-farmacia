@@ -530,8 +530,8 @@ export function OfertasWorkspace({
                   oferta.channel !== "POS" ? (
                     <span className="mt-1 inline-block rounded-md bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700">
                       {oferta.channel === "CATALOG"
-                        ? "Sólo catálogo online"
-                        : "Mostrador y catálogo"}
+                        ? "Sólo tienda online"
+                        : "Mostrador y tienda"}
                     </span>
                   ) : null}
                 </td>

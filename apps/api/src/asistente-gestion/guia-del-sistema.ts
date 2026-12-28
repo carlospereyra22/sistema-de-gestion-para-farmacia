@@ -251,7 +251,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "pausar oferta",
     ],
     texto: [
-      "Ofertas (menú lateral): promociones para Ventas y el catálogo online.",
+      "Ofertas (menú lateral): promociones para Ventas y la tienda online.",
       "Crear: «Nueva oferta» → tipo, productos, condiciones y fechas. En cada oferta: «Publicar», «Pausar», «Reanudar», «Finalizar ya» o «Archivar».",
       "Desde el asistente: «hacé una oferta de 10% en ibupirac» o «pausá la oferta de Bagó».",
     ].join("\n"),
@@ -292,11 +292,12 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
     ].join("\n"),
   },
   {
-    pantalla: "Catálogo online",
+    pantalla: "Tienda online",
     modulo: "catalogo",
     claves: [
       "catalogo",
       "catalogo online",
+      "tienda online",
       "pagina",
       "portal",
       "usuarios del portal",
@@ -306,11 +307,11 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "pedidos del catalogo",
     ],
     texto: [
-      "Catálogo online (menú lateral): la página donde los clientes ven productos y hacen pedidos.",
+      "Tienda online (menú lateral): la página donde los clientes ven productos y hacen pedidos.",
       "Pestañas: «Mensajes» (el chat con los clientes; contesta quien acepta los pedidos o administra), «Pedidos», «Usuarios del portal» (quién puede entrar), «Vitrina» y «Configuración».",
-      "Publicarlo: «Configuración» → «Cobros»: prendé una forma de pago y guardala. Después, en «General», prendé «Catálogo publicado» y guardá. El link para los clientes está ahí mismo.",
+      "Publicarla: «Configuración» → «Cobros»: prendé una forma de pago y guardala. Después, en «General», prendé «Tienda publicada» y guardá. El link para los clientes está ahí mismo.",
       "Los banners y avisos se cargan en «Vitrina»; el diseño, en «Configuración» → «Apariencia y productos».",
-      "Sacar a un usuario del catálogo: «Usuarios del portal» → en su renglón, «Desactivar» (no entra hasta activarlo) o «Eliminar» (sale de la lista; sus pedidos y su cliente quedan).",
+      "Sacar a un usuario de la tienda: «Usuarios del portal» → en su renglón, «Desactivar» (no entra hasta activarlo) o «Eliminar» (sale de la lista; sus pedidos y su cliente quedan).",
     ].join("\n"),
   },
   {
@@ -502,7 +503,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
     claves: ["redondeo", "redondear", "redondea", "precios redondos"],
     texto: [
       "Redondeo de precios: Organización → «Redondeo» → «Nueva regla» → a qué se aplica (categorías, laboratorios o marcas, productos o todo el catálogo), «Redondear de a» cuánto y hacia dónde → «Guardar regla».",
-      "Se aplica al vender en Ventas; la ficha del producto y el catálogo online siguen con el precio exacto. Los medicamentos con PVP no se redondean, salvo que la regla lo pida. Para dejar afuera un producto: «Excepción: dejar el precio exacto».",
+      "Se aplica al vender en Ventas; la ficha del producto y la tienda online siguen con el precio exacto. Los medicamentos con PVP no se redondean, salvo que la regla lo pida. Para dejar afuera un producto: «Excepción: dejar el precio exacto».",
     ].join("\n"),
   },
   {
@@ -543,7 +544,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "tickets para jugar",
     ],
     texto: [
-      "Juegos del catálogo online: Catálogo online → «Juegos» → «Nuevo juego» → tipo, premios y probabilidades → «Guardar juego». Los clientes juegan con los tickets que ganan comprando o con puntos.",
+      "Juegos de la tienda online: Tienda online → «Juegos» → «Nuevo juego» → tipo, premios y probabilidades → «Guardar juego». Los clientes juegan con los tickets que ganan comprando o con puntos.",
       "Entregar un premio: ahí mismo, en «Canjear un premio», con el código del cliente. Un descuento se usa en Ventas, en el menú de tres puntos, con «Canjear premio».",
     ].join("\n"),
   },
@@ -568,7 +569,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
     pantalla: "Pedidos",
     claves: ["ver los pedidos juntos", "pedidos juntos", "unificar pedidos"],
     texto: [
-      "Con Catálogo online y Preventa se pueden ver todos los pedidos en una sola pantalla: Organización → Datos generales → «Ver los pedidos juntos». Desde ahí quedan en Pedidos, en el menú.",
+      "Con Tienda online y Preventa se pueden ver todos los pedidos en una sola pantalla: Organización → Datos generales → «Ver los pedidos juntos». Desde ahí quedan en Pedidos, en el menú.",
     ].join("\n"),
   },
   {
@@ -650,7 +651,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
     ],
     texto: [
       "Sin internet se puede seguir vendiendo desde una PC que ya estaba en uso: las ventas quedan guardadas en esa PC y se mandan solas cuando vuelve. No borres los datos del navegador hasta que se envíen.",
-      "Sin conexión no andan Mercado Pago, los puntos ni los pedidos del catálogo, y una factura electrónica se completa cuando vuelve internet.",
+      "Sin conexión no andan Mercado Pago, los puntos ni los pedidos de la tienda, y una factura electrónica se completa cuando vuelve internet.",
     ].join("\n"),
   },
   {
@@ -694,7 +695,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
     ],
     texto: [
       "Mercado Pago (si está habilitado para la empresa): Organización → «Mercado Pago» → «Conectar con Mercado Pago» con la cuenta del dueño → «Activar cobro con QR» en cada sucursal.",
-      "Después, en Ventas se elige «Mercado Pago» como medio de pago y el cliente escanea el QR. Para cobrar pedidos del catálogo: «Habilitar en el catálogo».",
+      "Después, en Ventas se elige «Mercado Pago» como medio de pago y el cliente escanea el QR. Para cobrar pedidos de la tienda: «Habilitar en la tienda».",
     ].join("\n"),
   },
   {

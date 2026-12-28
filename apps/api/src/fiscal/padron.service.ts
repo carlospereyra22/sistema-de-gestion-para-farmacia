@@ -64,6 +64,15 @@ export class PadronService {
     }
   }
 
+  /** Para mostrar el botón al cargar un cliente (SISTEMA-218). */
+  async seOfrece(actorId: string, organizationId: string) {
+    await this.assert(actorId, organizationId, [
+      "PARTY_MANAGE",
+      "FISCAL_MANAGE",
+    ]);
+    return { disponible: await this.disponible(organizationId) };
+  }
+
   /**
    * ¿Se puede buscar? Hay un certificado y ARCA no lo rechazó la última vez. No
    * le pregunta nada: es para no ofrecer un botón que no va a andar.

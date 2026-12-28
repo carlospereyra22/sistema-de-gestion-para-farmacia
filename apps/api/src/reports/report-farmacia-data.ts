@@ -530,7 +530,7 @@ export class ReportFarmaciaData {
       byChannel: (
         [
           { id: "POS", name: "Mostrador" },
-          { id: "CATALOG", name: "Catálogo online" },
+          { id: "CATALOG", name: "Tienda online" },
         ] as const
       ).map((canal) => ({
         ...canal,

@@ -654,7 +654,7 @@ describe("catálogo online", () => {
     });
     // La gestión no lo deja usar y la página pública no se ofrece.
     await expect(gestion.configuracion(f.user.id, f.org.id)).rejects.toThrow(
-      "no está habilitado",
+      "no está habilitada",
     );
     await expect(publico.portada(slug, f.cookie)).rejects.toThrow(
       "no está disponible",
@@ -862,7 +862,7 @@ describe("catálogo online", () => {
         linkType: "OFFER",
         linkValue: deMostrador.id,
       }),
-    ).rejects.toThrow("no es del catálogo");
+    ).rejects.toThrow("no es de la tienda online");
     const otra = await farmacia(`ajena-${randomUUID().slice(0, 8)}`);
     const labAjeno = await db.laboratory.create({
       data: { organizationId: otra.org.id, name: "Ajeno" },
@@ -1622,7 +1622,7 @@ describe("catálogo online", () => {
     });
     await expect(
       publico.favorito(config.slug, f.cookie, otroProducto.id, true),
-    ).rejects.toThrow("ya no está en el catálogo");
+    ).rejects.toThrow("ya no está en la tienda");
     await expect(
       publico.productos(config.slug, undefined, { soloFavoritos: true }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
@@ -1745,7 +1745,7 @@ describe("catálogo online", () => {
       tarjeta: null,
     });
     await expect(pedir("TRANSFER")).rejects.toThrow(
-      "El local no acepta transferencia en el catálogo. Elegí efectivo.",
+      "El local no acepta transferencia en la tienda. Elegí efectivo.",
     );
 
     // Transferencia prendida: pide al menos una cuenta y revisa CBU y CUIT.

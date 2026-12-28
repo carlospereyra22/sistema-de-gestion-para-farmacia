@@ -293,7 +293,7 @@ export function LlaveBannersDeEjemplo({
     <Llave
       etiqueta="Imágenes de ejemplo"
       ayuda="Se ven sólo hasta que cargues las tuyas."
-      explica="Tres banners listos y un dibujo en cada tarjeta sin foto, con los colores de tu empresa, para que el catálogo luzca completo desde el principio. Apagadas y sin banners propios, el carrusel no se ve."
+      explica="Tres banners listos y un dibujo en cada tarjeta sin foto, con los colores de tu empresa, para que la tienda luzca completa desde el principio. Apagadas y sin banners propios, el carrusel no se ve."
       valor={valor}
       onCambiar={onCambiar}
     />
@@ -304,7 +304,7 @@ export function LlaveBannersDeEjemplo({
 export function ElegirImagen({
   etiqueta,
   ayuda,
-  explica = "Subí una imagen JPG, PNG o WebP. Se achica sola para que el catálogo cargue rápido. Los PNG con fondo transparente (logos) mantienen la transparencia.",
+  explica = "Subí una imagen JPG, PNG o WebP. Se achica sola para que la tienda cargue rápido. Los PNG con fondo transparente (logos) mantienen la transparencia.",
   imagen,
   onCambiar,
   proporcion = "aspect-[16/9]",
@@ -634,7 +634,7 @@ export function ElegirColor({
     <div className="text-sm font-medium text-slate-700">
       <Rotulo
         etiqueta="Color"
-        explica="Color de fondo de la tarjeta cuando no tiene imagen (o mientras carga). Los primeros son los colores del catálogo; el último, cualquier color que quieras."
+        explica="Color de fondo de la tarjeta cuando no tiene imagen (o mientras carga). Los primeros son los colores de la tienda; el último, cualquier color que quieras."
       />
       <div
         role="radiogroup"
@@ -677,7 +677,7 @@ export function EditorDestino({
   destino,
   onCambiar,
   etiqueta = "Al tocarlo lleva a",
-  explica = "Qué pasa cuando el cliente lo toca: ir a una página del catálogo, ver ciertos productos (ofertas, categorías, laboratorios, una búsqueda), abrir una ventanita con un texto (por ejemplo, medios de pago) o abrir otra página web.",
+  explica = "Qué pasa cuando el cliente lo toca: ir a una página de la tienda, ver ciertos productos (ofertas, categorías, laboratorios, una búsqueda), abrir una ventanita con un texto (por ejemplo, medios de pago) o abrir otra página web.",
   soloValores = false,
 }: {
   destino: DestinoDiseno;
@@ -749,7 +749,7 @@ export function EditorDestino({
               ),
             })
           }
-          vacio="No hay ofertas del catálogo online. Creá una en Ofertas con canal Catálogo online o Ambos."
+          vacio="No hay ofertas de la tienda online. Creá una en Ofertas con canal Tienda online o Ambos."
         />
       ) : null}
       {destino?.tipo === "LABORATORY" ||

@@ -109,7 +109,9 @@ describe("cada módulo y cada rubro tiene su guía (SISTEMA-215)", () => {
     ["¿dónde cambio el logo?", "Tickets e impresión"],
     ["¿cómo se cambia la contraseña?", "Mi cuenta"],
     ["se cortó internet, ¿cómo vendo?", "Sin internet"],
-    ["¿cómo publico el catálogo online?", "Catálogo online"],
+    ["¿cómo publico la tienda online?", "Tienda online"],
+    // El nombre de antes se sigue entendiendo (SISTEMA-218).
+    ["¿cómo publico el catálogo online?", "Tienda online"],
   ])("%s → %s", (pregunta, pantalla) => {
     expect(seccionesParaLaPregunta(pregunta)[0]?.pantalla).toBe(pantalla);
   });

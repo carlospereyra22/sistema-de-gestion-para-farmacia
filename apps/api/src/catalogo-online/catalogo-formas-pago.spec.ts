@@ -226,7 +226,7 @@ describe("formasDisponibles", () => {
         { ...mercadoPagoListo, enCatalogo: false },
         todoListo,
       ),
-    ).toMatch(/Habilitá la cuenta para el catálogo/);
+    ).toMatch(/Habilitá la cuenta para la tienda/);
     expect(formasDisponibles(prendidas, mercadoPagoListo, todoListo)).toEqual([
       "CARD",
       "MERCADO_PAGO",

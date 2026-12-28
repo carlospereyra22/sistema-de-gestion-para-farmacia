@@ -29,7 +29,10 @@ pantalla **Pedidos**. Ver `PEDIDOS.md`.
 
 ## Para la farmacia
 
-Menú **Catálogo online**, con tres pestañas:
+Quien configura tiene **Abrir tienda** arriba a la derecha, en todas las pestañas: abre la
+página pública en otra ventana (SISTEMA-218).
+
+Menú **Tienda online** (se llamó «Catálogo online» hasta SISTEMA-218), con tres pestañas:
 
 | Pestaña             | Permiso                               | Para qué                                                |
 | ------------------- | ------------------------------------- | ------------------------------------------------------- |

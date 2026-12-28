@@ -45,7 +45,7 @@ function medir() {
 const marcas = {
   Inicio: ["7.850,20"],
   Ventas: ["PRECIO"],
-  "Catálogo online": ["Consulta de prueba"],
+  "Tienda online": ["Consulta de prueba"],
   Preventa: ["P-00072", "3.350,00"],
   Pedidos: ["3.350,00", "5.800,00", "Preventista"],
   Productos: ["Stock bajo"],

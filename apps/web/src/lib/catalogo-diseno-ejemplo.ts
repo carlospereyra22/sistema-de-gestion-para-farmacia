@@ -388,7 +388,7 @@ export const DISENO_DE_EJEMPLO: Omit<DisenoCatalogo, "secciones"> & {
           destino: {
             tipo: "TEXTO",
             texto:
-              "Escribinos por el chat del catálogo y te armamos el pedido.",
+              "Escribinos por el chat de la tienda y te armamos el pedido.",
             titulo: "Pedí por el chat",
           },
         },

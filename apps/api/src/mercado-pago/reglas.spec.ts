@@ -8,11 +8,14 @@ import {
   importeParaMp,
   itemsDeOrden,
   medioDePagoDeOrden,
+  motivoDelImporte,
   pagadorDeOrden,
+  rechazoEnPalabras,
   ordenarPendientes,
   textoDelPendiente,
   type PendienteDeCuenta,
 } from "./reglas";
+import { direccionParaMercadoPago } from "./ubicaciones";
 
 describe("reglas de Mercado Pago", () => {
   it("pasa centavos a texto y vuelve sin perder nada", () => {
@@ -22,6 +25,27 @@ describe("reglas de Mercado Pago", () => {
     expect(() => importeParaMp(0n)).toThrow(RangeError);
     for (const minor of [1n, 99n, 100n, 123456789n])
       expect(importeDeMp(importeParaMp(minor))).toBe(minor);
+  });
+
+  it("avisa el mínimo del QR antes de pedirlo (SISTEMA-218)", () => {
+    expect(motivoDelImporte(100n)).toBe(
+      "Mercado Pago cobra con QR desde $15. Elegí otro medio de pago.",
+    );
+    expect(motivoDelImporte(1499n)).toContain("$15");
+    expect(motivoDelImporte(1500n)).toBeUndefined();
+  });
+
+  it("un rechazo nunca llega en inglés a quien cobra (SISTEMA-218)", () => {
+    const minimo = (importe: string) =>
+      rechazoEnPalabras(
+        `Invalid value for property: Amount must be greater than or equal to ${importe}`,
+      );
+    expect(minimo("15.00")).toBe(motivoDelImporte(1n));
+    // Si Mercado Pago lo sube, vale el suyo.
+    expect(minimo("20.50")).toContain("desde $20,50.");
+    expect(rechazoEnPalabras("Properties not supported: foo")).toBe(
+      "Mercado Pago no aceptó el pedido. Probá de nuevo en unos minutos.",
+    );
   });
 
   it("no inventa un importe si el texto no es válido", () => {
@@ -111,7 +135,7 @@ describe("qué impide cambiar la cuenta (SISTEMA-182)", () => {
       ),
     ).toBe("000020: el cliente está pagando. Se cierra solo a las 23:55.");
     expect(textoDelPendiente(item("REVISAR", 25))).toMatch(
-      /requiere revisión\. Resolvelo en Catálogo online/,
+      /requiere revisión\. Resolvelo en Tienda online/,
     );
     expect(textoDelPendiente(item("PAGADO_SIN_ENTREGAR", 18))).toMatch(
       /Entregalo o cancelalo/,
@@ -137,6 +161,46 @@ describe("medio de pago de la orden con tarjeta (SISTEMA-182)", () => {
     expect(
       medioDePagoDeOrden({ ...tarjeta, tipo: "credit_card", cuotas: 6 }),
     ).toMatchObject({ type: "credit_card", installments: 6 });
+  });
+});
+
+describe("dirección de un punto para Mercado Pago (SISTEMA-218)", () => {
+  const lugar = {
+    provinciaId: "AR-N",
+    localidades: ["Puerto Iguazú", "Iguazú"],
+    calle: "Avenida Brasil",
+    altura: "",
+  };
+
+  it("usa los nombres de la lista de Mercado Pago", () => {
+    expect(direccionParaMercadoPago(lugar, ["Iguazú", "Posadas"])).toEqual({
+      provincia: "Misiones",
+      ciudad: "Iguazú",
+      calle: "Avenida Brasil",
+      numero: "",
+    });
+    expect(
+      direccionParaMercadoPago(
+        { ...lugar, provinciaId: "AR-C", localidades: ["Villa General Mitre"] },
+        ["Villa Gral. Mitre"],
+      ),
+    ).toMatchObject({
+      provincia: "Capital Federal",
+      ciudad: "Villa Gral. Mitre",
+    });
+  });
+
+  it("no inventa una ciudad que no está en la lista", () => {
+    expect(direccionParaMercadoPago(lugar, ["Posadas"]).ciudad).toBeNull();
+    expect(
+      direccionParaMercadoPago({ ...lugar, provinciaId: "UY-MO" }, []),
+    ).toMatchObject({ provincia: null, ciudad: null });
+  });
+
+  it("si rechazan la dirección, dice qué revisar", () => {
+    expect(rechazoEnPalabras("location.street_number is invalid")).toContain(
+      "no aceptó la dirección",
+    );
   });
 });
 

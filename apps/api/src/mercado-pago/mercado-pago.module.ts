@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 
 import { AuditModule } from "../audit/audit.module";
 import { AuthModule } from "../auth/auth.module";
+import { DireccionesModule } from "../catalogo-online/direcciones.module";
 import { FiscalModule } from "../fiscal/fiscal.module";
 import { MercadoPagoConexionService } from "./conexion.service";
 import { MercadoPagoDevolucionesService } from "./devoluciones.service";
@@ -14,7 +15,7 @@ import { MercadoPagoLiquidacionesService } from "./liquidaciones.service";
  * armar un círculo.
  */
 @Module({
-  imports: [AuthModule, AuditModule, FiscalModule],
+  imports: [AuthModule, AuditModule, FiscalModule, DireccionesModule],
   providers: [
     MercadoPagoCliente,
     MercadoPagoConexionService,

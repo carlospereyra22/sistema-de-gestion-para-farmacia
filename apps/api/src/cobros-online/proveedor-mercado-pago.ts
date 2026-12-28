@@ -77,7 +77,7 @@ export class ProveedorMercadoPago implements ProveedorDeCobros {
           : !conexion.publicKey
             ? "Volvé a conectar la cuenta de Mercado Pago para que envíe la clave pública."
             : !conexion.catalogEnabled
-              ? "Habilitá la cuenta para el catálogo en Organización → Mercado Pago."
+              ? "Habilitá la cuenta para la tienda en Organización → Mercado Pago."
               : null;
     return {
       proveedor: this.nombre,

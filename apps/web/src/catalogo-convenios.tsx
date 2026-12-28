@@ -108,7 +108,7 @@ export function CatalogoConvenios({
       );
       onGuardado(
         estado === "ACTIVO"
-          ? `${convenio.entity}: activo en el catálogo.`
+          ? `${convenio.entity}: activo en la tienda.`
           : `${convenio.entity}: pausado.`,
       );
       setActivando(undefined);
@@ -129,9 +129,9 @@ export function CatalogoConvenios({
             Convenios y beneficios
           </p>
           <p className="text-xs text-slate-500">
-            Los acuerdos que tu empresa tiene con bancos y billeteras. El
-            catálogo los muestra cuando el cliente elige la tarjeta. Un
-            reintegro lo paga el banco: no baja lo que se cobra.
+            Los acuerdos que tu empresa tiene con bancos y billeteras. La tienda
+            los muestra cuando el cliente elige la tarjeta. Un reintegro lo paga
+            el banco: no baja lo que se cobra.
           </p>
         </div>
         <div className="flex gap-2">
@@ -154,7 +154,7 @@ export function CatalogoConvenios({
       </div>
       {convenios && !convenios.length ? (
         <p className="text-sm text-slate-500">
-          No hay convenios cargados. El catálogo cobra igual con todas las
+          No hay convenios cargados. La tienda cobra igual con todas las
           tarjetas que acepte tu procesador.
         </p>
       ) : null}
@@ -264,7 +264,7 @@ export function CatalogoConvenios({
           <p className="mt-3 text-sm text-slate-600">
             Confirmás que tu empresa tiene este acuerdo vigente con{" "}
             {activando.entity} y que las condiciones son las que cargaste. Queda
-            registrado quién lo confirmó y cuándo. El catálogo lo va a mostrar
+            registrado quién lo confirmó y cuándo. La tienda lo va a mostrar
             como beneficio del comercio: el banco no lo verificó.
           </p>
         </VentanaPopup>

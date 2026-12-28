@@ -381,8 +381,8 @@ export function MensajesWorkspace({
         </ul>
         {cargada && !chats.length && !falla ? (
           <p className="m-4 rounded-lg border border-dashed border-slate-200 p-4 text-sm text-slate-500">
-            Todavía no te escribió ningún cliente. Los mensajes del chat del
-            catálogo llegan acá.
+            Todavía no te escribió ningún cliente. Los mensajes del chat de la
+            tienda llegan acá.
           </p>
         ) : null}
         {cargada && chats.length > 0 && !filtrados.length ? (
@@ -739,7 +739,7 @@ function ConversacionAbierta({
           <p className="truncate text-sm font-semibold text-slate-800">
             {farmacia || <Espera>Cargando…</Espera>}
           </p>
-          <p className="text-xs text-slate-500">Chat del catálogo online</p>
+          <p className="text-xs text-slate-500">Chat de la tienda online</p>
         </div>
         {conAsistente && esperaRespuesta ? (
           <Boton

@@ -12,8 +12,8 @@ const PESTANAS: { id: PestanaPedidos; label: string; icono: string }[] = [
   { id: "preventa", label: "Preventa", icono: ICONOS_MENU_LATERAL.Preventa },
   {
     id: "catalogo",
-    label: "Catálogo online",
-    icono: ICONOS_MENU_LATERAL["Catálogo online"],
+    label: "Tienda online",
+    icono: ICONOS_MENU_LATERAL["Tienda online"],
   },
 ];
 

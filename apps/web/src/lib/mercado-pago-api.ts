@@ -59,6 +59,14 @@ export type UbicacionMp = {
   referencia?: string;
 };
 
+export type DireccionDelPuntoMp = {
+  provincia: string | null;
+  ciudad: string | null;
+  calle: string;
+  /** Vacío si el mapa no tiene la altura. */
+  numero: string;
+};
+
 export type ConfiguracionMp = {
   habilitado: boolean;
   disponible: boolean;
@@ -199,6 +207,16 @@ export const mercadoPagoApi = {
     pedir<{ ciudades: string[] }>(
       token,
       `${deFarmacia(org)}/ciudades?provincia=${encodeURIComponent(provincia)}`,
+    ),
+  /** La dirección de un punto del mapa; null si no se encontró. */
+  direccion: (
+    token: string,
+    org: string,
+    punto: { latitud: number; longitud: number },
+  ) =>
+    pedir<{ direccion: DireccionDelPuntoMp | null }>(
+      token,
+      `${deFarmacia(org)}/direccion?latitud=${punto.latitud}&longitud=${punto.longitud}`,
     ),
   /** «Habilitar en el catálogo» (SISTEMA-179). */
   cambiarCatalogo: (token: string, org: string, habilitar: boolean) =>

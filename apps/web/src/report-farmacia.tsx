@@ -111,7 +111,7 @@ export function PanelCanales({
           },
           {
             id: "catalogo",
-            name: "Catálogo online",
+            name: "Tienda online",
             color: COLOR_DE_CANAL.CATALOG,
             values: trend.map((row) => Number(row.catalogMinor)),
           },
@@ -130,7 +130,7 @@ export function PanelCanales({
       animar={animar}
       title="Canales de venta"
       icon={<Store size={16} aria-hidden />}
-      hint="Lo facturado en el mostrador, por pedidos del catálogo online y por entregas de preventa."
+      hint="Lo facturado en el mostrador, por pedidos de la tienda online y por entregas de preventa."
     >
       <div className="grid gap-5 xl:grid-cols-[1fr_1.6fr]">
         <ReportStackedBar

@@ -489,7 +489,7 @@ export function CatalogoProductosOcultos({
       setGuardados(nuevos);
       setElegidos(elegidosDe(nuevos));
       setAbierto(false);
-      onGuardado("Listo: el catálogo ya muestra sólo lo elegido.");
+      onGuardado("Listo: la tienda ya muestra sólo lo elegido.");
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -537,7 +537,7 @@ export function CatalogoProductosOcultos({
     if (!total)
       return (
         <p className="px-4 pb-3 text-xs text-slate-500">
-          No tiene productos en el catálogo.
+          No tiene productos en la tienda.
         </p>
       );
     return (
@@ -883,7 +883,7 @@ export function CatalogoProductosOcultos({
         </span>
         <div className="min-w-0 flex-1 basis-40">
           <p className="text-sm font-medium text-slate-800">
-            Productos del catálogo
+            Productos de la tienda
           </p>
           <p className="text-xs text-slate-500">
             {t(
@@ -905,10 +905,10 @@ export function CatalogoProductosOcultos({
           aria-expanded={abierto}
           ayuda={
             !guardados.configurado
-              ? "Guardá primero la configuración del catálogo."
+              ? "Guardá primero la configuración de la tienda."
               : abierto
                 ? "Cierra la elección; lo que cambiaste queda hasta que guardes o canceles."
-                : "Elegí qué no se muestra en el catálogo."
+                : "Elegí qué no se muestra en la tienda."
           }
           onClick={(evento) => {
             // La cabecera también abre y cierra: que no lo haga dos veces.
@@ -924,7 +924,7 @@ export function CatalogoProductosOcultos({
         <div className="mt-4 border-t border-slate-100 pt-2">
           <Interruptor
             label="Ocultar blísteres de cajas abiertas"
-            hint={`Los productos que salen de abrir una caja (por ejemplo, el blíster de una caja x100): ${numero(guardados.blisteres)} en tu catálogo.`}
+            hint={`Los productos que salen de abrir una caja (por ejemplo, el blíster de una caja x100): ${numero(guardados.blisteres)} en tu tienda.`}
             checked={elegidos.blisteres}
             onChange={(blisteres) =>
               setElegidos((actual) =>
@@ -946,7 +946,7 @@ export function CatalogoProductosOcultos({
                 </p>
               ) : (
                 <p className="aparece-si-tarda py-4 text-sm text-slate-500">
-                  Cargando el catálogo…
+                  Cargando la tienda…
                 </p>
               )}
             </div>

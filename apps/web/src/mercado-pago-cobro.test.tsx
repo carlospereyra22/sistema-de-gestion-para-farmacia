@@ -42,6 +42,13 @@ describe("cobro con QR", () => {
     expect(html).toContain('fill="black"');
   });
 
+  it("el recuadro mide lo mismo en todos los estados y entra en cualquier pantalla", () => {
+    const medida = "aspect-square w-[min(100%,22rem,max(15rem,90dvh-24rem))]";
+    expect(ver({})).toContain(medida);
+    expect(ver({ estado: "PAGADO" })).toContain(medida);
+    expect(ver(undefined, "Sin respuesta")).toContain(medida);
+  });
+
   it("no muestra un QR que ya no se puede pagar", () => {
     for (const estado of [
       "PAGADO",

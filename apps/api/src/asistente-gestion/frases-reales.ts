@@ -206,6 +206,7 @@ export const FRASES_REALES: readonly FraseReal[] = [
 
   // Catálogo online, puntos y juegos.
   f("como publico el catalogo online", "como_hago"),
+  f("como publico la tienda online", "como_hago"),
   f("no me deja publicar el catalogo que hago", "como_hago"),
   f(
     "como hago para que me paguen con mercado pago en el catalogo",

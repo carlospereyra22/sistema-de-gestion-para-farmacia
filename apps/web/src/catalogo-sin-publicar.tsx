@@ -34,13 +34,13 @@ export function CatalogoSinPublicar({
       </span>
       <p className="text-base font-semibold text-slate-800">
         {faltaGuardar
-          ? "Falta guardar para publicar tu catálogo"
-          : "Tu catálogo todavía no está publicado"}
+          ? "Falta guardar para publicar tu tienda"
+          : "Tu tienda todavía no está publicada"}
       </p>
       <p className="text-sm leading-6 text-slate-600">
         {faltaGuardar
-          ? "Prendiste «Catálogo publicado», pero ese cambio no se guardó. Guardalo y lo ves acá."
-          : "Podés armar el diseño igual: se guarda solo. Para verlo acá, prendé «Catálogo publicado» en Configuración → General y guardá."}
+          ? "Prendiste «Tienda publicada», pero ese cambio no se guardó. Guardalo y lo ves acá."
+          : "Podés armar el diseño igual: se guarda solo. Para verlo acá, prendé «Tienda publicada» en Configuración → General y guardá."}
       </p>
       {error ? (
         <p role="alert" className="text-sm text-rose-700">
@@ -54,7 +54,7 @@ export function CatalogoSinPublicar({
           disabled={guardando}
           onClick={() => void guardar()}
         >
-          {guardando ? "Guardando…" : "Guardar y publicar el catálogo"}
+          {guardando ? "Guardando…" : "Guardar y publicar la tienda"}
         </Boton>
       ) : null}
     </div>

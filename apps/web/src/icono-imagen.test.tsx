@@ -18,7 +18,7 @@ it("el menú lateral tiene un ícono propio por sección", () => {
     "Inicio",
     "Ventas",
     "Pedidos",
-    "Catálogo online",
+    "Tienda online",
     "Preventa",
     "Productos",
     "Categorías y laboratorios",

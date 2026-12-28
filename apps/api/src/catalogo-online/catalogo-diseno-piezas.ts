@@ -100,11 +100,11 @@ export function unoOColor<T extends string>(
 /** Los colores propios del catálogo: los cinco válidos, o null. */
 export function colores(valor: unknown): ColoresDiseno | null {
   if (valor === undefined || valor === null) return null;
-  const c = objeto(valor, "los colores del catálogo");
+  const c = objeto(valor, "los colores de la tienda");
   const color = (clave: keyof ColoresDiseno) => {
     const v = c[clave];
     if (typeof v !== "string" || !HEX.test(v))
-      throw new BadRequestException("Revisá los colores del catálogo.");
+      throw new BadRequestException("Revisá los colores de la tienda.");
     return v.toLowerCase() as ColorPropioDiseno;
   };
   return {

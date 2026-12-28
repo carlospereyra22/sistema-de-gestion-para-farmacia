@@ -13,6 +13,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { aplicacionDeMercadoPago } from "./aplicacion";
 import { AuditService } from "../audit/audit.service";
+import { BuscadorDeDirecciones } from "../catalogo-online/direcciones";
 import { CredentialVault } from "../fiscal/credential-vault";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -21,9 +22,15 @@ import {
   type TokensMp,
   type UbicacionMp,
 } from "./mercado-pago-cliente";
-import { ciudadesDe, PROVINCIAS } from "./ubicaciones";
+import {
+  ciudadesDe,
+  direccionParaMercadoPago,
+  provinciaDe,
+  PROVINCIAS,
+} from "./ubicaciones";
 import {
   ordenarPendientes,
+  rechazoEnPalabras,
   textoDelPendiente,
   type PendienteDeCuenta,
 } from "./reglas";
@@ -35,7 +42,7 @@ const DIA_MS = 24 * 60 * 60_000;
 const hash = (texto: string) =>
   createHash("sha256").update(texto).digest("hex");
 
-/** Error de Mercado Pago en palabras del cajero, sin perder el detalle. */
+/** Error de Mercado Pago en palabras del cajero. El detalle va al registro. */
 export function errorParaUsuario(causa: unknown): Error {
   if (!(causa instanceof MercadoPagoError))
     return causa instanceof Error ? causa : new Error("Error desconocido");
@@ -47,7 +54,7 @@ export function errorParaUsuario(causa: unknown): Error {
     });
   return new BadGatewayException({
     error: "MERCADO_PAGO_RECHAZO",
-    message: `Mercado Pago no aceptó el pedido: ${causa.message}`,
+    message: rechazoEnPalabras(causa.message),
   });
 }
 
@@ -65,6 +72,7 @@ export class MercadoPagoConexionService {
     private readonly audit: AuditService,
     private readonly vault: CredentialVault,
     private readonly cliente: MercadoPagoCliente,
+    private readonly direcciones: BuscadorDeDirecciones,
   ) {}
 
   private app() {
@@ -172,6 +180,25 @@ export class MercadoPagoConexionService {
   async ciudades(actor: string, org: string, provincia: string) {
     await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
     return { ciudades: await ciudadesDe(provincia) };
+  }
+
+  /** La dirección de un punto del mapa, para completar el alta (SISTEMA-218). */
+  async direccionDelPunto(
+    actor: string,
+    org: string,
+    punto: { latitud: number; longitud: number },
+  ) {
+    await this.autorizar(actor, org, "MERCADO_PAGO_MANAGE");
+    const lugar = await this.direcciones.lugar(punto, `mercado-pago:${org}`);
+    const provincia = lugar && provinciaDe(lugar);
+    if (!provincia) return { direccion: null };
+    return {
+      direccion: direccionParaMercadoPago(
+        lugar,
+        // Sin la lista se completa el resto y la ciudad se elige a mano.
+        await ciudadesDe(provincia).catch(() => []),
+      ),
+    };
   }
 
   /** Primer paso: la dirección de Mercado Pago donde el dueño da el permiso. */

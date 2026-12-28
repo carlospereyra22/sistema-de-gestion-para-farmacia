@@ -60,7 +60,7 @@ describe("análisis de farmacia en Reportes (SISTEMA-137)", () => {
         },
         {
           id: "CATALOG",
-          name: "Catálogo online",
+          name: "Tienda online",
           tickets: 4,
           amountMinor: "60000",
           averageMinor: "15000",

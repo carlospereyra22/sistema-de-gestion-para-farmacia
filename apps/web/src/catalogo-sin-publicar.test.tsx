@@ -14,14 +14,14 @@ const ver = (faltaGuardar: boolean) =>
 describe("vista previa con el catálogo sin publicar (SISTEMA-198)", () => {
   it("prendido sin guardar: lo dice y deja guardarlo ahí mismo", () => {
     const html = ver(true);
-    expect(html).toContain("Falta guardar para publicar tu catálogo");
-    expect(html).toContain("Guardar y publicar el catálogo");
+    expect(html).toContain("Falta guardar para publicar tu tienda");
+    expect(html).toContain("Guardar y publicar la tienda");
     expect(html).not.toContain("todavía no está publicado");
   });
 
   it("apagado: explica dónde se prende, sin botón que publique", () => {
     const html = ver(false);
-    expect(html).toContain("Tu catálogo todavía no está publicado");
+    expect(html).toContain("Tu tienda todavía no está publicada");
     expect(html).not.toContain("<button");
   });
 });

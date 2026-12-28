@@ -11,11 +11,11 @@ describe("módulos de una farmacia en el panel de plataforma", () => {
     onError: () => undefined,
   };
 
-  it("muestra el catálogo online como un switch con su estado", () => {
+  it("muestra la tienda online como un switch con su estado", () => {
     const apagado = renderToStaticMarkup(
       <PlatformModulos {...props} catalogEnabled={false} />,
     );
-    expect(apagado).toContain("Catálogo online");
+    expect(apagado).toContain("Tienda online");
     expect(apagado).toContain('role="switch"');
     expect(apagado).toContain('aria-checked="false"');
     expect(
@@ -96,12 +96,12 @@ describe("IA del catálogo y de la gestión en el panel de plataforma (SISTEMA-1
         onError={() => undefined}
       />,
     );
-    expect(html).toContain('aria-label="IA del catálogo"');
+    expect(html).toContain('aria-label="IA de la tienda"');
     expect(html).toContain('aria-label="IA de la gestión"');
     // Prendidos: el catálogo y la IA de la gestión; la IA del catálogo, no.
     expect(html.match(/aria-checked="true"/g)).toHaveLength(2);
     expect(html).toMatch(
-      /aria-checked="false" aria-label="IA del catálogo"|aria-label="IA del catálogo"[^>]*aria-checked="false"/,
+      /aria-checked="false" aria-label="IA de la tienda"|aria-label="IA de la tienda"[^>]*aria-checked="false"/,
     );
   });
 });

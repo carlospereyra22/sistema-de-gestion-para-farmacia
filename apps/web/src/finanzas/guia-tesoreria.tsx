@@ -882,7 +882,7 @@ export default function GuiaTesoreria({
           contenido: (
             <>
               <Texto>
-                Aparecen los cobros hechos con el QR de Ventas y en el catálogo
+                Aparecen los cobros hechos con el QR de Ventas y en la tienda
                 online. Los datos los trae el sistema; no hay que cargar nada.
               </Texto>
               <DosColumnas>

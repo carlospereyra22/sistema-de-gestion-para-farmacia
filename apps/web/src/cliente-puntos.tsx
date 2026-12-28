@@ -143,7 +143,7 @@ export function ClientePuntos({
           <ul className="mt-1 space-y-0.5 text-slate-500">
             {datos.reservado ? (
               <li>
-                {textoPuntos(datos.reservado)} apartados en pedidos del catálogo
+                {textoPuntos(datos.reservado)} apartados en pedidos de la tienda
                 · {textoPuntos(datos.disponible)} disponibles
               </li>
             ) : null}

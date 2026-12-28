@@ -66,7 +66,7 @@ export function CatalogoLogo({
     if (!file) return;
     try {
       const dataUrl = await prepararLogoCatalogo(file);
-      await guardar(dataUrl, "Logo del catálogo guardado.");
+      await guardar(dataUrl, "Logo de la tienda guardado.");
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -83,7 +83,7 @@ export function CatalogoLogo({
           () => guardarLogoCatalogo(token, organizationId, null),
         ),
       );
-      onGuardado("El catálogo usa el logo de la empresa.");
+      onGuardado("La tienda usa el logo de la empresa.");
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -110,7 +110,7 @@ export function CatalogoLogo({
     ) : !logos ? (
       <Espera>Cargando…</Espera>
     ) : logos.propio ? (
-      "Logo propio del catálogo."
+      "Logo propio de la tienda."
     ) : logos.deLaFarmacia ? (
       "Es el logo de la empresa."
     ) : (
@@ -122,7 +122,7 @@ export function CatalogoLogo({
       {actual ? (
         <img
           src={actual}
-          alt="Logo del catálogo"
+          alt="Logo de la tienda"
           className="size-16 shrink-0 rounded-xl object-contain ring-1 ring-slate-200"
         />
       ) : (
@@ -131,16 +131,16 @@ export function CatalogoLogo({
         </span>
       )}
       <div className="min-w-0 flex-1 basis-40">
-        <p className="text-sm font-medium text-slate-800">Logo del catálogo</p>
+        <p className="text-sm font-medium text-slate-800">Logo de la tienda</p>
         <p className="text-xs text-slate-500">
-          Lo ven tus clientes arriba del catálogo. {origen}
+          Lo ven tus clientes arriba de la tienda. {origen}
         </p>
       </div>
       <input
         ref={archivo}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        aria-label="Logo del catálogo"
+        aria-label="Logo de la tienda"
         className="hidden"
         onChange={(event) => void elegir(event.target.files?.[0])}
       />

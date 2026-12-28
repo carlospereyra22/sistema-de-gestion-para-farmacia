@@ -13,8 +13,8 @@ export type PlanModule =
   "catalogEnabled" | "iaCatalogoEnabled" | "iaGestionEnabled";
 
 const MODULE_NAMES: Record<PlanModule, string> = {
-  catalogEnabled: "el catálogo online",
-  iaCatalogoEnabled: "la IA del catálogo",
+  catalogEnabled: "la tienda online",
+  iaCatalogoEnabled: "la IA de la tienda",
   iaGestionEnabled: "el asistente con IA",
 };
 

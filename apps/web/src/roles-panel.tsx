@@ -67,7 +67,7 @@ const NOMBRES_DE_MODULOS: [
   keyof NonNullable<SubscriptionStatus["modulos"]>,
   string,
 ][] = [
-  ["catalog", "Catálogo online"],
+  ["catalog", "Tienda online"],
   ["preventa", "Preventa"],
   ["points", "Puntos de clientes"],
   ["juegos", "Juegos"],

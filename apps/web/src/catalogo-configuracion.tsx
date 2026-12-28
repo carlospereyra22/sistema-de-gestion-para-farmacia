@@ -137,11 +137,14 @@ export function CatalogoConfiguracion({
   token,
   organizationId,
   branches,
+  onLeida,
   onError,
 }: {
   token: string;
   organizationId: string;
   branches: { id: string; name: string }[];
+  /** Lo guardado: el botón «Abrir catálogo» usa su link (SISTEMA-218). */
+  onLeida?: (guardada: ConfiguracionCatalogo) => void;
   onError: (message: string) => void;
 }) {
   const conMedicamentos = useModulo("MEDICAMENTOS");
@@ -154,6 +157,9 @@ export function CatalogoConfiguracion({
     "configuracion.datos",
     guardada,
   );
+  useEffect(() => {
+    if (guardada) onLeida?.(guardada);
+  }, [guardada, onLeida]);
   // Publicado de verdad: `datos` cambia con el interruptor, antes de guardar.
   const enLinea = guardada?.published ?? false;
   const [leidasListas, setListas] =
@@ -395,7 +401,7 @@ export function CatalogoConfiguracion({
     >
       <div
         role="tablist"
-        aria-label="Secciones de la configuración del catálogo"
+        aria-label="Secciones de la configuración de la tienda"
         className="sin-barra flex gap-5 overflow-x-auto border-b border-slate-200"
       >
         {PESTANAS.filter((p) => datos.exists || p.id === "general").map((p) => (
@@ -433,24 +439,24 @@ export function CatalogoConfiguracion({
                 </p>
               ) : (
                 <p className="text-sm text-slate-600">
-                  El sitio público del catálogo todavía no está publicado. Avisá
+                  El sitio público de la tienda todavía no está publicado. Avisá
                   a soporte para habilitarlo.
                 </p>
               )}
               {!datos.exists ? (
                 <p className="text-xs text-amber-700">
-                  Guardá la configuración para crear el catálogo. Después prendé
+                  Guardá la configuración para crear la tienda. Después prendé
                   una forma de pago en «Cobros» y recién ahí publicalo.
                 </p>
               ) : !enLinea && datos.published ? (
                 <p className="text-xs font-semibold text-amber-700">
-                  Prendiste «Catálogo publicado», pero falta guardar: tus
-                  clientes todavía no lo ven.
+                  Prendiste «Tienda publicada», pero falta guardar: tus clientes
+                  todavía no lo ven.
                 </p>
               ) : !enLinea ? (
                 <p className="text-xs text-amber-700">
                   Todavía no está publicado. Prendé una forma de pago en
-                  «Cobros» y después prendé «Catálogo publicado».
+                  «Cobros» y después prendé «Tienda publicada».
                 </p>
               ) : null}
             </div>
@@ -551,8 +557,8 @@ export function CatalogoConfiguracion({
                 Qué ven los clientes
               </p>
               <Interruptor
-                label="Catálogo publicado"
-                hint="Apagado, la dirección muestra que el catálogo no está disponible. Para publicarlo hace falta al menos una forma de pago."
+                label="Tienda publicada"
+                hint="Apagado, la dirección muestra que la tienda no está disponible. Para publicarla hace falta al menos una forma de pago."
                 checked={datos.published}
                 onChange={publicar}
               />
@@ -572,7 +578,7 @@ export function CatalogoConfiguracion({
               {conMedicamentos ? (
                 <Interruptor
                   label="Publicar medicamentos bajo receta"
-                  hint="Apagado, no aparecen en el catálogo. Prendido, se ven con la marca «Bajo receta» y se piden; la receta se presenta al entregar."
+                  hint="Apagado, no aparecen en la tienda. Prendido, se ven con la marca «Bajo receta» y se piden; la receta se presenta al entregar."
                   checked={datos.showPrescription}
                   onChange={(v) => cambiar("showPrescription", v)}
                 />
@@ -580,7 +586,7 @@ export function CatalogoConfiguracion({
               {/* SISTEMA-133: la lista y el semáforo, cada uno con su interruptor. */}
               <Interruptor
                 label="Lista de Productos"
-                hint="Agrega al catálogo una lista con precios, ofertas, stock y favoritos."
+                hint="Agrega a la tienda una lista con precios, ofertas, stock y favoritos."
                 checked={datos.productListEnabled}
                 onChange={(v) => cambiar("productListEnabled", v)}
               />
@@ -605,7 +611,7 @@ export function CatalogoConfiguracion({
               </p>
               <Interruptor
                 label="Ingreso sólo con usuario y contraseña"
-                hint="Nadie ve el catálogo sin ingresar."
+                hint="Nadie ve la tienda sin ingresar."
                 checked={datos.requireLogin}
                 onChange={(v) => cambiar("requireLogin", v)}
               />
@@ -643,7 +649,7 @@ export function CatalogoConfiguracion({
               />
               <Interruptor
                 label="Envío a domicilio"
-                hint="La empresa le lleva el pedido al cliente. Apagado, en el catálogo sólo se ofrece el retiro."
+                hint="La empresa le lleva el pedido al cliente. Apagado, en la tienda sólo se ofrece el retiro."
                 checked={datos.deliveryEnabled}
                 onChange={(v) => cambiar("deliveryEnabled", v)}
               />
@@ -669,7 +675,7 @@ export function CatalogoConfiguracion({
               {/* SISTEMA-127: la misma regla que la preventa. */}
               <Interruptor
                 label="Se puede pedir sin stock"
-                hint="Vale para el catálogo y la preventa. Apagado, el cliente no puede pedir más de lo que hay en la sucursal."
+                hint="Vale para la tienda y la preventa. Apagado, el cliente no puede pedir más de lo que hay en la sucursal."
                 checked={datos.allowOutOfStock}
                 onChange={(v) => cambiar("allowOutOfStock", v)}
               />
@@ -738,7 +744,7 @@ export function CatalogoConfiguracion({
         <>
           {paraPublicar && faltaParaPublicar ? (
             <Aviso tipo="info">
-              Para publicar el catálogo falta elegir cómo te pagan. Prendé una
+              Para publicar la tienda falta elegir cómo te pagan. Prendé una
               forma de pago y guardala.
             </Aviso>
           ) : null}
@@ -941,7 +947,7 @@ function OpcionesAvanzadas({
             onPublicado(
               enLinea
                 ? "Diseño publicado: tus clientes ya lo ven."
-                : "Diseño listo: se va a ver cuando publiques el catálogo.",
+                : "Diseño listo: se va a ver cuando publiques la tienda.",
             );
           }}
         />

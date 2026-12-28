@@ -6,7 +6,7 @@ const pages = {
   categorias: "Categorías y laboratorios",
   precios: "Listas de precios",
   ofertas: "Ofertas",
-  catalogo: "Catálogo online",
+  catalogo: "Tienda online",
   preventa: "Preventa",
   pedidos: "Pedidos",
   inventario: "Inventario",

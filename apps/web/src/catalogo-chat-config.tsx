@@ -110,7 +110,7 @@ export function CatalogoChatConfig({
               Chat con los clientes
             </span>
             <span className="block text-xs text-slate-500">
-              Un botón abajo a la derecha del catálogo, con tu color principal.
+              Un botón abajo a la derecha de la tienda, con tu color principal.
               El cliente que entró con su usuario te escribe ahí y vos contestás
               desde la pestaña Mensajes.
             </span>

@@ -178,7 +178,7 @@ export function OrganizacionPuntos({
                   />
                   {conCatalogo ? (
                     <Interruptor
-                      label="En el catálogo online"
+                      label="En la tienda online"
                       hint="El cliente ve sus puntos, los aparta en el pedido y suma cuando lo vendés."
                       checked={formulario.catalogActive}
                       onChange={(valor) =>

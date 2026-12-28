@@ -536,7 +536,7 @@ export class CatalogoOnlineService {
       });
       if (!antes)
         throw new BadRequestException(
-          "Guardá primero la configuración del catálogo.",
+          "Guardá primero la configuración de la tienda.",
         );
       // Sólo de esta farmacia: un id ajeno o inexistente no se guarda.
       const [productos, categorias, laboratorios] = await Promise.all([
@@ -683,7 +683,7 @@ export class CatalogoOnlineService {
           !(await formasDelCatalogo(this.prisma, organizationId, pago)).length)
       )
         throw new BadRequestException(
-          "Para publicar el catálogo hace falta una forma de pago. Guardá con «Catálogo publicado» apagado, prendé una en «Cobros» y después publicalo.",
+          "Para publicar la tienda hace falta una forma de pago. Guardá con «Tienda publicada» apagado, prendé una en «Cobros» y después publicalo.",
         );
     }
     const valores = {
@@ -2093,7 +2093,7 @@ export class CatalogoOnlineService {
     });
     if (!organizacion?.catalogEnabled)
       throw new ForbiddenException(
-        "El catálogo online no está habilitado para esta empresa.",
+        "La tienda online no está habilitada para esta empresa.",
       );
     const membership = await this.prisma.userOrganization.findUnique({
       where: { userId_organizationId: { userId: actorId, organizationId } },

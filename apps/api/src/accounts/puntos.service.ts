@@ -820,7 +820,7 @@ export class PuntosService implements OnModuleInit, OnModuleDestroy {
     const reglas = await this.reglasDelCanal(tx, datos.org, "CATALOG");
     if (!reglas)
       throw new BadRequestException(
-        "Los puntos no se pueden usar ahora: el programa está en pausa o apagado en el catálogo.",
+        "Los puntos no se pueden usar ahora: el programa está en pausa o apagado en la tienda.",
       );
     await this.bloquearCliente(tx, datos.customerId);
     const saldo = await this.saldoDe(tx, datos.org, datos.customerId);

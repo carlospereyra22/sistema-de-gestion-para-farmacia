@@ -226,7 +226,7 @@ export function AvisosCatalogo({
   if (!config.exists)
     return (
       <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-        Primero guardá la configuración del catálogo (pestaña Configuración).
+        Primero guardá la configuración de la tienda (pestaña Configuración).
       </p>
     );
 
@@ -309,9 +309,8 @@ export function AvisosCatalogo({
               </span>
             </h3>
             <p className="mt-1 text-sm text-slate-500">
-              Pasan en una cinta corrida arriba de todo el catálogo: "Envío
-              gratis los lunes", "Abierto las 24 horas". Sin ninguna, no se
-              muestra.
+              Pasan en una cinta corrida arriba de toda la tienda: "Envío gratis
+              los lunes", "Abierto las 24 horas". Sin ninguna, no se muestra.
             </p>
           </div>
           {botonGuardar}
@@ -611,7 +610,7 @@ export function BannersCatalogo({
               </span>
             </h3>
             <p className="mt-1 text-sm text-slate-500">
-              Pasan solos arriba del catálogo, en este orden. Medida
+              Pasan solos arriba de la tienda, en este orden. Medida
               recomendada: {MEDIDA_BANNER.ancho} × {MEDIDA_BANNER.alto} px.
             </p>
           </div>
@@ -885,7 +884,7 @@ function EditorBanner({
   return (
     <VentanaPopup
       titulo={banner ? "Editar banner" : "Agregar banner"}
-      subtitulo="Lo ven los clientes arriba del catálogo."
+      subtitulo="Lo ven los clientes arriba de la tienda."
       icono={<GalleryHorizontal size={20} />}
       ocupado={guardando}
       onCerrar={onCerrar}
@@ -1086,7 +1085,7 @@ function EditorBanner({
           <div className="text-sm font-medium text-slate-700">
             Al tocarlo lleva a
             <span className="block text-xs font-normal text-slate-500">
-              El cliente ve esos productos en el catálogo.
+              El cliente ve esos productos en la tienda.
             </span>
             <div className="mt-1">
               <ProductFilterSelect
@@ -1143,7 +1142,7 @@ function EditorBanner({
                     elegidos: alternarElegido(destino.elegidos, id),
                   })
                 }
-                vacio="No hay ofertas del catálogo online. Creá una en Ofertas con canal Catálogo online o Ambos."
+                vacio="No hay ofertas de la tienda online. Creá una en Ofertas con canal Tienda online o Ambos."
               />
             </div>
           ) : conBuscador(destino.tipo) ? (

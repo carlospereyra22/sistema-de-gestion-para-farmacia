@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CustomerEditor } from "./customer-editor";
+import { Contexto, type MemoriaDePantallas } from "./lib/memoria-de-pantallas";
 
 const props = {
   customers: [],
@@ -26,6 +27,26 @@ describe("customer editor", () => {
     expect(html).toContain('maxLength="1000"');
     expect(html).toContain('role="combobox"');
     expect(html).not.toContain("<select");
+  });
+  it("ofrece buscar en ARCA sólo donde está configurado y con un CUIT", () => {
+    const boton = (disponible: boolean, billingTaxId: string) =>
+      /<button[^>]*>(?:(?!<\/button>).)*Buscar en ARCA/.exec(
+        renderToStaticMarkup(
+          <Contexto.Provider
+            value={
+              {
+                vistas: new Map([['["busca-en-arca"]', disponible]]),
+              } as unknown as MemoriaDePantallas
+            }
+          >
+            <CustomerEditor {...props} initialBilling={{ billingTaxId }} />
+          </Contexto.Provider>,
+        ),
+      )?.[0];
+    expect(boton(false, "30-20202020-4")).toBeUndefined();
+    expect(boton(true, "30-20202020-4")).not.toContain('disabled=""');
+    // Con un DNI no hay nada que buscar.
+    expect(boton(true, "30.123.456")).toContain('disabled=""');
   });
   it("ofrece el teléfono con +54 y un email de ejemplo", () => {
     const html = renderToStaticMarkup(<CustomerEditor {...props} />);

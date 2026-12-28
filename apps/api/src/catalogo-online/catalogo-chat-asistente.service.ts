@@ -1899,7 +1899,7 @@ ${deLaBase.datos}`,
     });
     if (!ajustes?.organization.iaCatalogoEnabled)
       throw new BadRequestException(
-        "La IA del catálogo no está habilitada para esta empresa.",
+        "La IA de la tienda no está habilitada para esta empresa.",
       );
     if (!ajustes.chatEnabled || !ajustes.chatBotEnabled)
       throw new BadRequestException(
