@@ -1343,3 +1343,10 @@ publicados y para la vista previa: el diseño guardado no se toca, se resuelve a
 
 Lo que una sección necesita para verse está en la tarjeta **«Falta completar»** del editor, con el
 botón que lleva a cargarlo. Reemplaza al aviso amarillo «No se va a ver».
+
+## Cortes de internet del cliente (SISTEMA-216)
+
+Todo pasa por `pedirPublico` (`apps/catalogo/src/lib/api.ts`). En un corte corto las consultas se repiten solas (al
+segundo, a los 3 y, si el teléfono sabe que no hay internet, apenas vuelve, hasta 15 segundos por vez). Lo que se envía,
+como un pedido o un mensaje, no se repite solo: avisa «No hay conexión» y, si el cliente insiste, el `requestId` evita el
+duplicado. Ningún pedido espera más de 30 segundos (2 minutos si es un archivo).

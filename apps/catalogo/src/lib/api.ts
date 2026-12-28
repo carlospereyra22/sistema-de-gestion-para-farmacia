@@ -481,6 +481,60 @@ export class IngresoRequeridoError extends Error {}
 const publico = (slug: string, ruta = "") =>
   `${base}/catalogo/${encodeURIComponent(slug)}${ruta}`;
 
+/** Cuánto se espera al servidor; un archivo puede tardar más en subir. */
+const ESPERA_MS = 30_000;
+const ESPERA_ARCHIVO_MS = 120_000;
+/** Las esperas antes de repetir una consulta que no salió. */
+const REINTENTOS_MS = [1_000, 3_000];
+/** Sin internet, cuánto se espera a que vuelva antes de avisar. */
+const ESPERA_INTERNET_MS = 15_000;
+
+/** Un rato, o hasta que vuelva internet si el teléfono sabe que no hay. */
+const antesDeRepetir = (ms: number) =>
+  new Promise<void>((listo) => {
+    const sinInternet = navigator.onLine === false;
+    const terminar = () => {
+      clearTimeout(reloj);
+      if (sinInternet) window.removeEventListener("online", terminar);
+      listo();
+    };
+    const reloj = setTimeout(terminar, sinInternet ? ESPERA_INTERNET_MS : ms);
+    if (sinInternet) window.addEventListener("online", terminar);
+  });
+
+/**
+ * `fetch` con tope de espera y un mensaje que se entienda si se corta internet
+ * (SISTEMA-216): el del navegador viene en inglés («Failed to fetch»). En un
+ * corte corto las consultas se repiten solas; lo que se envía (un pedido, un
+ * mensaje) nunca.
+ */
+async function conRed(url: string, init: RequestInit): Promise<Response> {
+  const esperas = (init.method ?? "GET") === "GET" ? REINTENTOS_MS : [];
+  for (let intento = 0; ; intento++) {
+    try {
+      return await fetch(url, {
+        ...init,
+        // Un teléfono viejo puede no tenerlo: ahí espera lo que espere la red.
+        ...(typeof AbortSignal.timeout === "function"
+          ? {
+              signal: AbortSignal.timeout(
+                init.body instanceof Blob ? ESPERA_ARCHIVO_MS : ESPERA_MS,
+              ),
+            }
+          : {}),
+      });
+    } catch (causa) {
+      const espera = esperas[intento];
+      // Si venció el tope, ya se esperó bastante.
+      if (espera === undefined || !(causa instanceof TypeError))
+        throw new Error(
+          "No hay conexión. Revisá tu internet y probá de nuevo.",
+        );
+      await antesDeRepetir(espera);
+    }
+  }
+}
+
 async function pedirPublico<T>(
   url: string,
   fallback: string,
@@ -488,7 +542,7 @@ async function pedirPublico<T>(
 ): Promise<T> {
   // La sucursal que eligió el cliente (SISTEMA-173): la API decide si vale.
   const sucursal = sucursalParaLaApi();
-  const response = await fetch(url, {
+  const response = await conRed(url, {
     ...init,
     credentials: "include",
     headers: {
