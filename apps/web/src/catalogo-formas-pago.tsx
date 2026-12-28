@@ -118,12 +118,15 @@ export function CatalogoFormasDePago({
   organizationId,
   onError,
   onGuardado,
+  onFormas,
   parte = "medios",
 }: {
   token: string;
   organizationId: string;
   onError: (mensaje: string) => void;
   onGuardado: (mensaje: string) => void;
+  /** Al guardar: si quedó al menos una con la que se pueda pagar. */
+  onFormas?: (hayAlguna: boolean) => void;
   /**
    * Qué pestaña de la configuración: los medios y las cuentas, o las cuotas y
    * los convenios. Las dos leen y guardan lo mismo.
@@ -189,6 +192,7 @@ export function CatalogoFormasDePago({
       );
       usarGuardadas(guardadas);
       onGuardado("Formas de pago guardadas.");
+      onFormas?.(guardadas.disponibles.length > 0);
     } catch (causa) {
       onError(causa instanceof Error ? causa.message : String(causa));
     } finally {

@@ -75,7 +75,7 @@ export function PasosDelAlta({
 }
 
 const CIRCULO: Record<PasoDeLaLista["estado"], string> = {
-  listo: "border-teal-700 bg-teal-700 text-white",
+  listo: "border-marca-535 bg-marca-535 text-white",
   pendiente: "border-teal-700 bg-white text-teal-700",
   espera: "border-sky-300 bg-sky-100 text-sky-800",
   problema: "border-amber-300 bg-amber-100 text-amber-800",

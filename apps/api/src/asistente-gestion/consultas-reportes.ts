@@ -197,11 +197,11 @@ const PALABRAS: [TemaDeReporte, RegExp][] = [
   ],
   [
     "productos",
-    /\b(productos?|mas vendid\w*|menos vendid\w*|rotacion|no se mueve\w*|sin movimiento|sin ventas|pareto|abc)\b/,
+    /\b(productos?|que marcas?|mas vendid\w*|menos vendid\w*|rotacion|no se mueve\w*|sin movimiento|sin ventas|pareto|abc)\b/,
   ],
   [
     "ventas",
-    /\b(ventas?|vendi\w*|vendemos|facturad\w*|facturamos|tickets?|hora pico|horario|dia de la semana|devoluciones|descuentos?|medios? de pago|laboratorios?|con factura|facturas? c|comprobantes? internos?|sin factura|arca|preventistas?|pedidos de preventa|entregas?|entregad\w*|reparto)\b/,
+    /\b(ventas?|vendi\w*|vendemos|a que hora|facturad\w*|facturamos|tickets?|hora pico|horario|dia de la semana|devoluciones|descuentos?|medios? de pago|laboratorios?|con factura|facturas? c|comprobantes? internos?|sin factura|arca|preventistas?|pedidos de preventa|entregas?|entregad\w*|reparto)\b/,
   ],
   [
     "resumen",

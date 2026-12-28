@@ -632,6 +632,11 @@ ofrecían siempre efectivo y transferencia, sin decir a dónde transferir.
 | Tarjeta       | Prendida, módulo Mercado Pago habilitado y cuenta conectada (etapa 3).    |
 | Mercado Pago  | Prendida, módulo Mercado Pago habilitado y cuenta conectada (etapa 4).    |
 
+**Publicar sin forma de pago** (SISTEMA-215): el servidor no lo deja, y antes la pantalla
+mostraba el error al guardar (pasó 6 veces en producción). Ahora «Catálogo publicado»
+lleva a «Cobros», y al guardar una forma de pago vuelve a General con la publicación
+prendida, para tocar «Guardar» (`pasoParaPublicar`).
+
 Con transferencia prendida se cargan las **cuentas para transferir**, una tarjeta por
 cuenta con «Agregar otra cuenta» y «Quitar»: banco o billetera (es el título que ve el
 cliente), CBU o CVU, alias, titular, CUIT y una aclaración. En cada una alcanza con el

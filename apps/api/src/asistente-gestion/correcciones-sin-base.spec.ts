@@ -5,7 +5,9 @@ import {
   siNoQuedoClaro,
   siPreguntaComoSeHace,
 } from "./correcciones-sin-base";
+import { FRASES_REALES } from "./frases-reales";
 import { seccionesParaLaPregunta } from "./guia-del-sistema";
+import { HERRAMIENTAS } from "./herramientas";
 
 describe("lo que la IA llamó «ayuda» o no entendió (SISTEMA-146)", () => {
   it("una pregunta de verdad no recibe el saludo: va la guía", () => {
@@ -27,6 +29,14 @@ describe("lo que la IA llamó «ayuda» o no entendió (SISTEMA-146)", () => {
     expect(
       siNoQuedoClaro({ intencion: "ayuda" }, "quiero crear un cliente"),
     ).toMatchObject({ intencion: "crear_cliente" });
+  });
+
+  it("«¿para qué servís?» no es fuera de tema (SISTEMA-215)", () => {
+    const fuera = { intencion: "fuera_de_tema" } as const;
+    expect(siNoQuedoClaro(fuera, "¿para qué servís?")).toEqual({
+      intencion: "ayuda",
+    });
+    expect(siNoQuedoClaro(fuera, "contame un chiste")).toBe(fuera);
   });
 
   it("«gracias» es un cierre", () => {
@@ -129,4 +139,23 @@ describe("errores de tipeo (SISTEMA-146)", () => {
       "Compras",
     );
   });
+});
+
+/**
+ * Sin IA se puede no entender, pero nunca hacer algo que no se pidió: «mostrame
+ * las ventas anuladas de hoy» armaba una venta (SISTEMA-215).
+ */
+describe("sin IA, ninguna frase se toma por una acción que no es", () => {
+  const acciones = new Set<string>(
+    HERRAMIENTAS.filter((h) => h.haceAlgo).map((h) => h.nombre),
+  );
+
+  it.each(FRASES_REALES.map((f) => [f.frase, f.esperado] as const))(
+    "%s",
+    (frase, esperado) => {
+      const leida = siPreguntaComoSeHace(entenderSinIa(frase), frase);
+      if (leida && acciones.has(leida.intencion))
+        expect(esperado).toContain(leida.intencion);
+    },
+  );
 });
