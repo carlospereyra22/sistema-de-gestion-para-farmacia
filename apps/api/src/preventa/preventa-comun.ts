@@ -1,6 +1,7 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 
+import { valeDesde } from "../inventory/stock-availability";
 import { precioDeCatalogo } from "../catalogo-online/catalogo-reglas";
 import { estadoCobro, type EfectoEntrega } from "./preventa-reglas";
 
@@ -217,7 +218,6 @@ export async function stockPorProducto(
   productIds: readonly string[],
 ): Promise<Map<string, number>> {
   if (!productIds.length) return new Map();
-  const hoy = new Date(new Date().toISOString().slice(0, 10));
   const grupos = await cliente.productLot.groupBy({
     by: ["productId"],
     where: {
@@ -225,7 +225,7 @@ export async function stockPorProducto(
       branchId,
       productId: { in: [...productIds] },
       quantity: { gt: 0 },
-      OR: [{ expiresAt: null }, { expiresAt: { gte: hoy } }],
+      OR: [{ expiresAt: null }, { expiresAt: { gte: valeDesde() } }],
     },
     _sum: { quantity: true },
   });

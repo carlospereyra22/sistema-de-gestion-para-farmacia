@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { valeDesde } from "../inventory/stock-availability";
 import { formaFarmaceutica } from "./forma-farmaceutica";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -422,7 +423,8 @@ export class CatalogService {
     const clave = `${organizationId}|${branchId}|${version ?? 0}|${minimos.huella}|${ahora.toISOString().slice(0, 13)}`;
     const guardadas = this.metricasGuardadas.get(clave);
     if (guardadas) return guardadas;
-    const hasta = new Date(ahora.getTime() + DIAS_POR_VENCER * 86_400_000);
+    const hoy = valeDesde(ahora);
+    const hasta = new Date(hoy.getTime() + DIAS_POR_VENCER * 86_400_000);
     const [fila] = await this.prisma.$queryRaw<
       [
         {
@@ -438,9 +440,9 @@ export class CatalogService {
       WITH s AS (
         SELECT "productId",
           sum(quantity) AS fisico,
-          coalesce(sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${ahora}), 0) AS vendible,
-          bool_or(quantity > 0 AND "expiresAt" < ${ahora}) AS vencido,
-          bool_or(quantity > 0 AND "expiresAt" >= ${ahora} AND "expiresAt" <= ${hasta}) AS por_vencer
+          coalesce(sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${hoy}), 0) AS vendible,
+          bool_or(quantity > 0 AND "expiresAt" < ${hoy}) AS vencido,
+          bool_or(quantity > 0 AND "expiresAt" >= ${hoy} AND "expiresAt" <= ${hasta}) AS por_vencer
         FROM "ProductLot" WHERE "branchId" = ${branchId}::uuid
         GROUP BY "productId"
       )
@@ -490,7 +492,8 @@ export class CatalogService {
   ) {
     await this.puedeVerCatalogo(actorId, organizationId, branchId);
     const ahora = new Date();
-    const hasta = new Date(ahora.getTime() + DIAS_POR_VENCER * 86_400_000);
+    const hoy = valeDesde(ahora);
+    const hasta = new Date(hoy.getTime() + DIAS_POR_VENCER * 86_400_000);
     const activos = Prisma.sql`
       SELECT p.id, p.name, ${minimoDelProducto(branchId)} AS minimo FROM "Product" p
       LEFT JOIN "ProductBranchState" e ON e."branchId" = ${branchId}::uuid AND e."productId" = p.id
@@ -501,7 +504,7 @@ export class CatalogService {
       SELECT a.id, a.name, a.minimo, coalesce(v.vendible, 0)::int AS disponible
       FROM (${activos}) a
       LEFT JOIN (
-        SELECT "productId", sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${ahora}) AS vendible
+        SELECT "productId", sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${hoy}) AS vendible
         FROM "ProductLot" WHERE "branchId" = ${branchId}::uuid GROUP BY "productId"
       ) v ON v."productId" = a.id`;
     const productos = (condicion: Prisma.Sql) =>
@@ -538,10 +541,8 @@ export class CatalogService {
           ? Prisma.sql`x.disponible > 0 AND x.disponible <= x.minimo`
           : Prisma.sql`x.disponible > 0 AND x.disponible <= ${minimo}::int`,
       ),
-      lotes(Prisma.sql`l."expiresAt" < ${ahora}`),
-      lotes(
-        Prisma.sql`l."expiresAt" >= ${ahora} AND l."expiresAt" <= ${hasta}`,
-      ),
+      lotes(Prisma.sql`l."expiresAt" < ${hoy}`),
+      lotes(Prisma.sql`l."expiresAt" >= ${hoy} AND l."expiresAt" <= ${hasta}`),
     ]);
     const grupo = <T extends { total: number }>(filas: T[]) => ({
       total: filas[0]?.total ?? 0,
@@ -907,7 +908,7 @@ export class CatalogService {
       { productId: string; fisico: bigint; vendible: bigint }[]
     >`
       SELECT "productId", sum(quantity) AS fisico,
-        coalesce(sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${ahora}), 0) AS vendible
+        coalesce(sum(quantity) FILTER (WHERE "expiresAt" IS NULL OR "expiresAt" >= ${valeDesde(ahora)}), 0) AS vendible
       FROM "ProductLot"
       WHERE "branchId" = ${branchId}::uuid AND "productId" = ANY(${[...ids]}::uuid[])
       GROUP BY "productId"`;

@@ -130,21 +130,26 @@ async function cargarMascotas(db, organizationId, duenoId) {
     data: { passwordHash, mustChangePassword: false },
   });
   await cargarMascotas(db, vet.id, duenoVet.id);
-  // Una óptica como sale al crearla (SISTEMA-206).
-  await new PlatformOrganizationsService(
-    db,
-    new PlatformBillingService(db),
-  ).create(admin.id, {
-    organizationName: "Óptica Nueva",
-    branchName: "Casa Central",
-    ownerEmail: "optica@fluidez.local",
-    trialDays: 30,
-    rubro: "OPTICA",
-  });
-  await db.user.update({
-    where: { email: "optica@fluidez.local" },
-    data: { passwordHash, mustChangePassword: false },
-  });
+  // Una óptica (SISTEMA-206) y un comercio (SISTEMA-215) como salen al crearlos.
+  for (const [organizationName, ownerEmail, rubro] of [
+    ["Óptica Nueva", "optica@fluidez.local", "OPTICA"],
+    ["Comercio Nuevo", "comercio@fluidez.local", "COMERCIO"],
+  ]) {
+    await new PlatformOrganizationsService(
+      db,
+      new PlatformBillingService(db),
+    ).create(admin.id, {
+      organizationName,
+      branchName: "Casa Central",
+      ownerEmail,
+      trialDays: 30,
+      rubro,
+    });
+    await db.user.update({
+      where: { email: ownerEmail },
+      data: { passwordHash, mustChangePassword: false },
+    });
+  }
   await db.catalogPortalUser.updateMany({
     where: { email: "portal@fluidez.local" },
     data: { passwordHash },

@@ -1092,3 +1092,9 @@ pero se informa siempre. Ver [Preproducción](PREPRODUCCION.md).
 
 Pedido del usuario. A la izquierda ocupaban un cuarto de la pantalla y dejaban al formulario apretado. Ver
 [Facturación](FISCAL_BILLING.md).
+
+## Un lote vale hasta terminar el día de su vencimiento (28/12/2026, SISTEMA-215)
+
+Había dos reglas. Reportes y los pedidos de preventa lo daban por bueno todo ese día; Ventas, Productos y el catálogo lo
+comparaban con la hora UTC y lo vencían a las 21 del día anterior. Un pedido se tomaba con stock que después no se podía
+entregar. Quedó una sola, `valeDesde`, con el día de Argentina. Ver [Reglas](BUSINESS_RULES.md).

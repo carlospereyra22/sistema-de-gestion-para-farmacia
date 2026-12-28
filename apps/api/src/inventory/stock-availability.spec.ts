@@ -1,4 +1,4 @@
-import { stockAvailability } from "./stock-availability";
+import { stockAvailability, valeDesde } from "./stock-availability";
 
 describe("Stock availability", () => {
   const now = new Date("2026-09-09T01:00:00Z");
@@ -33,6 +33,19 @@ describe("Stock availability", () => {
       expiredQuantity: 0,
       expiryStatus: "EXPIRING_SOON",
     });
+  });
+  // SISTEMA-215: en Ventas vencía a las 21 del día anterior y en Preventa no.
+  it.each([
+    ["a las 23:59 del día anterior", "2026-12-28T02:59:00Z", 5],
+    ["a la mañana del mismo día", "2026-12-28T12:00:00Z", 5],
+    ["a las 23:59 del mismo día", "2026-12-29T02:59:00Z", 5],
+    ["al empezar el día siguiente", "2026-12-29T03:00:00Z", 0],
+  ])("un lote que vence el 28/12, %s", (_, ahora, vendible) => {
+    const lote = { quantity: 5, expiresAt: new Date("2026-12-28") };
+    expect(stockAvailability(lote, new Date(ahora)).sellableQuantity).toBe(
+      vendible,
+    );
+    expect(lote.expiresAt >= valeDesde(new Date(ahora))).toBe(vendible > 0);
   });
   it("excludes expired lots from mixed availability", () => {
     const lots = [

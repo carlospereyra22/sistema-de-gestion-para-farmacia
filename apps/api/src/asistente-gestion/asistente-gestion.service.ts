@@ -160,6 +160,7 @@ import {
   NO_TE_ENTENDI,
   pesos,
   DE_NADA,
+  diaArgentino,
   pideLaAyuda,
   rangoDelPeriodo,
   SALUDO,
@@ -2313,7 +2314,7 @@ export class AsistenteGestionService {
           : "No hay lotes con stock que venzan en los próximos 90 días.",
         irA: "Inventario",
       };
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = diaArgentino(new Date());
     const texto = [
       `Lotes que vencen en los próximos 90 días (${elegidos.length}):`,
       ...elegidos.slice(0, 15).map((l) => {

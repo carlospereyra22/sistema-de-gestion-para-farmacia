@@ -4,6 +4,7 @@ import { guardarVentaPendiente, type VentaPendiente } from "./bandeja-ventas";
 import { leerSesion } from "./cache-local";
 import { firmarVenta } from "./firma-ventas";
 import { ahoraSegunServidor, idDeEstaPc } from "./venta-sin-conexion";
+import { hoyParaVencer } from "./stock-availability";
 
 // Compras sin conexión (SISTEMA-69). Pedido, compra directa o recepción hecho
 // sin internet: se guarda la misma solicitud que se mandaría con conexión (con
@@ -189,7 +190,7 @@ export function lotesSinEnviar(
   bandeja: readonly VentaPendiente[],
   organizationId: string,
   branchId: string,
-  hoy = new Date().toISOString().slice(0, 10),
+  hoy = hoyParaVencer(),
 ) {
   const lotes = new Map<
     string,
