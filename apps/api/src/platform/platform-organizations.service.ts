@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { type ModuloDeGestion, type Rubro } from "@gestion/contracts";
 import { hash } from "@node-rs/argon2";
+import { impideHabilitarMercadoPago } from "../mercado-pago/aplicacion";
 import { sinContador } from "../finanzas/sin-contador";
 import { ocultarEliminadosEnSucursalNueva } from "../catalog/eliminar-producto";
 import { Prisma } from "@prisma/client";
@@ -870,6 +871,8 @@ export class PlatformOrganizationsService {
         subscription &&
         moduleOutsidePlan(subscription.plan, subscription.exempt, input);
       if (outside) throw new ConflictException(outside);
+      const sinAplicacion = impideHabilitarMercadoPago(before, input);
+      if (sinAplicacion) throw new ConflictException(sinAplicacion);
       const after = await tx.organization.update({
         where: { id: organizationId },
         data: {
