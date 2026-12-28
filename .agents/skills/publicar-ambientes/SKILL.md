@@ -151,6 +151,13 @@ Checklist antes de produccion:
 - [ ] Anotar en el mensaje del tag o en un GitHub Release el id de release que
       informo el publicador (ej. `20261023-150547-a1533402`).
 
+## Comprobar que ande todo (SISTEMA-215)
+
+Publicar no termina cuando el servidor responde: termina cuando
+`node deploy/ambientes/comprobar.cjs test|produccion` no muestra ninguna `FALLA` y se le
+dijo al usuario cada `FALTA`. Los publicadores lo corren solos al final. Ver la skill
+`funciona-en-todos-los-ambientes`.
+
 ## Hotfix (error urgente en produccion)
 
 1. Rama desde `main` (`feature/SISTEMA-<N>`), corregir, PR y merge.

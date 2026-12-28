@@ -37,6 +37,7 @@ Monorepo pnpm (Node 24, pnpm 11), monolito modular:
 - `deploy/oracle/`: despliegue del backend en VPS Oracle (Docker + nginx). La web
   de produccion se sube manualmente a Netlify; las de test las sube el publicador
   (`deploy/netlify/`).
+- `deploy/ambientes/`: comprueba que cada funcion ande en test y en produccion.
 - `deploy/docker/` y `apps/api/Dockerfile`: la API en contenedores, una imagen y
   varios roles (API x2, worker de tareas programadas, migraciones). Ver
   `docs/DOCKER.md`.
@@ -106,19 +107,20 @@ Unica carpeta de skills del proyecto, para Codex y Claude Code. No crear copias 
 `.claude/skills/` ni en otro lugar. Antes de empezar una tarea, leer completo el
 `SKILL.md` que corresponda:
 
-| Tarea                                                               | Leer                                              |
-| ------------------------------------------------------------------- | ------------------------------------------------- |
-| Cambiar backend: endpoints, servicios, reglas de negocio            | `.agents/skills/nueva-funcionalidad-api/SKILL.md` |
-| Cambiar frontend: pantallas, componentes, `lib/`                    | `.agents/skills/nueva-funcionalidad-web/SKILL.md` |
-| Arreglar una vista con selectores o agregar uno                     | `.agents/skills/selectores-web/SKILL.md`          |
-| Crear o retocar pantallas, botones, fechas, tarjetas (diseño)       | `.agents/skills/diseno-sistema/SKILL.md`          |
-| Cambiar `schema.prisma` o crear migraciones                         | `.agents/skills/migracion-prisma/SKILL.md`        |
-| Terminar cualquier cambio de codigo                                 | `.agents/skills/cerrar-tarea/SKILL.md`            |
-| Ramas, commits, pull requests, merge o conflictos de git            | `.agents/skills/git-equipo/SKILL.md`              |
-| Publicar en test/produccion, versiones (tags), hotfix               | `.agents/skills/publicar-ambientes/SKILL.md`      |
-| Crear o cargar tareas en Trello                                     | `.agents/skills/crear-tareas-trello/SKILL.md`     |
-| Docker, roles de la API, tareas programadas, integraciones externas | `.agents/skills/docker-api/SKILL.md`              |
-| Instalar o reparar un ambiente (PC, Docker, servidor)               | `.agents/skills/instalar-ambiente/SKILL.md`       |
+| Tarea                                                               | Leer                                                      |
+| ------------------------------------------------------------------- | --------------------------------------------------------- |
+| Cambiar backend: endpoints, servicios, reglas de negocio            | `.agents/skills/nueva-funcionalidad-api/SKILL.md`         |
+| Cambiar frontend: pantallas, componentes, `lib/`                    | `.agents/skills/nueva-funcionalidad-web/SKILL.md`         |
+| Arreglar una vista con selectores o agregar uno                     | `.agents/skills/selectores-web/SKILL.md`                  |
+| Crear o retocar pantallas, botones, fechas, tarjetas (diseño)       | `.agents/skills/diseno-sistema/SKILL.md`                  |
+| Cambiar `schema.prisma` o crear migraciones                         | `.agents/skills/migracion-prisma/SKILL.md`                |
+| Terminar cualquier cambio de codigo                                 | `.agents/skills/cerrar-tarea/SKILL.md`                    |
+| Ramas, commits, pull requests, merge o conflictos de git            | `.agents/skills/git-equipo/SKILL.md`                      |
+| Publicar en test/produccion, versiones (tags), hotfix               | `.agents/skills/publicar-ambientes/SKILL.md`              |
+| Crear o cargar tareas en Trello                                     | `.agents/skills/crear-tareas-trello/SKILL.md`             |
+| Docker, roles de la API, tareas programadas, integraciones externas | `.agents/skills/docker-api/SKILL.md`                      |
+| Instalar o reparar un ambiente (PC, Docker, servidor)               | `.agents/skills/instalar-ambiente/SKILL.md`               |
+| Que todo ande en test y produccion; sumar variables o cuentas       | `.agents/skills/funciona-en-todos-los-ambientes/SKILL.md` |
 
 Una skill nueva va en `.agents/skills/<nombre>/SKILL.md` (frontmatter `name` y
 `description`) y se agrega a esta tabla.

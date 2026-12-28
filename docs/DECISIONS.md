@@ -1079,3 +1079,16 @@ Pedido del usuario: no tener que arrastrar las carpetas después de cada publica
 desde un script propio, sin sumar su programa como dependencia. Como la clave no se puede limitar a un sitio, los dos de
 test son una lista cerrada en el código y se comprueba a qué API apunta la carpeta antes de subirla. Producción sigue
 siendo manual. Ver [Preproducción](PREPRODUCCION.md).
+
+## Cada función se comprueba en cada ambiente (28/12/2026, SISTEMA-215)
+
+Pedido del usuario: lo que se ve en la pantalla tiene que andar en test y en producción. Mercado Pago estaba habilitado
+para una empresa y el servidor nunca tuvo la aplicación cargada; se descubrió usándolo. Las pruebas del código no lo ven,
+porque lo que falta es configuración. Por eso hay una lista única de qué necesita cada función, se prueba contra el
+servidor al publicar y el código no deja agregar una variable sin sumarla. Una cuenta sin cargar no frena la publicación,
+pero se informa siempre. Ver [Preproducción](PREPRODUCCION.md).
+
+## Los pasos de la facturación van arriba (28/12/2026, SISTEMA-215)
+
+Pedido del usuario. A la izquierda ocupaban un cuarto de la pantalla y dejaban al formulario apretado. Ver
+[Facturación](FISCAL_BILLING.md).

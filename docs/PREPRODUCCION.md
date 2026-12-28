@@ -126,6 +126,23 @@ la API de test. Producción sigue siendo manual.
 prepara y verifica el paquete sin conectarse al VPS ni reemplazar la carpeta de
 Netlify.
 
+## Que ande todo, no sólo que responda (SISTEMA-215)
+
+```powershell
+node deploy/ambientes/comprobar.cjs test
+node deploy/ambientes/comprobar.cjs produccion
+```
+
+Prueba cada función en el servidor: que la base entre, que ARCA y Mercado Pago respondan, que
+las claves de IA sirvan, que los precios estén al día, que las webs lleguen al sistema y que
+producción facture de verdad y test no. Sólo lee y nunca muestra un valor.
+
+- **OK**: anda. **FALTA**: es una cuenta de afuera que nunca se cargó, y dice cómo.
+  **FALLA**: tenía que andar y no anda.
+- Los dos publicadores lo corren al terminar.
+- La lista está en `deploy/ambientes/sonda.cjs`. Una variable nueva de la API que no se sume
+  ahí hace fallar las pruebas.
+
 ## Equipo
 
 El publicador no incluye claves. Cada desarrollador usa su propia identidad SSH

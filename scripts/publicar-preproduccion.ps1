@@ -215,13 +215,18 @@ if (-not $SinNetlify) {
     & node.exe $uploader "--titulo=main $($revision.Substring(0, 8))"
     $uploadCode = $LASTEXITCODE
 }
-if ($uploadCode -eq 0) {
-    Write-Host 'PREPRODUCCION LISTA: servidor y webs de test publicados.'
-    exit 0
-}
+if ($uploadCode -eq 0) { Write-Host 'PREPRODUCCION LISTA: servidor y webs de test publicados.' }
+
+# Que cada funcion ande de verdad, no solo que el servidor responda (SISTEMA-215).
+# 1 es una falla; 2, que falta cargar una cuenta de afuera.
+& node.exe (Join-Path $project 'deploy\ambientes\comprobar.cjs') test
+$checkCode = $LASTEXITCODE
+if ($checkCode -eq 1) { Write-Host 'ERROR: preproduccion quedo publicada, pero hay funciones con FALLA (ver arriba).' }
+if ($uploadCode -eq 0) { exit $(if ($checkCode -eq 1) { 1 } else { 0 }) }
 Write-Host "Subir a mano a preprod-sistema-de-gestion: $target"
 Write-Host "Subir a mano a preprod-catalogo-sistema-de-gestion: $catalogTarget"
 if ($uploadCode -ne 3) {
     Write-Host 'ERROR: la API quedo publicada, pero fallo la subida de las webs. Reintentar: node deploy/netlify/subir-a-test.cjs'
     exit 1
 }
+if ($checkCode -eq 1) { exit 1 }
