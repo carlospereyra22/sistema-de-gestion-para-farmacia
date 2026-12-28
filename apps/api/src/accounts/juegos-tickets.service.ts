@@ -14,6 +14,7 @@ import {
   normalizarCodigo,
   ticketsPorMonto,
 } from "./juegos-reglas";
+import { proporcional } from "./puntos-reglas";
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -144,16 +145,39 @@ export class JuegosTicketsService {
   /**
    * Anular una venta saca los tickets que sumó (aunque estén apagados). Si ya
    * se usaron, el saldo queda negativo y no deja jugar hasta volver a sumar.
+   * Una nota de crédito (`porDevolucion`) saca la parte de lo devuelto hasta
+   * ahora, igual que los puntos (SISTEMA-216).
    */
   async revertirVenta(
     tx: Prisma.TransactionClient,
-    datos: { org: string; branchId: string; saleId: string; actorId: string },
+    datos: {
+      org: string;
+      branchId: string;
+      saleId: string;
+      actorId: string;
+      porDevolucion?: boolean;
+    },
   ) {
     const sumados = await tx.juegoTicketMovimiento.findMany({
       where: { organizationId: datos.org, saleId: datos.saleId },
       select: { customerId: true, tickets: true },
     });
-    const neto = sumados.reduce((s, m) => s + m.tickets, 0);
+    let neto = sumados.reduce((s, m) => s + m.tickets, 0);
+    if (neto > 0 && datos.porDevolucion) {
+      const venta = await tx.sale.findFirstOrThrow({
+        where: { id: datos.saleId, organizationId: datos.org },
+        select: {
+          totalMinor: true,
+          customerReturns: { select: { totalMinor: true } },
+        },
+      });
+      const ganados = sumados.reduce((s, m) => s + Math.max(0, m.tickets), 0);
+      const devuelto = venta.customerReturns.reduce(
+        (s, nota) => s + (nota.totalMinor ?? 0n),
+        0n,
+      );
+      neto -= ganados - proporcional(ganados, devuelto, venta.totalMinor);
+    }
     if (neto <= 0) return 0;
     await this.mover(tx, {
       org: datos.org,
@@ -162,7 +186,9 @@ export class JuegosTicketsService {
       tipo: "REVERSAL",
       tickets: -neto,
       saleId: datos.saleId,
-      nota: "Anulación de la venta",
+      nota: datos.porDevolucion
+        ? "Devolución de la compra"
+        : "Anulación de la venta",
       actorId: datos.actorId,
     });
     return neto;

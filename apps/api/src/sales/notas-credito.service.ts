@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { AccountsService } from "../accounts/accounts.service";
+import { JuegosTicketsService } from "../accounts/juegos-tickets.service";
 import { PuntosService } from "../accounts/puntos.service";
 import { AuditService } from "../audit/audit.service";
 import { SALDO_A_FAVOR } from "../accounts/item-allocations";
@@ -79,6 +80,8 @@ export class NotasCreditoService {
     /** Devuelve la plata por Mercado Pago (SISTEMA-136). */
     @Optional()
     private readonly mercadoPago?: MercadoPagoDevolucionesService,
+    /** Tickets de juegos: la nota saca los de lo devuelto (SISTEMA-216). */
+    @Optional() private readonly tickets?: JuegosTicketsService,
   ) {}
 
   /** Tipo de nota que corresponde y por qué no se puede hacer, si no se puede. */
@@ -584,6 +587,15 @@ export class NotasCreditoService {
               customerReturnId: nota.id,
             })
           : { revertidos: 0, devueltos: 0 };
+        // Tickets de juegos: la misma parte. Si no, devolviendo la compra se
+        // seguiría jugando gratis (SISTEMA-216).
+        await this.tickets?.revertirVenta(tx, {
+          org,
+          branchId: branch,
+          saleId,
+          actorId: actor,
+          porDevolucion: true,
+        });
 
         let fiscalId: string | null = null;
         if (tipo !== "INTERNA") {
