@@ -277,6 +277,80 @@ describe("modelos con talles y colores (esquema aislado)", () => {
     ).rejects.toThrow("ya está en el modelo");
   });
 
+  it("una combinación vendida y eliminada se puede volver a cargar (SISTEMA-220)", async () => {
+    const f = await fixture();
+    const { id, productos } = await f.crear(f.alta());
+    const vieja = productos.find(
+      (p) => p.talle === "0-3 meses" && p.color === "Rosa",
+    )!;
+    const otraVez = {
+      nuevas: [{ talle: "0-3 Meses", color: "rosa", quantity: 5 }],
+      unitCostMinor: 400000,
+      branchId: f.branch.id,
+      generarCodigos: true,
+    };
+    // Mientras está cargada no se repite.
+    await expect(f.editar(id, otraVez)).rejects.toThrow("ya está en el modelo");
+    // Agotada, con lotes y movimientos: al eliminarla la ficha queda guardada.
+    await db.productLot.updateMany({
+      where: { productId: vieja.id },
+      data: { quantity: 0 },
+    });
+    await f.catalogo.eliminarProducto(f.user.id, f.org.id, vieja.id, 0);
+    const movimientos = await db.inventoryMovement.count({
+      where: { productId: vieja.id },
+    });
+
+    const { productos: nuevos } = await f.editar(id, otraVez);
+    expect(nuevos).toHaveLength(1);
+    expect(nuevos[0]!.id).not.toBe(vieja.id);
+    const { combinaciones } = await f.ver(id);
+    expect(combinaciones).toHaveLength(3);
+    expect(
+      combinaciones.find((c) => c.productId === nuevos[0]!.id),
+    ).toMatchObject({ activo: true, disponible: 5 });
+    // La vieja conserva nombre e historial, y sigue eliminada.
+    expect(
+      await db.product.findUniqueOrThrow({
+        where: { id: vieja.id },
+        include: { branchStates: true },
+      }),
+    ).toMatchObject({
+      name: "Body manga larga · Talle 0-3 meses · Rosa",
+      active: false,
+      modeloId: null,
+      talle: null,
+      color: null,
+      branchStates: [{ status: "DELETED" }],
+    });
+    expect(
+      await db.inventoryMovement.count({ where: { productId: vieja.id } }),
+    ).toBe(movimientos);
+    // Y otra vez cargada, no se repite.
+    await expect(f.editar(id, otraVez)).rejects.toThrow("ya está en el modelo");
+  });
+
+  it("eliminada en una sola sucursal, sigue siendo la misma combinación", async () => {
+    const f = await fixture();
+    await db.branch.create({
+      data: { organizationId: f.org.id, name: "Norte", code: "NOR" },
+    });
+    const { id, productos } = await f.crear(f.alta());
+    await db.productBranchState.create({
+      data: {
+        organizationId: f.org.id,
+        branchId: f.branch.id,
+        productId: productos[2]!.id,
+        status: "DELETED",
+      },
+    });
+    await expect(
+      f.editar(id, {
+        nuevas: [{ talle: productos[2]!.talle!, color: productos[2]!.color! }],
+      }),
+    ).rejects.toThrow("ya está en el modelo");
+  });
+
   it("el nombre de una combinación no se cambia suelto ni pasa a medicamento", async () => {
     const f = await fixture();
     const { productos } = await f.crear(f.alta());

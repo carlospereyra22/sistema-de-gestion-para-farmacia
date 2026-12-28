@@ -45,6 +45,10 @@ Prender el interruptor no borra el código ni el stock ya escritos: si se apaga,
 categoría y marca de todas, precio y código de cada una, y suma talles o colores. Lo nuevo copia los datos del
 modelo y la foto de su color. Las unidades de lo que ya existe se cargan en Inventario.
 
+Un talle o color eliminado se puede volver a cargar aunque se haya vendido (28/12/2026, SISTEMA-220; antes decía que ya
+estaba en el modelo). Entra como producto nuevo, con su código. El anterior deja el modelo y conserva nombre, ventas y
+movimientos. Si se eliminó sólo en una sucursal, sigue siendo la misma combinación.
+
 ## Vender
 
 En **Ventas** el modelo ocupa un renglón, con el stock de todas sus combinaciones. Enter, doble clic o «Elegir
