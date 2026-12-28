@@ -43,6 +43,8 @@ export const NECESITA: Readonly<Record<string, readonly string[]>> = {
   USER_MANAGE: ["USER_READ", "ROLE_READ"],
   ROLE_MANAGE: ["ROLE_READ"],
   ORGANIZATION_MANAGE: ["ORGANIZATION_READ"],
+  // Configurarlo usa productos, ofertas y clientes (SISTEMA-216).
+  CATALOGO_ONLINE_MANAGE: ["OFFER_READ", "PARTY_READ"],
 };
 
 /** El permiso y todo lo que necesita, también lo indirecto. */

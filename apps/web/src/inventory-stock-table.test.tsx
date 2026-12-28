@@ -42,6 +42,7 @@ function render(
   lots: StockLot[],
   lotQuery = "",
   products: CatalogProduct[] = [product],
+  puede = true,
 ) {
   return renderToStaticMarkup(
     <InventoryStockTable
@@ -54,9 +55,9 @@ function render(
       organizationId="org"
       branchId="branch"
       done={() => {}}
-      onAdjust={() => {}}
-      onReceive={() => {}}
-      onReturn={() => {}}
+      onAdjust={puede ? () => {} : undefined}
+      onReceive={puede ? () => {} : undefined}
+      onReturn={puede ? () => {} : undefined}
     />,
   );
 }
@@ -99,6 +100,14 @@ it("al buscar por lote abre el producto con ese lote y sus acciones", () => {
   expect(html).toContain('aria-label="Recibir lote ABC de Loratadina"');
   expect(html).toContain('aria-label="Ajustar lote ABC de Loratadina"');
   expect(html).toContain('aria-label="Devolver lote ABC de Loratadina"');
+});
+
+it("quien sólo puede ver el inventario ve los lotes sin acciones (SISTEMA-216)", () => {
+  const html = render([lot], "abc", [product], false);
+  expect(html).toContain('aria-label="Lotes de Loratadina"');
+  expect(html).toContain("ABC");
+  for (const accion of ["Editar", "Recibir", "Ajustar", "Devolver"])
+    expect(html).not.toContain(`${accion} lote ABC`);
 });
 
 it("un producto sin stock no ofrece desplegar lotes", () => {

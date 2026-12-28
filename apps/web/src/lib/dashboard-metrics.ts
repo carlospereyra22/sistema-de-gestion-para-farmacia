@@ -163,6 +163,17 @@ const shortDate = (date: string) => {
  * Indicadores de Inicio. Los importes vienen calculados por la API; acá solo se
  * da formato. Sin dato (API anterior o sin resumen) se muestra «—».
  */
+/**
+ * Las tarjetas que la persona puede ver (SISTEMA-216): el resumen pide "Ver
+ * reportes"; sin él queda la caja, si la ve. Antes un cajero tenía cinco
+ * tarjetas en "—" para siempre.
+ */
+export const metricasVisibles = (
+  metricas: DashboardMetric[],
+  { reportes, caja }: { reportes: boolean; caja: boolean },
+): DashboardMetric[] =>
+  reportes ? metricas : metricas.filter(({ key }) => key === "cash" && caja);
+
 export function dashboardMetrics(
   summary: ReportSummary | undefined,
   session: Pick<CashSession, "expectedAmountMinor"> | undefined,
