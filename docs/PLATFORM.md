@@ -58,7 +58,7 @@ Sin motivo ni avisos: la farmacia no lo ve. La landing no cambia.
 - `POST platform/organizations/:id/users/:userId/soporte` crea una sesión del usuario sin clave
   de renovación, que dura hasta volver al panel (tope técnico de 7 días; si se cierra la
   pestaña estando adentro, el panel la corta la próxima vez que se abre), y entrega un token con
-  la marca `soporte` (firmada por el servidor). `POST platform/soporte/:sessionId/salir` la corta. Usuarios inactivos y otras
+  la marca `soporte` (firmada por el servidor). `POST platform/soporte/:sessionId/salir` la corta, sin pedir el código del panel (SISTEMA-216). Usuarios inactivos y otras
   cuentas de plataforma no se pueden usar.
 - La sesión del superadmin sigue viva y se renueva aparte. En la PC del superadmin no queda copia
   local de la farmacia (no hay "alcance" de usuario) ni se puede vender sin conexión.
