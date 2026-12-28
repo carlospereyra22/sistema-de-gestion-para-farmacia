@@ -1,4 +1,11 @@
-import { ConflictException, type ArgumentsHost } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+  type ArgumentsHost,
+} from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { ApiExceptionFilter } from "./api-exception.filter";
 
@@ -109,6 +116,66 @@ describe("lo que la base rechaza por el pedido (SISTEMA-216)", () => {
     expect(
       responder("P2025", undefined, "/api/v1/o/b/sales/offline/firmada").estado,
     ).toBe(500);
+  });
+});
+
+describe("textos de base en castellano (SISTEMA-216)", () => {
+  function responder(exception: unknown) {
+    const json = jest.fn();
+    const status = jest.fn().mockReturnValue({ json });
+    new ApiExceptionFilter().catch(exception, {
+      switchToHttp: () => ({
+        getRequest: () => ({ method: "POST", originalUrl: "/api/v1/x" }),
+        getResponse: () => ({ status }),
+      }),
+    } as unknown as ArgumentsHost);
+    return {
+      status: status.mock.calls[0]![0] as number,
+      message: (json.mock.calls[0]![0] as { message: string }).message,
+    };
+  }
+
+  it("un pedido muy pesado es 413 y uno cortado 400, no un error interno", () => {
+    expect(
+      responder(
+        Object.assign(new Error("request entity too large"), {
+          type: "entity.too.large",
+          status: 413,
+        }),
+      ),
+    ).toEqual({
+      status: 413,
+      message: "Es demasiado para mandarlo de una vez. Hacelo en partes.",
+    });
+    expect(
+      responder(
+        Object.assign(new Error("request aborted"), {
+          type: "request.aborted",
+          status: 400,
+        }),
+      ),
+    ).toEqual({
+      status: 400,
+      message: "El pedido llegó incompleto. Probá de nuevo.",
+    });
+  });
+
+  it.each([
+    [new NotFoundException("Cannot GET /api/v1/x"), "no está disponible"],
+    [new NotFoundException(), "No encontramos"],
+    [new ForbiddenException(), "No tenés permiso"],
+    [new UnauthorizedException(), "Tu sesión venció"],
+    [
+      new BadRequestException("Validation failed (uuid is expected)"),
+      "dato mal escrito",
+    ],
+    [
+      new BadRequestException("Unexpected token } in JSON at position 4"),
+      "llegó incompleto",
+    ],
+    [new ConflictException("La caja está cerrada."), "La caja está cerrada."],
+  ])("%s", (exception, esperado) => {
+    expect(responder(exception).message).toContain(esperado);
   });
 });
 

@@ -23,10 +23,11 @@ import { PurchasesService } from "./purchases.service";
 /** Lo que se le espera a cada modelo: leer una factura entera tarda. */
 const TIEMPO_POR_MODELO_MS = 25_000;
 /**
- * Lo más que se espera en total, probando modelos de respaldo: la web corta
- * cada pedido a los 30 s (TIEMPO_MAXIMO_MS de api-fetch).
+ * Lo más que se espera en total, probando modelos de respaldo. En test y en
+ * producción Netlify corta cada pedido a los 26 s (docs/NETLIFY.md); con 28, una
+ * lectura lenta que en la PC salía bien allá se perdía (SISTEMA-216).
  */
-const PLAZO_TOTAL_MS = 28_000;
+export const PLAZO_TOTAL_MS = 24_000;
 /**
  * Si un modelo no leyó la foto en este tiempo, se le pide también al próximo
  * (SISTEMA-157). Más que el relevo del chat: una factura con muchos renglones

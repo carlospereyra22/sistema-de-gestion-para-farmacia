@@ -1,6 +1,6 @@
 import { olvidarTopes } from "../ia/ia-cadena";
 import type { PurchasesService } from "./purchases.service";
-import { FotoFacturaService } from "./foto-factura.service";
+import { FotoFacturaService, PLAZO_TOTAL_MS } from "./foto-factura.service";
 
 // Todas las VISION_IA_* de la PC (apps/api/.env puede traer respaldos 3 a 10):
 // los tests arman sus propios modelos y al final se dejan como estaban.
@@ -20,6 +20,10 @@ const completado = (contenido: unknown) =>
     }),
     { status: 200, headers: { "Content-Type": "application/json" } },
   );
+
+it("contesta antes de que Netlify corte el pedido a los 26 s (SISTEMA-216)", () => {
+  expect(PLAZO_TOTAL_MS).toBeLessThan(26_000);
+});
 
 function servicio(responder: () => Response) {
   const purchases = {

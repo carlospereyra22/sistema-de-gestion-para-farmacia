@@ -23,6 +23,13 @@ export const RUTA_CAMBIOS_DE_PRECIOS =
 export const RUTA_FOTOS_PRODUCTO =
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/catalog\/(products\/[0-9a-f-]{36}\/fotos|modelos(\/[0-9a-f-]{36})?)$/i;
 
+/**
+ * Todo lo que manda la gestión con la sesión iniciada: hasta 1 MB (SISTEMA-216).
+ * Con los 100 KB de siempre, una compra de cientos de renglones o elegir miles de
+ * productos del catálogo daba error. Lo público sigue en 100 KB.
+ */
+export const RUTA_DE_LA_GESTION = /^\/api\/v1\/organizations\/[0-9a-f-]{36}\//i;
+
 /** Subir un sticker propio: PNG o WebP de hasta 150 KB en base64. */
 export const RUTA_STICKERS =
   /^\/api\/v1\/organizations\/[0-9a-f-]{36}\/mensajes\/stickers$/i;

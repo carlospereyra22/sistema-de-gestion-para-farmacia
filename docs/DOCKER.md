@@ -359,3 +359,11 @@ En WSL (x86_64, Docker 29, systemd, cgroup v2) armado como el servidor: usuario
 - nginx con dos copias; `ensayar-migraciones.sh` y `fiscal-runtime-status.cjs` en
   modo Docker.
 - `scripts/probar-sin-conexion.mjs` contra la API en contenedores.
+
+## Tamaño de los archivos (SISTEMA-216)
+
+La API acepta archivos de hasta 10 MB y nginx tiene que dejar pasar un poco más. `actualizar.sh` corre
+`deploy/docker/tope-de-archivos.sh <ambiente>` en cada publicación: pone `client_max_body_size 11m;` sólo en la dirección
+de ese ambiente, valida con `nginx -t` y, si no cierra, deja la configuración como estaba. Si falla, la publicación avisa
+y sigue. Se comprueba con `node deploy/ambientes/comprobar.cjs test|produccion`, renglón «Mandar fotos y archivos de
+varios MB». Al subir un tope en `main.ts`, subir también éste: lo exige `docker.test.cjs`.

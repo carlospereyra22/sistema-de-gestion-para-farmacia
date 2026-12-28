@@ -54,6 +54,19 @@ Variable, clave, cuenta, permiso de la base o servicio de internet:
    autorización del usuario y con **cuentas propias** (nunca las de test).
 5. La pantalla, sin eso, tiene que decir qué falta y no ofrecer un botón que no anda.
 
+## Lo que en la PC no se nota
+
+En test y en producción hay cosas en el medio que en la PC no están:
+
+- **nginx** corta los archivos grandes: su tope tiene que superar al de `main.ts`
+  (`deploy/docker/tope-de-archivos.sh`).
+- **Netlify** corta cada pedido a los 26 segundos: lo que tarda más contesta antes o sigue
+  en el worker.
+- Hay **dos copias de la API** y un worker: nada que importe queda sólo en la memoria.
+- El servidor está en **hora UTC**: correr las pruebas de fechas también con `TZ=UTC`.
+- La base rechaza operaciones que chocan: probar **dos a la vez**, no sólo de a una.
+- Internet real se corta y tarda: probar con demora y con la respuesta perdida.
+
 ## Al habilitar un módulo a una empresa
 
 El interruptor del panel no alcanza: correr el control en ese ambiente y mirar que la
