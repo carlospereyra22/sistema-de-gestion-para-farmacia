@@ -24,8 +24,9 @@ const producto = (n: number, extra: Partial<CatalogProduct> = {}) =>
   }) as unknown as CatalogProduct;
 
 const sinStock = () => 0;
+const INTERNO = { tipo: "interno" } as const;
 
-describe("etiquetas de códigos internos", () => {
+describe("etiquetas de varios productos", () => {
   beforeEach(() => vi.resetAllMocks());
 
   it("trae todas las páginas, sólo con código interno", async () => {
@@ -47,6 +48,7 @@ describe("etiquetas de códigos internos", () => {
       token: "t",
       organizationId: "o",
       branchId: "b",
+      tipo: "interno",
     });
     expect(total).toBe(120);
     expect(productos).toHaveLength(120);
@@ -74,6 +76,7 @@ describe("etiquetas de códigos internos", () => {
       token: "t",
       organizationId: "o",
       branchId: "b",
+      tipo: "interno",
       conStock: true,
     });
     expect(vi.mocked(buscarProductos).mock.calls[0]![3]).toEqual({
@@ -87,10 +90,12 @@ describe("etiquetas de códigos internos", () => {
     const catalogo = [producto(1), producto(2)];
     const unidades = (id: string) => (id === "2" ? 4 : 0);
     expect(
-      etiquetasDeLaPc(catalogo, unidades).productos.map((p) => p.conStock),
+      etiquetasDeLaPc(catalogo, unidades, INTERNO).productos.map(
+        (p) => p.conStock,
+      ),
     ).toEqual([false, true]);
     expect(
-      etiquetasDeLaPc(catalogo, unidades, { conStock: true }),
+      etiquetasDeLaPc(catalogo, unidades, { ...INTERNO, conStock: true }),
     ).toMatchObject({
       productos: [{ id: "2" }],
       total: 1,
@@ -109,6 +114,7 @@ describe("etiquetas de códigos internos", () => {
       token: "t",
       organizationId: "o",
       branchId: "b",
+      tipo: "interno",
       categoryId: "madre",
     });
     expect(vi.mocked(buscarProductos).mock.calls[0]![3]).toEqual({
@@ -128,7 +134,7 @@ describe("etiquetas de códigos internos", () => {
         producto(4, { category: null }),
       ],
       sinStock,
-      { categorias: new Set(["madre", "hija"]) },
+      { ...INTERNO, categorias: new Set(["madre", "hija"]) },
     );
     expect(productos.map((p) => p.id)).toEqual(["1", "2"]);
     expect(total).toBe(2);
@@ -143,6 +149,7 @@ describe("etiquetas de códigos internos", () => {
         producto(4, { barcodes: [{ code: "779" }] }),
       ],
       sinStock,
+      INTERNO,
     );
     expect(productos.map((p) => p.id)).toEqual(["1", "2"]);
   });
@@ -151,9 +158,90 @@ describe("etiquetas de códigos internos", () => {
     const { productos } = etiquetasDeLaPc(
       [producto(1, { name: "Óleo calcáreo" }), producto(2)],
       sinStock,
+      INTERNO,
     );
     expect(filtrarEtiquetas(productos, "calcareo oleo")).toHaveLength(1);
     expect(filtrarEtiquetas(productos, "pampers")).toHaveLength(2);
     expect(filtrarEtiquetas(productos, "sg000000000002")).toHaveLength(1);
+  });
+
+  it("con el código del envase pide y muestra ése, no el interno", async () => {
+    vi.mocked(buscarProductos).mockResolvedValue({
+      items: [
+        producto(1, {
+          barcodes: [
+            { code: "SG000000000001", kind: "INTERNAL", primary: true },
+            { code: "7790000000002", kind: "PACKAGE" },
+            { code: "7790000000001", kind: "PACKAGE", primary: true },
+          ],
+        } as never),
+        // Una eñe no se puede dibujar en barras: ni sale ni se cuenta.
+        producto(2, {
+          barcodes: [{ code: "PAÑAL-1", kind: "PACKAGE", primary: true }],
+        } as never),
+      ],
+      stock: [],
+      total: 2,
+      pagina: 1,
+      porPagina: 100,
+    });
+    const { productos, total } = await etiquetasDelServidor({
+      token: "t",
+      organizationId: "o",
+      branchId: "b",
+      tipo: "envase",
+      texto: "pañal",
+    });
+    expect(vi.mocked(buscarProductos).mock.calls[0]![3]).toEqual({
+      codigo: "package",
+      estado: "active",
+      texto: "pañal",
+    });
+    expect(productos.map(({ id, codigo }) => [id, codigo])).toEqual([
+      ["1", "7790000000001"],
+    ]);
+    expect(total).toBe(1);
+  });
+
+  it("un catálogo grande llega entero, en orden y hasta el máximo", async () => {
+    vi.mocked(buscarProductos).mockImplementation((_t, _o, _b, _f, pagina) =>
+      Promise.resolve({
+        items: Array.from({ length: 100 }, (_, i) =>
+          producto((pagina - 1) * 100 + i),
+        ),
+        stock: [],
+        total: 50_000,
+        pagina,
+        porPagina: 100,
+      }),
+    );
+    const { productos, total } = await etiquetasDelServidor({
+      token: "t",
+      organizationId: "o",
+      branchId: "b",
+      ...INTERNO,
+    });
+    expect(total).toBe(50_000);
+    expect(buscarProductos).toHaveBeenCalledTimes(20);
+    expect(productos.map(({ id }) => id)).toEqual(
+      Array.from({ length: 2000 }, (_, i) => String(i)),
+    );
+  });
+
+  it("sin conexión también salen los del envase, sin el equivalente", () => {
+    const { productos } = etiquetasDeLaPc(
+      [
+        producto(1),
+        producto(2, {
+          barcodes: [{ code: "7791111111111", kind: "EQUIVALENT" }],
+        } as never),
+        producto(3, {
+          barcodes: [{ code: "SG000000000003", kind: "INTERNAL" }],
+        } as never),
+      ],
+      sinStock,
+      { tipo: "envase", texto: "7790000000001" },
+    );
+    expect(productos.map(({ id }) => id)).toEqual(["1"]);
   });
 });

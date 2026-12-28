@@ -31,8 +31,11 @@ export type FiltrosProductos = {
   tipo?: "medicine" | "other";
   referencia?: "linked" | "unlinked";
   imagen?: "with" | "without";
-  /** `internal`: con código interno, para imprimir etiquetas (SISTEMA-184). */
-  codigo?: "with" | "without" | "internal";
+  /**
+   * Para imprimir etiquetas: `internal`, con código interno (SISTEMA-184);
+   * `package`, con el código de barras del envase (SISTEMA-214).
+   */
+  codigo?: "with" | "without" | "internal" | "package";
   /** Sólo medicamentos genéricos (Ventas). */
   generico?: boolean;
   /** Productos que entran en alguna oferta activa (condición ya armada). */
@@ -172,11 +175,15 @@ export function condicionesDeProducto(
       filtros.imagen === "with" ? conFoto : Prisma.sql`NOT ${conFoto}`,
     );
   }
-  if (filtros.codigo === "internal")
+  if (filtros.codigo === "internal" || filtros.codigo === "package") {
+    const clase =
+      filtros.codigo === "internal"
+        ? Prisma.sql`'INTERNAL'`
+        : Prisma.sql`'PACKAGE'`;
     condiciones.push(
-      Prisma.sql`EXISTS (SELECT 1 FROM "ProductBarcode" b WHERE b."productId" = p.id AND b.kind = 'INTERNAL')`,
+      Prisma.sql`EXISTS (SELECT 1 FROM "ProductBarcode" b WHERE b."productId" = p.id AND b.kind = ${clase})`,
     );
-  else if (filtros.codigo) {
+  } else if (filtros.codigo) {
     const conCodigo = Prisma.sql`EXISTS (SELECT 1 FROM "ProductBarcode" b WHERE b."productId" = p.id)`;
     condiciones.push(
       filtros.codigo === "with" ? conCodigo : Prisma.sql`NOT ${conCodigo}`,

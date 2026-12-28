@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Barcode, X } from "lucide-react";
+import { ElegirTipoDeCodigo } from "./elegir-tipo-de-codigo";
 import { EtiquetaDelProducto } from "./etiqueta-del-producto";
 import {
   productInternalBarcode,
@@ -8,6 +9,7 @@ import {
 } from "./lib/api";
 import { SinConexionError } from "./lib/api-fetch";
 import type { ProductoDeEtiqueta } from "./lib/barcode-labels";
+import type { TipoDeCodigo } from "./lib/etiquetas-internas";
 import {
   useDisenoDeEtiqueta,
   useNegocioDeEtiqueta,
@@ -29,6 +31,7 @@ export function ProductInternalBarcode({
   draftSaleUnit,
   datosGuardados,
   datosDelFormulario,
+  codigoDelEnvase,
   tieneCodigo = false,
   pending,
   propuesta,
@@ -43,7 +46,9 @@ export function ProductInternalBarcode({
   datosGuardados?: DatosDeEtiqueta;
   /** Lo mismo, como está escrito: vale mientras el código no se guardó. */
   datosDelFormulario?: DatosDeEtiqueta;
-  /** Ya se sabe que tiene código: se reserva el lugar de la etiqueta. */
+  /** El de barras del producto: se imprime con el mismo diseño (SISTEMA-214). */
+  codigoDelEnvase?: string;
+  /** Ya se sabe que tiene código interno: se reserva el lugar de la etiqueta. */
   tieneCodigo?: boolean;
   pending: boolean;
   /** El código ya generado y todavía sin guardar. */
@@ -53,6 +58,7 @@ export function ProductInternalBarcode({
   const [open, setOpen] = useState(false);
   const [data, setData] =
     useState<Awaited<ReturnType<typeof productInternalBarcode>>>();
+  const [tipo, setTipo] = useState<TipoDeCodigo>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -131,8 +137,18 @@ export function ProductInternalBarcode({
       if (current === generation.current) setBusy(false);
     }
   }
-  const guardado = data?.code ?? null;
-  const code = guardado ?? (pending ? propuesta?.code : undefined);
+  const interno = data?.code ?? null;
+  // Abre con el que tiene; si están los dos, con el interno.
+  const conElDelEnvase =
+    Boolean(codigoDelEnvase) &&
+    (tipo ?? (tieneCodigo || interno || pending ? "interno" : "envase")) ===
+      "envase";
+  const guardado = conElDelEnvase
+    ? Boolean(productId && data)
+    : interno !== null;
+  const code = conElDelEnvase
+    ? codigoDelEnvase
+    : (interno ?? (pending ? propuesta?.code : undefined));
   // Antes de guardar, la etiqueta sale con lo que se escribió en el formulario.
   const nombre = guardado ? data!.name : draftName.trim();
   const saleUnit = guardado ? data!.saleUnit : draftSaleUnit;
@@ -145,13 +161,14 @@ export function ProductInternalBarcode({
         type="button"
         onClick={() => {
           setOpen(true);
+          setTipo(undefined);
           setData(undefined);
           void load();
         }}
         className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-teal-700 hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
       >
         <Barcode size={17} />
-        {pending && propuesta ? propuesta.code : "Código interno"}
+        {pending && propuesta ? propuesta.code : "Códigos y etiquetas"}
       </button>
       <dialog
         ref={dialog}
@@ -169,7 +186,7 @@ export function ProductInternalBarcode({
         <header className="flex items-start justify-between gap-4">
           <div>
             <h2 id="barcode-title" className="text-lg font-semibold">
-              Código interno y etiquetas
+              Códigos y etiquetas
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {nombre || "Nuevo producto"} ·{" "}
@@ -186,10 +203,22 @@ export function ProductInternalBarcode({
             <X size={20} />
           </button>
         </header>
-        <p className="my-4 text-sm leading-relaxed text-slate-500">
-          Un código propio para escanear este producto, sin reemplazar el
-          original ni cambiar precios o stock.
-        </p>
+        {codigoDelEnvase && (
+          <div className="mt-4">
+            <ElegirTipoDeCodigo
+              valor={conElDelEnvase ? "envase" : "interno"}
+              onCambio={setTipo}
+            />
+          </div>
+        )}
+        {conElDelEnvase ? (
+          <div className="h-4" />
+        ) : (
+          <p className="my-4 text-sm leading-relaxed text-slate-500">
+            Un código propio para escanear este producto, sin reemplazar el
+            original ni cambiar precios o stock.
+          </p>
+        )}
         {error && (
           <p
             role="alert"
@@ -220,7 +249,7 @@ export function ProductInternalBarcode({
             Preparando código…
           </p>
         )}
-        {data && !code && (
+        {data && !code && !conElDelEnvase && (
           <div className="rounded-xl border border-dashed border-teal-200 bg-teal-50/50 p-5 text-center">
             <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white text-teal-700">
               <Barcode size={28} aria-hidden="true" />
@@ -248,9 +277,9 @@ export function ProductInternalBarcode({
             </button>
           </div>
         )}
-        {code && (
+        {code && (!conElDelEnvase || data || error) && (
           <>
-            {!guardado && (
+            {!guardado && !conElDelEnvase && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                 <p className="min-w-0 flex-1 basis-40">
                   Este código se guarda cuando guardás el producto. Si cancelás,
@@ -314,7 +343,9 @@ export function ProductInternalBarcode({
         <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-400">
           {guardado
             ? "Se usan los datos guardados. Si cambiaste el nombre, el precio u otro dato, guardá el producto antes de imprimir."
-            : "Podés cerrar esta ventana: el código queda en el formulario hasta que guardes o canceles el producto."}
+            : conElDelEnvase
+              ? "Sale con lo que escribiste en el formulario, todavía sin guardar."
+              : "Podés cerrar esta ventana: el código queda en el formulario hasta que guardes o canceles el producto."}
         </p>
       </dialog>
     </>

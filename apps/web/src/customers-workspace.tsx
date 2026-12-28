@@ -201,7 +201,7 @@ export function CustomersWorkspace({
     <>
       {editor && (
         <CustomerEditor
-          key={editor.customer?.id ?? "new"}
+          key={`editor:${editor.customer?.id ?? "nuevo"}`}
           customer={editor.customer}
           initialName={editor.inicial?.nombre}
           initialBilling={editor.inicial?.facturacion}

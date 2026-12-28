@@ -41,6 +41,7 @@ import { BotonChico, CampoTexto, Segmentos } from "./catalogo-diseno-piezas";
 import { FilaConLlave } from "./fila-con-llave";
 import { IconoLaboratorio } from "./icono-laboratorio";
 import {
+  BARRA_MINIMA,
   barraMasFina,
   laCintaTapa,
   medidasDeEtiqueta,
@@ -113,11 +114,9 @@ const A_LA_VISTA = 3;
 /** Lugar de cada diseño de la galería, en píxeles. */
 const MINIATURA = { ancho: 150, alto: 92 };
 const PX_POR_MM = 96 / 25.4;
-/** Milímetros de la barra más fina que se leen sin problema (0,25 con margen). */
-const BARRA_MINIMA = 0.245;
 
 /**
- * Configurar la etiqueta de códigos internos (SISTEMA-208, pedido del usuario):
+ * Configurar la etiqueta de los productos (SISTEMA-208, pedido del usuario):
  * qué datos lleva, en qué orden, con qué letra y qué medida, mirando cómo
  * queda. Vale para toda la empresa.
  */

@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import { Boton } from "./boton";
 import { FilaConLlave } from "./fila-con-llave";
 import {
+  BARRA_MINIMA,
+  barraMasFina,
   etiquetasDeProductosHtml,
   medidasDeEtiqueta,
   muestraDeEtiquetaHtml,
@@ -20,7 +22,7 @@ const PX_POR_MM = 96 / 25.4;
 
 /**
  * Vista previa e impresión de las etiquetas de un producto, con el diseño que
- * la empresa configuró en «Imprimir códigos internos» (SISTEMA-208).
+ * la empresa configuró en «Imprimir etiquetas» (SISTEMA-208).
  */
 export function EtiquetaDelProducto({
   producto,
@@ -88,6 +90,9 @@ export function EtiquetaDelProducto({
   const faltaPrecio =
     !Number(precioMinor) &&
     plantilla.bloques.some((b) => b.tipo === "precio" && b.visible);
+  // Un código largo ocupa más: en una etiqueta chica no se leería.
+  const barrasFinas =
+    (barraMasFina(tamano, plantilla, codigo) ?? BARRA_MINIMA) < BARRA_MINIMA;
   const hojas = valida ? Math.ceil(copias / cada) : 0;
   return (
     <>
@@ -108,12 +113,18 @@ export function EtiquetaDelProducto({
         </div>
         <p className="mt-3 text-center text-xs text-slate-500">
           Es el diseño de tu empresa. Se cambia en Productos → Imprimir →
-          Códigos internos → Configurar etiqueta.
+          Etiquetas → Configurar etiqueta.
         </p>
       </div>
       {faltaPrecio && (
         <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           El producto no tiene precio: la etiqueta sale sin él.
+        </p>
+      )}
+      {barrasFinas && (
+        <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Las barras salen muy finas y muchos lectores no las leen: usá una
+          etiqueta más ancha.
         </p>
       )}
       <div className="mb-4 rounded-xl border border-slate-200 px-3">

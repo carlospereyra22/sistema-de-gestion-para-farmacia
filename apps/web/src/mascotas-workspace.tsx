@@ -139,7 +139,7 @@ export function MascotasWorkspace({
     <div className="flex min-h-[calc(100dvh-120px)] flex-col gap-4">
       {abierta ? (
         <FichaDeMascotaVista
-          key={abierta}
+          key={`ficha:${abierta}`}
           {...sesion}
           id={abierta}
           empresa={empresa}

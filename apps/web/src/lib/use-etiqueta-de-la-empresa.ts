@@ -44,7 +44,7 @@ export function useNegocioDeEtiqueta(
   return useMemo(() => ({ nombre, ...documentos }), [nombre, documentos]);
 }
 
-/** El diseño guardado de la empresa, el mismo de «Imprimir códigos internos». */
+/** El diseño guardado de la empresa, el mismo de «Imprimir etiquetas». */
 export function useDisenoDeEtiqueta(
   token: string,
   organizationId: string,

@@ -8,7 +8,9 @@ import {
   type FiltrosDeProductos,
 } from "./lib/productos-api";
 import { ImprimirDeProductos } from "./imprimir-de-productos";
+import { codigoImprimible } from "./lib/barcode-labels";
 import {
+  codigoDelEnvase,
   etiquetasDeLaPc,
   etiquetasDelServidor,
 } from "./lib/etiquetas-internas";
@@ -2398,17 +2400,21 @@ export function Products({
             ramaDeCategoria={(id) =>
               categoryBranch(options?.categories ?? [], id)
             }
-            cargarEtiquetas={({ conStock, categoryId }) =>
+            cargarEtiquetas={({ tipo, texto, conStock, categoryId }) =>
               enServidor
                 ? etiquetasDelServidor({
                     token,
                     organizationId,
                     branchId,
+                    tipo,
+                    texto,
                     conStock,
                     categoryId,
                   })
                 : Promise.resolve(
                     etiquetasDeLaPc(products, stockForProduct, {
+                      tipo,
+                      texto,
                       conStock,
                       categorias: categoryId
                         ? categoryBranch(options?.categories ?? [], categoryId)
@@ -3145,6 +3151,13 @@ export function Products({
                                 editingProduct.prices[0]?.amountMinor ?? null,
                             }
                           }
+                          codigoDelEnvase={
+                            editingProduct
+                              ? codigoDelEnvase(editingProduct.barcodes)
+                              : codigoImprimible(barcode.trim())
+                                ? barcode.trim()
+                                : undefined
+                          }
                           tieneCodigo={editingProduct?.barcodes.some(
                             ({ code }) => /^SG\d{12}$/.test(code),
                           )}
@@ -3253,7 +3266,7 @@ export function Products({
                   {/* Siempre arriba y visible: aparecer sólo con Es medicamento
                     movía el resto del formulario. */}
                   <ProductFormSection
-                    key={retailLinkSearchRevision}
+                    key={`busqueda:${retailLinkSearchRevision}`}
                     title={
                       editingProduct?.externalReferenceName
                         ? "Cambiar vinculación"
@@ -4209,7 +4222,7 @@ export function Products({
                   )}
                   {conStockInicial && !conTalles && (
                     <ProductStockInicial
-                      key={editingProduct?.id ?? newFormRevision}
+                      key={`stock:${editingProduct?.id ?? newFormRevision}`}
                       {...(editingProduct
                         ? {
                             titulo: "Cargar stock",

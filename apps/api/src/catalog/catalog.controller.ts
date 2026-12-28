@@ -272,8 +272,8 @@ class BuscarProductosQuery extends CatalogBranchQuery {
   @IsOptional() @IsIn(["linked", "unlinked"]) referencia?:
     "linked" | "unlinked";
   @IsOptional() @IsIn(["with", "without"]) imagen?: "with" | "without";
-  @IsOptional() @IsIn(["with", "without", "internal"]) codigo?:
-    "with" | "without" | "internal";
+  @IsOptional() @IsIn(["with", "without", "internal", "package"]) codigo?:
+    "with" | "without" | "internal" | "package";
   @IsOptional()
   @Type(() => Number)
   @IsInt()

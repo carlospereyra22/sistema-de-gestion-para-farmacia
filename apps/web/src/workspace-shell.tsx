@@ -3413,7 +3413,7 @@ export function WorkspaceShell({
             ) : null}
             {ready && view === "Administración" ? (
               <Administration
-                key={administrationTab}
+                key={`administracion:${administrationTab}`}
                 token={accessToken!}
                 organizationId={organizationId!}
                 initialTab={administrationTab}

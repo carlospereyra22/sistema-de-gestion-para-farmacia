@@ -1,9 +1,12 @@
 import type { CatalogProduct } from "./api";
+import { codigoImprimible } from "./barcode-labels";
 import { buscarProductos } from "./productos-api";
 
-// Etiquetas de códigos internos de varios productos (SISTEMA-184). Con conexión
-// los pide el servidor (sólo los que tienen código interno); sin conexión salen
-// de lo guardado en la PC.
+// Etiquetas de varios productos (SISTEMA-184), con su código interno o con el
+// código de barras del envase (SISTEMA-214). Con conexión los pide el servidor
+// (sólo los que tienen ese código); sin conexión salen de lo guardado en la PC.
+
+export type TipoDeCodigo = "envase" | "interno";
 
 export type ProductoConEtiqueta = {
   id: string;
@@ -20,6 +23,9 @@ export type ProductoConEtiqueta = {
 };
 /** Lo que se achica desde la ventana. */
 export type FiltroDeEtiquetas = {
+  tipo: TipoDeCodigo;
+  /** Lo buscado, si en la lista no entraron todos. */
+  texto?: string;
   conStock: boolean;
   /** Vacío: todas. Incluye las subcategorías (SISTEMA-208). */
   categoryId: string;
@@ -33,14 +39,31 @@ export type CargaDeEtiquetas = {
 /** Los que se listan para elegir; no entran más en una impresión. */
 export const MAXIMO_DE_PRODUCTOS = 2000;
 const POR_PAGINA = 100;
+/** Páginas que se piden juntas: de a una, un catálogo grande tardaba. */
+const JUNTAS = 4;
+
+/** El código de barras del envase: el principal, si se puede imprimir. */
+export const codigoDelEnvase = (
+  codigos: CatalogProduct["barcodes"] | undefined,
+) => {
+  const propios = (codigos ?? []).filter(
+    ({ kind, code }) =>
+      kind !== "INTERNAL" && kind !== "EQUIVALENT" && codigoImprimible(code),
+  );
+  return (propios.find(({ primary }) => primary) ?? propios[0])?.code;
+};
 
 export function productoConEtiqueta(
   producto: CatalogProduct,
   unidades: number,
+  tipo: TipoDeCodigo,
 ): ProductoConEtiqueta | undefined {
-  const codigo = producto.barcodes.find(
-    ({ kind, code }) => kind === "INTERNAL" && /^SG\d{12}$/.test(code),
-  )?.code;
+  const codigo =
+    tipo === "envase"
+      ? codigoDelEnvase(producto.barcodes)
+      : producto.barcodes.find(
+          ({ kind, code }) => kind === "INTERNAL" && /^SG\d{12}$/.test(code),
+        )?.code;
   if (!codigo) return undefined;
   return {
     id: producto.id,
@@ -60,29 +83,34 @@ export function productoConEtiqueta(
 const conEtiqueta = (
   productos: readonly CatalogProduct[],
   unidadesDe: (id: string) => number,
+  tipo: TipoDeCodigo,
 ) =>
   productos.flatMap(
-    (producto) => productoConEtiqueta(producto, unidadesDe(producto.id)) ?? [],
+    (producto) =>
+      productoConEtiqueta(producto, unidadesDe(producto.id), tipo) ?? [],
   );
 
 export async function etiquetasDelServidor(opciones: {
   token: string;
   organizationId: string;
   branchId: string;
+  tipo: TipoDeCodigo;
+  /** Nombre, marca o código: lo busca la base en todo el catálogo. */
+  texto?: string;
   /** Sólo los que tienen stock: los filtra la base. */
   conStock?: boolean;
   /** La categoría y las que tiene adentro: también las filtra la base. */
   categoryId?: string;
 }): Promise<CargaDeEtiquetas> {
-  const productos: ProductoConEtiqueta[] = [];
-  for (let pagina = 1; ; pagina++) {
+  const traer = async (pagina: number) => {
     const { items, stock, total } = await buscarProductos(
       opciones.token,
       opciones.organizationId,
       opciones.branchId,
       {
-        codigo: "internal",
+        codigo: opciones.tipo === "envase" ? "package" : "internal",
         estado: "active",
+        ...(opciones.texto ? { texto: opciones.texto } : {}),
         ...(opciones.conStock ? { stock: "available" as const } : {}),
         ...(opciones.categoryId ? { categoryId: opciones.categoryId } : {}),
       },
@@ -90,29 +118,51 @@ export async function etiquetasDelServidor(opciones: {
       POR_PAGINA,
     );
     const fisico = new Map(stock.map((s) => [s.productId, s.fisico]));
-    productos.push(...conEtiqueta(items, (id) => fisico.get(id) ?? 0));
-    const pedidos = pagina * POR_PAGINA;
-    if (
-      items.length < POR_PAGINA ||
-      pedidos >= total ||
-      pedidos >= MAXIMO_DE_PRODUCTOS
-    )
-      return { productos, total };
-  }
+    const listos = conEtiqueta(
+      items,
+      (id) => fisico.get(id) ?? 0,
+      opciones.tipo,
+    );
+    return { listos, afuera: items.length - listos.length, total };
+  };
+  const primera = await traer(1);
+  const paginas = Math.ceil(
+    Math.min(primera.total, MAXIMO_DE_PRODUCTOS) / POR_PAGINA,
+  );
+  const todas = [primera];
+  for (let desde = 2; desde <= paginas; desde += JUNTAS)
+    todas.push(
+      ...(await Promise.all(
+        Array.from({ length: Math.min(JUNTAS, paginas - desde + 1) }, (_, i) =>
+          traer(desde + i),
+        ),
+      )),
+    );
+  return {
+    productos: todas.flatMap(({ listos }) => listos),
+    // Los que tienen un código que no se puede dibujar no cuentan.
+    total: todas.reduce((n, { afuera }) => n - afuera, primera.total),
+  };
 }
 
 export function etiquetasDeLaPc(
   catalogo: readonly CatalogProduct[],
   unidadesDe: (id: string) => number,
   filtro: {
+    tipo: TipoDeCodigo;
+    texto?: string;
     conStock?: boolean;
     /** La categoría elegida y las que tiene adentro. */
     categorias?: ReadonlySet<string>;
-  } = {},
+  },
 ): CargaDeEtiquetas {
-  const todos = conEtiqueta(
-    catalogo.filter(({ active }) => active),
-    unidadesDe,
+  const todos = filtrarEtiquetas(
+    conEtiqueta(
+      catalogo.filter(({ active }) => active),
+      unidadesDe,
+      filtro.tipo,
+    ),
+    filtro.texto ?? "",
   )
     .filter(
       (p) =>
