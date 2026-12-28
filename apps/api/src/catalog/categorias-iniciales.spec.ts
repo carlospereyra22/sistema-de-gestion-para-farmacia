@@ -7,6 +7,7 @@ import {
 import type { PrismaService } from "../prisma/prisma.service";
 import { CatalogService } from "./catalog.service";
 import {
+  CATEGORIAS_DE_COMERCIO,
   CATEGORIAS_DE_FARMACIA,
   CATEGORIAS_DE_PANALERA,
   CATEGORIAS_DE_OPTICA,
@@ -139,6 +140,31 @@ describe("categorías iniciales por rubro (SISTEMA-189)", () => {
     const { catalogo } = servicio("OPTICA", []);
     const { categories } = await catalogo.ensureDefaultCategories("u", "o");
     expect(categories.map((c) => c.name)).toEqual(nombres);
+  });
+
+  it("un comercio general arranca con las suyas, sin nada de farmacia (SISTEMA-215)", async () => {
+    const suyas = CATEGORIAS_DE_COMERCIO.flatMap((c) => [
+      c,
+      ...(c.subcategorias ?? []),
+    ]);
+    const nombres = suyas.map((c) => c.name);
+    expect(new Set(nombres).size).toBe(nombres.length);
+    expect(nombres.join()).not.toMatch(/medicament|dermo|suplement/i);
+    for (const { icon, color } of suyas) {
+      expect(CATEGORY_ICONS).toContain(icon);
+      expect(CATEGORY_COLORS).toContain(color);
+    }
+    const nuevo = servicio("COMERCIO", []);
+    const { categories } = await nuevo.catalogo.ensureDefaultCategories(
+      "u",
+      "o",
+    );
+    expect(categories.map((c) => c.name)).toEqual(nombres);
+    // El que ya existía con las de farmacia sin usar cambia solo: se archivan.
+    const viejo = servicio("COMERCIO", deFarmacia());
+    await viejo.catalogo.ensureDefaultCategories("u", "o");
+    expect(viejo.creadas.map((c) => c.name)).toEqual(nombres);
+    expect(viejo.tx.category.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it("pocas principales: lo parecido va como subcategoría (SISTEMA-194)", () => {

@@ -129,6 +129,31 @@ export const CATEGORIAS_DE_OPTICA: readonly CategoriaInicial[] = [
   },
 ];
 
+/**
+ * Un comercio general (SISTEMA-215): salía con las de farmacia, Medicamentos
+ * incluida. Las de un negocio de barrio, con lo parecido adentro.
+ */
+export const CATEGORIAS_DE_COMERCIO: readonly CategoriaInicial[] = [
+  {
+    name: "Alimentos",
+    icon: "bag",
+    color: "orange",
+    subcategorias: [
+      { name: "Almacén", icon: "box", color: "amber" },
+      { name: "Golosinas y snacks", icon: "heart", color: "rose" },
+      { name: "Lácteos y frescos", icon: "leaf", color: "lime" },
+    ],
+  },
+  { name: "Bebidas", icon: "bottle", color: "blue" },
+  { name: "Limpieza", icon: "spray", color: "cyan" },
+  { name: "Perfumería e higiene", icon: "drops", color: "fuchsia" },
+  { name: "Bazar y hogar", icon: "box", color: "brown" },
+  { name: "Ropa y calzado", icon: "bag", color: "violet" },
+  { name: "Librería y juguetes", icon: "scissors", color: "yellow" },
+  { name: "Tecnología", icon: "sparkles", color: "indigo" },
+  { name: "Varios", icon: "tag", color: "slate" },
+];
+
 /** Las doce sueltas con las que salieron las pañaleras antes de SISTEMA-194. */
 const PANALERA_SIN_AGRUPAR = [
   "Pañales",
@@ -187,7 +212,9 @@ export const categoriasIniciales = (
       ? CATEGORIAS_DE_VETERINARIA
       : rubro === "OPTICA"
         ? CATEGORIAS_DE_OPTICA
-        : CATEGORIAS_DE_FARMACIA.map((name) => ({ name }));
+        : rubro === "COMERCIO"
+          ? CATEGORIAS_DE_COMERCIO
+          : CATEGORIAS_DE_FARMACIA.map((name) => ({ name }));
 
 export type CategoriaExistente = {
   name: string;
