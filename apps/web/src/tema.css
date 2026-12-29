@@ -15,6 +15,9 @@
   /* Fondo de la aplicación y velo detrás de los diálogos. */
   --color-fondo: #f4f8fa;
   --color-velo: #020617;
+  /* Blanco en los dos temas (`white` en oscuro es la tarjeta): perillas de las
+     llaves y brillos sobre un relleno de color (`bg-blanco/15`). */
+  --color-blanco: #ffffff;
 
   /* Marca: verde azulado de botones, montos y estados activos. */
   --color-marca-985: #f5fcfa;
@@ -119,60 +122,46 @@
 
 :root.dark {
   color-scheme: dark;
+  /* Marco de la aplicación (menú, barra de arriba): un paso más oscuro que el
+     fondo, así lo que se trabaja queda adelante. Es neutro con cualquier paleta:
+     el color de la farmacia va en los acentos, no en las superficies. */
+  --marco: oklch(18.4% 0.021 252);
+  --marco-borde: oklch(29% 0.022 252);
+  /* Los degradés de marca llevan letra blanca: usan los rellenos. */
+  --color-degrade-1: var(--background-color-teal-700);
+  --color-degrade-2: var(--background-color-teal-800);
+  --color-degrade-3: var(--background-color-teal-900);
 }
 
-/* El fondo de la app es el más oscuro en cualquier ancho de pantalla. */
+/* El fondo de la app, igual en cualquier ancho de pantalla. */
+:root.dark,
 :root.dark body {
   background: var(--color-fondo);
 }
 
-/*
- * Encabezado y barra lateral con el verde azulado de la marca: le dan
- * identidad al modo oscuro y separan la navegación del contenido. Los tonos
- * son variables de la familia marca: con la paleta de la farmacia (SISTEMA-124)
- * toman su color.
- */
-:root.dark {
-  --color-marca-oscuro-1: oklch(27% 0.05 194);
-  --color-marca-oscuro-2: oklch(25.5% 0.034 226);
-  --color-marca-oscuro-3: oklch(25.5% 0.034 232);
-  --color-marca-oscuro-4: oklch(26.5% 0.05 192);
-  --color-marca-oscuro-5: oklch(23% 0.034 228);
-  --color-marca-oscuro-borde: oklch(35% 0.045 204);
-  --color-marca-oscuro-activo-borde: oklch(52% 0.1 182 / 55%);
-  --color-marca-oscuro-activo-1: oklch(42% 0.09 182 / 55%);
-  --color-marca-oscuro-activo-2: oklch(36% 0.07 190 / 30%);
-  --color-marca-oscuro-activo-texto: oklch(90% 0.07 180);
-  --color-marca-oscuro-activo-barra: oklch(78% 0.13 180);
+:root.dark :is(.workspace-header, .workspace-navigation) {
+  background: var(--marco);
+  border-color: var(--marco-borde);
 }
-:root.dark .workspace-header {
-  background: linear-gradient(
-    90deg,
-    var(--color-marca-oscuro-1),
-    var(--color-marca-oscuro-2) 45%,
-    var(--color-marca-oscuro-3)
-  );
-  border-color: var(--color-marca-oscuro-borde);
+:root.dark
+  :is(.workspace-header-brand, .workspace-header .sidebar-toggle-marca) {
+  background-color: var(--marco);
+  border-color: var(--marco-borde);
 }
-:root.dark .workspace-navigation {
-  background: linear-gradient(
-    180deg,
-    var(--color-marca-oscuro-4),
-    var(--color-marca-oscuro-5) 70%
-  );
-  border-color: var(--color-marca-oscuro-borde);
-}
+/* Donde estoy: un tinte de la marca con su barra; el resto del menú, en gris. */
 :root.dark .workspace-navigation [aria-current="page"] {
-  border-color: var(--color-marca-oscuro-activo-borde);
-  background: linear-gradient(
-    90deg,
-    var(--color-marca-oscuro-activo-1),
-    var(--color-marca-oscuro-activo-2)
-  );
-  color: var(--color-marca-oscuro-activo-texto);
-  box-shadow:
-    inset 3px 0 0 var(--color-marca-oscuro-activo-barra),
-    0 4px 14px oklch(10% 0.03 200 / 35%);
+  border-color: transparent;
+  background: var(--color-marca-970);
+  color: var(--color-marca-422);
+  box-shadow: inset 3px 0 0 var(--color-marca-600);
+}
+
+/* Un borde sin color toma el de la letra, que en oscuro es casi blanco. En la
+   capa base: el que elige su color, lo conserva. */
+@layer base {
+  :root.dark :where(*, ::before, ::after) {
+    border-color: var(--color-slate-200);
+  }
 }
 
 /* El anillo de foco se separa del control con el color de la superficie. */
@@ -182,9 +171,41 @@
   }
 }
 
-/* Las sombras sobre fondo oscuro necesitan más intensidad para notarse. */
+/*
+ * Relieve: en oscuro una sombra casi no se nota, así que cada tarjeta lleva un
+ * filo de luz arriba. Lo que flota (listas, menús, ventanas) sí tiene sombra
+ * profunda, que lo despega de lo de atrás.
+ */
 :root.dark [class~="border"][class~="bg-white"] {
-  box-shadow: 0 1px 2px rgb(0 0 0 / 22%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 3%),
+    0 1px 2px rgb(0 0 0 / 24%);
+}
+:root.dark
+  :is(
+    [class~="absolute"],
+    [class~="fixed"]
+  )[class~="border"][class~="bg-white"],
+:root.dark dialog[open] {
+  border-color: var(--color-slate-300);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 4%),
+    0 20px 48px -12px rgb(0 0 0 / 70%);
+}
+
+/* Un botón lleno cuyo borde es de su mismo color: los rellenos y los bordes no
+   comparten tono en oscuro, y quedaba con un marco claro alrededor. */
+:root.dark [class~="border-teal-600"][class~="bg-teal-600"],
+:root.dark [class~="border-teal-700"][class~="bg-teal-700"],
+:root.dark [class~="border-marca-535"][class~="bg-marca-535"],
+:root.dark [class~="border-slate-800"][class~="bg-slate-800"] {
+  border-color: transparent;
+}
+
+/* Barras de desplazamiento: grises y sin carril, que no compitan con los datos. */
+:root.dark,
+:root.dark * {
+  scrollbar-color: var(--color-slate-300) transparent;
 }
 
 /* Al cambiar de tema, todo cambia junto (sin botones que se animan aparte). */

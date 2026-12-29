@@ -51,8 +51,8 @@ principal o tocar Sugerir de nuevo.
 
 `packages/tema` (`@gestion/tema`). Los colores de la gestión y del catálogo salen
 de variables CSS (por el modo oscuro, ver `MODO_OSCURO.md`). Con paleta, se pisan
-las de la familia de marca (`--color-teal-*` y `--color-marca-*`, incluidos los
-degradés del modo oscuro `--color-marca-oscuro-*`) con `teñirDeMarca`:
+las de la familia de marca (`--color-teal-*`, `--color-marca-*` y sus rellenos
+`--background-color-*`) con `teñirDeMarca`:
 
 - **El principal se ve tal cual** (pedido del usuario, 28/11/2026: con un azul marino
   los botones salían azul mediano). `teal-700`, el color de los botones y del menú
@@ -60,8 +60,10 @@ degradés del modo oscuro `--color-marca-oscuro-*`) con `teñirDeMarca`:
   se acomoda alrededor: lo más oscuro se escala hacia abajo y lo más claro se reparte
   entre el principal y el blanco, así los fondos suaves siguen claros y el orden se
   mantiene.
-- En modo oscuro se conserva la luminosidad de cada pieza (ahí los botones son
-  claros) y sólo cambian el tono y la saturación. Se recalcula al cambiar de tema.
+- En modo oscuro los textos y los fondos suaves conservan su luminosidad y toman el
+  tono de la empresa. Los rellenos (botones, ítems elegidos, degradés) se acercan al
+  principal, dentro de un rango en el que la letra blanca se lee (SISTEMA-223). Se
+  recalcula al cambiar de tema.
 - Los colores de estado (verde de cobrado o completado, ámbar, rojo) no cambian. Un
   verde usado como decoración de marca tiene que ir con `teal`, no con `emerald`.
 - Dibujos (la ilustración de Inicio): los colores van con `style` y variables de la

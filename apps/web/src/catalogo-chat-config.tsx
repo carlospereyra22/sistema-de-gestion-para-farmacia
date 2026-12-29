@@ -282,7 +282,7 @@ function Switch({
       className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${activo ? "bg-teal-600" : "bg-slate-300"}`}
     >
       <span
-        className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${activo ? "left-[22px]" : "left-0.5"}`}
+        className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${activo ? "left-[22px]" : "left-0.5"}`}
       />
     </button>
   );

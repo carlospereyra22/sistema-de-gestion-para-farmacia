@@ -953,7 +953,7 @@ export function CustomerAccounts({
                           className={`relative h-7 w-12 shrink-0 rounded-full border-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 disabled:opacity-50 ${enabled ? "bg-teal-600" : "bg-slate-300"}`}
                         >
                           <span
-                            className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${enabled ? "left-6" : "left-1"}`}
+                            className={`absolute top-1 h-5 w-5 rounded-full bg-blanco shadow-sm transition-all ${enabled ? "left-6" : "left-1"}`}
                           />
                         </button>
                       </div>
@@ -1000,7 +1000,7 @@ export function CustomerAccounts({
                           className={`relative h-7 w-12 shrink-0 rounded-full border-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 disabled:opacity-50 ${allowOverdue ? "bg-teal-600" : "bg-slate-300"}`}
                         >
                           <span
-                            className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${allowOverdue ? "left-6" : "left-1"}`}
+                            className={`absolute top-1 h-5 w-5 rounded-full bg-blanco shadow-sm transition-all ${allowOverdue ? "left-6" : "left-1"}`}
                           />
                         </button>
                       </div>

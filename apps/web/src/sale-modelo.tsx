@@ -60,7 +60,7 @@ export function SaleModeloDetail({
           className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] bg-teal-700 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
         >
           <Shirt size={16} /> Elegir talle
-          <kbd className="@max-[31rem]/detalle:hidden rounded border border-white/60 px-1 text-[10px] font-medium">
+          <kbd className="@max-[31rem]/detalle:hidden rounded border border-blanco/60 px-1 text-[10px] font-medium">
             Enter
           </kbd>
         </button>

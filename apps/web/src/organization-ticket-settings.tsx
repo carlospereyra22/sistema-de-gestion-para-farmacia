@@ -338,7 +338,7 @@ export function OrganizationTicketSettings({
                   : "Una venta de ejemplo con tus datos. Los cambios se ven antes de guardar."}
               </p>
               {variant === "general" ? (
-                <div className="rounded-lg border border-slate-200 bg-white px-5 py-7 text-center text-black shadow-sm">
+                <div className="tema-claro rounded-lg border border-slate-200 bg-white px-5 py-7 text-center text-black shadow-sm">
                   <img
                     src={logoPreview(data.logoRaster)}
                     alt="Logo"

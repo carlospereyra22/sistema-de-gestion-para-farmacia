@@ -138,7 +138,7 @@ function Pestana({
               opcion.contador.nuevo
                 ? "bg-amber-100 text-amber-800"
                 : activa
-                  ? "bg-white/20"
+                  ? "bg-blanco/20"
                   : "bg-slate-100 text-slate-600"
             }`}
           >

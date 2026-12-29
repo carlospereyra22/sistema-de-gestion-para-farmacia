@@ -280,8 +280,8 @@ html {
   color: var(--color-slate-500);
 }
 .cash-movement-toggle button[aria-pressed="true"] {
-  background: var(--color-marca-571);
-  color: var(--color-white);
+  background: var(--background-color-marca-571);
+  color: var(--text-color-white);
   border-radius: 7px;
 }
 .cash-movement-toggle button:last-child[aria-pressed="true"] {
@@ -1448,14 +1448,14 @@ textarea:focus {
 }
 
 [class*="bg-teal-700"] {
-  background-color: var(--color-marca-535);
+  background-color: var(--background-color-marca-535);
   border-radius: 0.65rem;
   box-shadow: 0 1px 2px
     color-mix(in oklab, var(--color-marca-535) 18%, transparent);
 }
 
 [class*="bg-teal-700"]:hover:not(:disabled) {
-  background-color: var(--color-marca-474);
+  background-color: var(--background-color-marca-474);
   box-shadow: 0 4px 12px
     color-mix(in oklab, var(--color-marca-535) 20%, transparent);
 }

@@ -161,7 +161,7 @@ export function PlatformGestion({
                 }`}
               >
                 <span
-                  className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${
+                  className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${
                     prendido ? "left-[22px]" : "left-0.5"
                   }`}
                 />

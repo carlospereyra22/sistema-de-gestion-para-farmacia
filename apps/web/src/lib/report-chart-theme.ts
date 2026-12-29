@@ -61,12 +61,12 @@ export const reportInk = "#334155";
 
 /** Mismo orden que `reportPalette`: la serie principal es la más visible. */
 const paletaOscura = [
-  "#3fd0b8",
-  "#6cc4a6",
-  "#3c9e8e",
-  "#2d7d71",
-  "#2a5f59",
-  "#7d8ca0",
+  "#47c5b6",
+  "#30a093",
+  "#24857c",
+  "#1a6862",
+  "#1a4e4b",
+  "#717b87",
 ] as const;
 
 /** Color claro -> su par en modo oscuro (series, ejes, textos y tooltip). */
@@ -74,7 +74,7 @@ const coloresOscuros: Record<string, string> = {
   ...Object.fromEntries(
     reportPalette.map((color, indice) => [color, paletaOscura[indice]]),
   ),
-  [reportComparisonColor]: "#6d7c8f",
+  [reportComparisonColor]: "#8b95a2",
   "#1f6f6b": "#3fb3aa",
   "#2f55a4": "#6f93e0",
   "#c8641b": "#e8904e",
@@ -87,16 +87,19 @@ const coloresOscuros: Record<string, string> = {
   "#4b4fa8": "#8589dc",
   "#b23a48": "#e07482",
 
-  "#066b60": "#62e3cc",
-  "#8fd3c3": "#2a5f59",
-  "#334155": "#c3ccd7",
-  "#475569": "#a9b5c3",
-  "#64748b": "#8f9cad",
-  "#0f172a": "#e5eaf0",
-  "#dce7ef": "#2c3741",
-  "#edf2f7": "#222b33",
-  "#ffffff": "#1a2228",
+  "#066b60": "#6ad6c8",
+  "#8fd3c3": "#1a6862",
+  "#334155": "#c8d3e0",
+  "#475569": "#b5c0cd",
+  "#64748b": "#9ca6b3",
+  "#0f172a": "#e7eff9",
+  "#dce7ef": "#3a434e",
+  "#edf2f7": "#28313b",
+  "#ffffff": "#1a222c",
 };
+
+/** El globito flota sobre la tarjeta: en oscuro va un paso más claro que ella. */
+const GLOBITO_OSCURO = "#262f39";
 
 /**
  * La letra del sistema, escrita entera: ECharts mide los textos en un canvas, y
@@ -136,9 +139,11 @@ export function colorDeGrafico(color: string, tema: Tema) {
 }
 
 export const reportChartTheme = temaDeGrafico((color) => color);
-export const reportChartThemeOscuro = temaDeGrafico((color) =>
-  colorDeGrafico(color, "oscuro"),
-);
+const oscuro = temaDeGrafico((color) => colorDeGrafico(color, "oscuro"));
+export const reportChartThemeOscuro = {
+  ...oscuro,
+  tooltip: { ...oscuro.tooltip, backgroundColor: GLOBITO_OSCURO },
+};
 
 /**
  * Copia de la opción con los colores conocidos pasados al tema. Sólo recorre
@@ -177,7 +182,7 @@ export function coloresConPaleta(
   const paraTema = (hex: string) => {
     if (tema === "claro") return hex;
     const c = hexAOklch(hex);
-    return oklchAHex(enGama({ ...c, l: Math.max(c.l, 0.72) }));
+    return oklchAHex(enGama({ ...c, l: Math.max(c.l, 0.66) }));
   };
   const mapa: Record<string, string> = {};
   for (const hex of reportPalette.slice(0, -1)) {
