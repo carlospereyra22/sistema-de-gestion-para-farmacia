@@ -206,12 +206,50 @@
     padding: 3px;
   }
 }
-/* En el celular la marca es sólo el botón del menú: deja ver la barra. */
+/* La marca (logo y nombre): el color de la empresa, profundo y con letra
+   blanca. Se oscurece con negro y no con el azul, para que no cambie de tono.
+   En el celular es sólo el botón del menú: deja ver la barra. */
 @media (min-width: 768px) {
+  :root.dark .workspace-header-brand {
+    --marca-clara: color-mix(
+      in oklab,
+      var(--background-color-teal-700) 88%,
+      black
+    );
+    --marca-honda: color-mix(
+      in oklab,
+      var(--background-color-teal-700) 70%,
+      black
+    );
+    border-color: var(--marca-clara);
+    background: linear-gradient(120deg, var(--marca-clara), var(--marca-honda));
+  }
+  :root.dark .workspace-header-brand .workspace-brand-text > p {
+    color: white;
+  }
+  :root.dark .workspace-header-brand .workspace-brand-text > p + p {
+    color: rgb(255 255 255 / 82%);
+  }
+  :root.dark .workspace-header-brand .sidebar-toggle-marca {
+    color: rgb(255 255 255 / 86%);
+  }
+  :root.dark .workspace-header-brand .sidebar-toggle-marca:hover {
+    background-color: rgb(255 255 255 / 14%);
+    color: white;
+  }
+  /* Cerrado, el botón aparece sobre el logo: lo tapa entero. */
   :root.dark
-    :is(.workspace-header-brand, .workspace-header .sidebar-toggle-marca) {
-    background-color: var(--marco);
-    border-color: var(--marco-borde);
+    .workspace-header[data-sidebar="collapsed"]
+    .workspace-header-brand
+    .sidebar-toggle-marca {
+    background-color: var(--marca-honda);
+  }
+  :root.dark
+    .workspace-header
+    .workspace-header-brand
+    > span[class~="bg-white"] {
+    --color-white: rgb(255 255 255 / 16%);
+    border-color: rgb(255 255 255 / 24%);
   }
 }
 /*
@@ -345,7 +383,7 @@
   border-color: color-mix(in oklab, var(--matiz) 24%, var(--color-slate-200));
   background-image: radial-gradient(
     120% 150% at 0% 0%,
-    color-mix(in oklab, var(--matiz) 17%, transparent),
+    color-mix(in oklab, var(--luz-color, var(--matiz)) 17%, transparent),
     transparent 62%
   );
 }
@@ -361,15 +399,47 @@
   color: var(--matiz);
 }
 
+/* Encabezado de una tabla (y el del carrito): una franja con el color del módulo,
+   su línea abajo y la letra clara. Opaca: en las listas largas queda fija y las
+   filas pasan por detrás. */
+:root.dark
+  :is(.workspace-content, dialog)
+  :is(thead, .sales-cart-titulos):not(.tema-claro *) {
+  --titulo: var(--luz-color, var(--matiz));
+  --titulo-linea: inset 0 -1px 0
+    color-mix(in oklab, var(--titulo) 46%, var(--color-white));
+  color: color-mix(in oklab, var(--titulo) 30%, var(--color-slate-800));
+}
+:root.dark
+  :is(.workspace-content, dialog)
+  :is(thead[class*="bg-"], .cash-workspace thead, .sales-cart-titulos):not(
+    .tema-claro *
+  ) {
+  background: color-mix(in oklab, var(--titulo) 17%, var(--color-white));
+}
+:root.dark
+  :is(.workspace-content, dialog)
+  :is(thead[class*="bg-"], .cash-workspace thead):not(.tema-claro *)
+  th {
+  background: transparent;
+  color: inherit;
+  box-shadow: var(--titulo-linea);
+}
+:root.dark .workspace-content .sales-cart-titulos {
+  border-color: transparent;
+  box-shadow: var(--titulo-linea);
+}
+
 /* La caja abierta y el cierre: la misma luz de los indicadores, sin degradé. */
 :root.dark .cash-bar,
 :root.dark .cash-close {
   --matiz: var(--color-marca-535);
+  --luz-color: var(--matiz);
   border-color: color-mix(in oklab, var(--matiz) 24%, var(--color-slate-200));
   background:
     radial-gradient(
         110% 180% at 0% 0%,
-        color-mix(in oklab, var(--matiz) 17%, transparent),
+        color-mix(in oklab, var(--luz-color) 17%, transparent),
         transparent 62%
       )
       no-repeat,
@@ -377,6 +447,7 @@
 }
 :root.dark .cash-close {
   --matiz: var(--color-amber-600);
+  --luz-color: color-mix(in oklab, var(--matiz) 28%, var(--color-fuchsia-600));
 }
 :root.dark .cash-metric.is-main {
   background-color: var(--color-white);
