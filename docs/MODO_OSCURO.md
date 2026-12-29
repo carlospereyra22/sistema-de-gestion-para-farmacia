@@ -34,9 +34,9 @@ static`), variante `dark:` de Tailwind y ajustes del modo oscuro.
 El generador calcula cada par en OKLCH. Conserva el tono y elige la luminosidad
 según para qué se usa el color. Las tablas están al principio del script:
 
-- **Superficies**: azul noche. De más oscuro a más claro: marco (menú y barra de
-  arriba), `fondo`, `white` (tarjetas y diálogos). Los bordes son finos y apenas más
-  claros que la tarjeta.
+- **Superficies**: azul noche. De más oscuro a más claro: `fondo` y `white` (tarjetas
+  y diálogos). Los bordes son finos y apenas más claros que la tarjeta. El marco (menú
+  y barra de arriba) va aparte: ver abajo.
 - **Tintes** (tonos 50 a 300): la tarjeta aclarada con algo del color. Así verde,
   ámbar, rojo y celeste se distinguen sin ensuciarse.
 - **Textos e íconos** (`text-*`, tonos 300 en adelante): claros y con la saturación
@@ -54,8 +54,13 @@ Tres nombres son a mano: `fondo`, `velo` (detrás de los diálogos y letra sobre
 ámbar, siempre oscuro) y `blanco` (siempre blanco: perillas de los interruptores y
 transparencias sobre un relleno).
 
-El menú y la barra de arriba son lisos. El ítem activo (`aria-current="page"`) lleva
-un tinte del color de su módulo y una barra de acento.
+El **marco** (menú y barra de arriba) es azul noche, más claro y con más color que el
+fondo: nunca casi negro (pedido de Carlos, 29/12/2026). Variables `--marco`,
+`--marco-hondo` (hacia abajo del menú), `--marco-borde` y `--marco-elevado` (logo y
+botones de la barra). Detrás del título hay una luz del color del módulo y su ícono va
+en un recuadro (desde 1024 px). Los colores cálidos sobre ese azul dan marrón: usar
+`--luz-color`, que los lleva a ciruela. El ítem activo (`aria-current="page"`) lleva un
+tinte del color de su módulo y una barra de acento; al pasar el mouse se ve un anticipo.
 
 Los campos quedan **hundidos** (`--hundido`, más oscuros que la tarjeta) y los botones
 de apoyo **elevados** (`--elevado`, más claros). `src/tema.css` lo hace solo, cambiando

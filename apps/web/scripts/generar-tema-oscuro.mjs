@@ -40,7 +40,7 @@ const TARJETA = superficie(0.24);
 const fijos = {
   white: TARJETA,
   // Fondo de la aplicación, más oscuro que las tarjetas para que se despeguen.
-  fondo: superficie(0.185),
+  fondo: superficie(0.198),
   // Velo detrás de los diálogos: siempre oscuro.
   velo: { L: 0.09, C: 0.02, H: 265 },
   // Blanco de verdad: perillas y brillos sobre un relleno.

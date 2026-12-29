@@ -122,11 +122,14 @@
 
 :root.dark {
   color-scheme: dark;
-  /* Marco de la aplicación (menú, barra de arriba): un paso más oscuro que el
-     fondo, así lo que se trabaja queda adelante. Es neutro con cualquier paleta:
-     el color de la farmacia va en los acentos, no en las superficies. */
-  --marco: oklch(15.8% 0.03 266);
-  --marco-borde: oklch(27.5% 0.034 265);
+  /* Marco de la aplicación (menú, barra de arriba): azul noche, más claro y con
+     más color que el fondo; nunca casi negro. El menú baja hacia `--marco-hondo`.
+     Es igual con cualquier paleta: el color de la farmacia va en los acentos. */
+  --marco: oklch(24.5% 0.056 268);
+  --marco-hondo: oklch(20.5% 0.046 267);
+  --marco-borde: oklch(33.5% 0.052 267);
+  /* Lo que va apoyado sobre el marco: el logo y los botones de arriba. */
+  --marco-elevado: oklch(31% 0.054 267);
   /* Campos y listas para elegir: un paso más hondos que la tarjeta. */
   --hundido: oklch(19.6% 0.03 265);
   /* Botones de apoyo: un paso más altos que la tarjeta. */
@@ -145,14 +148,71 @@
   background: var(--color-fondo);
 }
 
-:root.dark :is(.workspace-header, .workspace-navigation) {
-  background: var(--marco);
+/* La barra de arriba lleva detrás del título una luz del color del módulo. */
+:root.dark .workspace-header {
+  --luz: 4rem;
+  background:
+    radial-gradient(
+        36rem 9rem at var(--luz) 0%,
+        color-mix(in oklab, var(--luz-color, var(--matiz)) 22%, transparent),
+        transparent 100%
+      )
+      no-repeat,
+    var(--marco);
   border-color: var(--marco-borde);
 }
-:root.dark
-  :is(.workspace-header-brand, .workspace-header .sidebar-toggle-marca) {
-  background-color: var(--marco);
+:root.dark .workspace-navigation {
+  background: linear-gradient(180deg, var(--marco), var(--marco-hondo));
   border-color: var(--marco-borde);
+}
+@media (min-width: 768px) {
+  :root.dark .workspace-header[data-sidebar="collapsed"] {
+    --luz: 8rem;
+  }
+  :root.dark .workspace-header[data-sidebar="expanded"] {
+    --luz: 19rem;
+  }
+}
+/* El ícono del título, en su recuadro. Más angosto, el título va sin ícono. */
+@media (min-width: 1024px) {
+  :root.dark .workspace-sales-title {
+    position: relative;
+    gap: 16px;
+    min-height: 40px;
+    padding-left: 6px;
+  }
+  :root.dark .workspace-sales-title::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 40px;
+    height: 40px;
+    border: 1px solid color-mix(in oklab, var(--matiz) 34%, transparent);
+    border-radius: 12px;
+    background: color-mix(
+      in oklab,
+      var(--luz-color, var(--matiz)) 24%,
+      var(--marco)
+    );
+    transform: translateY(-50%);
+  }
+  :root.dark .workspace-sales-title > :is(svg, [data-icono-imagen]) {
+    position: relative;
+    width: 28px;
+    height: 28px;
+  }
+  :root.dark .workspace-sales-title > svg {
+    padding: 3px;
+  }
+}
+/* En el celular la marca es sólo el botón del menú: deja ver la barra. */
+@media (min-width: 768px) {
+  :root.dark
+    :is(.workspace-header-brand, .workspace-header .sidebar-toggle-marca) {
+    background-color: var(--marco);
+    border-color: var(--marco-borde);
+  }
 }
 /*
  * Matices (SISTEMA-224): cada módulo, indicador y gráfico tiene su color de
@@ -193,18 +253,35 @@
 :root.dark [data-matiz="esmeralda"] {
   --matiz: var(--color-emerald-600);
 }
+/* La luz sobre el azul del marco. Los cálidos, solos, dan un marrón sucio: se
+   mezclan con violeta y quedan en ciruela. */
+:root.dark [data-matiz] {
+  --luz-color: var(--matiz);
+}
+:root.dark :is([data-matiz="ambar"], [data-matiz="naranja"]) {
+  --luz-color: color-mix(in oklab, var(--matiz) 28%, var(--color-fuchsia-600));
+}
 
 /* El menú: cada ícono con su color; donde estoy, un tinte de ese color. */
 :root.dark .workspace-navigation [data-matiz] [data-icono-imagen],
 :root.dark .workspace-navigation [data-matiz] svg:first-child {
   color: color-mix(in oklab, var(--matiz) 82%, var(--color-slate-500));
 }
+/* Al pasar el mouse, un anticipo del color de esa sección. */
+:root.dark .workspace-navigation nav button:not([aria-current="page"]):hover {
+  border-color: color-mix(in oklab, var(--matiz) 16%, transparent);
+  background: color-mix(
+    in oklab,
+    var(--luz-color, var(--matiz)) 11%,
+    var(--marco)
+  );
+}
 :root.dark .workspace-navigation [aria-current="page"] {
-  border-color: color-mix(in oklab, var(--matiz) 26%, transparent);
+  border-color: color-mix(in oklab, var(--matiz) 34%, transparent);
   background: linear-gradient(
     90deg,
-    color-mix(in oklab, var(--matiz) 24%, var(--marco)),
-    color-mix(in oklab, var(--matiz) 9%, var(--marco))
+    color-mix(in oklab, var(--luz-color, var(--matiz)) 34%, var(--marco)),
+    color-mix(in oklab, var(--luz-color, var(--matiz)) 13%, var(--marco))
   );
   color: var(--color-slate-900);
   box-shadow: inset 3px 0 0 var(--matiz);
@@ -366,9 +443,29 @@
   button[class~="border"][class~="bg-white"][class~="shadow-sm"]:not(
     [role="combobox"],
     .selector-fecha > button,
+    .workspace-header *,
     .tema-claro *
   ) {
   --color-white: var(--elevado);
+}
+/* El logo y los botones de la barra (avisos, historial): un paso más altos
+   que ella, todos iguales. */
+:root.dark .workspace-header :is(button, [role="status"])[class~="bg-white"],
+:root.dark .workspace-header-brand > span[class~="bg-white"] {
+  --color-white: var(--marco-elevado);
+}
+:root.dark .workspace-header button[class~="bg-white"]:hover {
+  border-color: color-mix(in oklab, var(--matiz) 34%, var(--marco-borde));
+  background-color: color-mix(
+    in oklab,
+    var(--luz-color, var(--matiz)) 14%,
+    var(--marco-elevado)
+  );
+}
+:root.dark .workspace-header .workspace-account-trigger:hover,
+:root.dark .workspace-header .workspace-account-trigger[aria-expanded="true"] {
+  border-color: var(--marco-borde);
+  background-color: var(--marco-elevado);
 }
 
 /* Un borde sin color toma el de la letra, que en oscuro es casi blanco. En la
