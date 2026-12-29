@@ -115,6 +115,8 @@
    * marca van con from-degrade-1 via-degrade-2 to-degrade-3.
    */
   --color-degrade-1: var(--color-teal-600);
+  /* El gris más tenue de letras e íconos: aparte, porque en oscuro se aclara. */
+  --text-color-slate-300: var(--color-slate-300);
   --color-degrade-2: var(--color-teal-700);
   --color-degrade-3: var(--color-teal-800);
   --color-acento: var(--color-teal-500);
@@ -131,6 +133,7 @@
   /* Lo que va apoyado sobre el marco: el logo y los botones de arriba. */
   --marco-elevado: oklch(31% 0.054 267);
   /* Campos y listas para elegir: un paso más hondos que la tarjeta. */
+  --text-color-slate-300: oklch(58% 0.03 264);
   --hundido: oklch(19.6% 0.03 265);
   /* Botones de apoyo: un paso más altos que la tarjeta. */
   --elevado: oklch(28.6% 0.035 265);
@@ -140,6 +143,10 @@
   --color-degrade-1: var(--background-color-teal-700);
   --color-degrade-2: var(--background-color-teal-800);
   --color-degrade-3: var(--background-color-teal-900);
+}
+
+:root.dark .tema-claro {
+  --text-color-slate-300: var(--color-slate-300);
 }
 
 /* El fondo de la app, igual en cualquier ancho de pantalla. */
@@ -542,7 +549,11 @@
 /* Los íconos de adentro de un campo o un título, con el matiz de la pantalla. */
 :root.dark
   .workspace-content
-  svg[class~="text-teal-600"]:not(button *, [role="option"] *, .tema-claro *) {
+  svg:is([class~="text-teal-600"], [class~="text-teal-300"]):not(
+    button *,
+    [role="option"] *,
+    .tema-claro *
+  ) {
   color: var(--matiz);
 }
 
@@ -664,12 +675,132 @@
 /* Botones de apoyo: elevados. */
 :root.dark
   button[class~="border"][class~="bg-white"][class~="shadow-sm"]:not(
+    :disabled,
     [role="combobox"],
     .selector-fecha > button,
     .workspace-header *,
     .tema-claro *
   ) {
   --color-white: var(--elevado);
+}
+/* Apagados (sin permiso, o todavía sin nada que hacer): gris que se lee, sin fondo
+   ni relieve. Bajar la opacidad, como en claro, borraba el texto sobre el azul.
+   Lo elegido y los interruptores conservan su color. */
+:root.dark
+  :is(button, input, select, textarea):disabled:is(
+    [class*="disabled:opacity-"],
+    [class~="opacity-50"],
+    [class*="disabled:text-"]
+  ):not(
+    [role="switch"],
+    [role="tab"],
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [aria-pressed="true"],
+    [aria-checked="true"],
+    [class~="opacity-0"],
+    .tema-claro *
+  ) {
+  --apagado: var(--color-slate-100);
+  --color-white: transparent;
+  --text-color-white: var(--color-slate-500);
+  --color-marca-970: transparent;
+  --color-marca-908: var(--color-slate-200);
+  --color-marca-535: var(--color-slate-500);
+  --background-color-marca-535: var(--apagado);
+  --color-slate-600: var(--color-slate-500);
+  --color-slate-700: var(--color-slate-500);
+  --color-slate-800: var(--color-slate-500);
+  --color-slate-900: var(--color-slate-500);
+  --color-teal-50: transparent;
+  --color-teal-100: transparent;
+  --color-teal-200: var(--color-slate-200);
+  --color-teal-300: var(--color-slate-200);
+  --color-teal-500: var(--color-slate-500);
+  --color-teal-600: var(--color-slate-500);
+  --color-teal-700: var(--color-slate-500);
+  --color-teal-800: var(--color-slate-500);
+  --color-teal-900: var(--color-slate-500);
+  --background-color-teal-600: var(--apagado);
+  --background-color-teal-700: var(--apagado);
+  --background-color-teal-800: var(--apagado);
+  --color-rose-50: transparent;
+  --color-rose-100: transparent;
+  --color-rose-200: var(--color-slate-200);
+  --color-rose-300: var(--color-slate-200);
+  --color-rose-500: var(--color-slate-500);
+  --color-rose-600: var(--color-slate-500);
+  --color-rose-700: var(--color-slate-500);
+  --color-rose-800: var(--color-slate-500);
+  --color-rose-900: var(--color-slate-500);
+  --background-color-rose-600: var(--apagado);
+  --background-color-rose-700: var(--apagado);
+  --background-color-rose-800: var(--apagado);
+  --color-amber-50: transparent;
+  --color-amber-100: transparent;
+  --color-amber-200: var(--color-slate-200);
+  --color-amber-300: var(--color-slate-200);
+  --color-amber-500: var(--color-slate-500);
+  --color-amber-600: var(--color-slate-500);
+  --color-amber-700: var(--color-slate-500);
+  --color-amber-800: var(--color-slate-500);
+  --color-amber-900: var(--color-slate-500);
+  --background-color-amber-600: var(--apagado);
+  --background-color-amber-700: var(--apagado);
+  --background-color-amber-800: var(--apagado);
+  --color-emerald-50: transparent;
+  --color-emerald-100: transparent;
+  --color-emerald-200: var(--color-slate-200);
+  --color-emerald-300: var(--color-slate-200);
+  --color-emerald-500: var(--color-slate-500);
+  --color-emerald-600: var(--color-slate-500);
+  --color-emerald-700: var(--color-slate-500);
+  --color-emerald-800: var(--color-slate-500);
+  --color-emerald-900: var(--color-slate-500);
+  --background-color-emerald-600: var(--apagado);
+  --background-color-emerald-700: var(--apagado);
+  --background-color-emerald-800: var(--apagado);
+  --color-sky-50: transparent;
+  --color-sky-100: transparent;
+  --color-sky-200: var(--color-slate-200);
+  --color-sky-300: var(--color-slate-200);
+  --color-sky-500: var(--color-slate-500);
+  --color-sky-600: var(--color-slate-500);
+  --color-sky-700: var(--color-slate-500);
+  --color-sky-800: var(--color-slate-500);
+  --color-sky-900: var(--color-slate-500);
+  --background-color-sky-600: var(--apagado);
+  --background-color-sky-700: var(--apagado);
+  --background-color-sky-800: var(--apagado);
+  --color-orange-50: transparent;
+  --color-orange-100: transparent;
+  --color-orange-200: var(--color-slate-200);
+  --color-orange-300: var(--color-slate-200);
+  --color-orange-500: var(--color-slate-500);
+  --color-orange-600: var(--color-slate-500);
+  --color-orange-700: var(--color-slate-500);
+  --color-orange-800: var(--color-slate-500);
+  --color-orange-900: var(--color-slate-500);
+  --background-color-orange-600: var(--apagado);
+  --background-color-orange-700: var(--apagado);
+  --background-color-orange-800: var(--apagado);
+  box-shadow: none;
+  opacity: 1;
+  color: var(--color-slate-500);
+}
+/* La ayuda dentro de un campo vacío: el mismo gris en todos. */
+:root.dark :is(input, textarea)::placeholder {
+  color: var(--color-slate-400);
+  opacity: 1;
+}
+:root.dark :is(input, textarea):disabled::placeholder {
+  color: var(--color-slate-500);
+}
+/* Un día o un mes que no se puede elegir: más tenue que los otros. */
+:root.dark [role="gridcell"]:disabled {
+  color: var(--text-color-slate-300);
+  opacity: 0.72;
 }
 /* El logo y los botones de la barra (avisos, historial): un paso más altos
    que ella, todos iguales. */

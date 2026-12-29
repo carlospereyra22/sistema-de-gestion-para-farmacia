@@ -74,6 +74,12 @@ de apoyo **elevados** (`--elevado`, más claros). `src/tema.css` lo hace solo, c
 La cabecera de color de una ventana (Ofertas) lleva `cabecera-de-marca`: el mismo tono
 profundo que el logo.
 
+Un control **apagado** (`disabled:opacity-*`) no pierde opacidad en oscuro: sobre el azul
+el texto desaparecía. Queda en gris legible, sin fondo ni relieve; si era un botón lleno,
+sobre un gris. Lo hace solo `src/tema.css`; lo elegido y los interruptores conservan su
+color. Lo mismo la ayuda de los campos vacíos: un solo gris en todos. Al medir contraste,
+incluir los apagados, los íconos y esa ayuda.
+
 ### Signos: lo que significa algo no usa el color de la empresa
 
 Con una empresa roja, un ingreso se leía como un egreso y «Coincide» como un error.
