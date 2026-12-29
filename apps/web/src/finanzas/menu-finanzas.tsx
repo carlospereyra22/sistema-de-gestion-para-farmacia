@@ -84,6 +84,7 @@ export function MenuFinanzas({
         ref={boton}
         type="button"
         aria-label="Finanzas"
+        data-matiz="esmeralda"
         aria-haspopup="menu"
         aria-expanded={Boolean(posicion)}
         aria-current={activa ? "page" : undefined}
@@ -111,6 +112,7 @@ export function MenuFinanzas({
             ref={panel}
             role="menu"
             aria-label="Finanzas"
+            data-matiz="esmeralda"
             className="fixed z-[70] w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-[0_12px_32px_-8px_rgba(15,60,80,.25)]"
             style={posicion}
           >
@@ -131,7 +133,7 @@ export function MenuFinanzas({
                   }}
                   className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left ${actual ? "bg-marca-970 text-marca-535" : "text-slate-700 hover:bg-niebla-973"}`}
                 >
-                  <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-marca-970 text-marca-535">
+                  <span className="mt-0.5 grid icono-matiz size-7 shrink-0 place-items-center rounded-lg bg-marca-970 text-marca-535">
                     {seccion === "Tesorería" ? (
                       <Wallet size={15} />
                     ) : (

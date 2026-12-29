@@ -389,6 +389,7 @@ export function DistributionImportReview({
           </div>
           <p
             role="status"
+            data-signo="bien"
             className={`rounded-lg p-3 text-sm ${reconciled ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-900"}`}
           >
             Leído: {total} / Total PDF: {expected ?? "no detectado"}.{" "}

@@ -358,6 +358,7 @@ export function CustomerEditor({
               {arca && (
                 <p
                   role={arca.ok ? "status" : "alert"}
+                  data-signo="bien"
                   className={`mt-2 rounded-lg px-3 py-2 text-xs ${arca.ok ? "bg-teal-50 text-teal-800" : "bg-rose-50 text-rose-800"}`}
                 >
                   {arca.mensaje}

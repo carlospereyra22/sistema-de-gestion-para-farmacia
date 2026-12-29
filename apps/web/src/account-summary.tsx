@@ -20,18 +20,21 @@ export function AccountSummary({
       }),
       icon: Wallet,
       color: "var(--color-azul-487)",
+      matiz: "azul",
     },
     {
       label: "Cuentas habilitadas",
       value: String(enabled),
       icon: ShieldCheck,
       color: "var(--color-verde-561)",
+      matiz: "esmeralda",
     },
     {
       label: "Clientes con deuda",
       value: String(owing),
       icon: Users,
       color: "var(--color-violeta-541)",
+      matiz: "violeta",
     },
   ];
   return (
@@ -40,10 +43,11 @@ export function AccountSummary({
       aria-label="Resumen de cuentas corrientes"
       className="grid h-full min-w-0 grid-cols-2 gap-2 md:grid-cols-3"
     >
-      {metrics.map(({ label, value, icon: Icon, color }, index) => (
+      {metrics.map(({ label, value, icon: Icon, color, matiz }, index) => (
         <div
           key={label}
-          className={`relative min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm ${index === 0 ? "col-span-2 md:col-span-1" : ""}`}
+          data-matiz={matiz}
+          className={`tarjeta-matiz relative min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm ${index === 0 ? "col-span-2 md:col-span-1" : ""}`}
           style={{ borderTopWidth: 4, borderTopColor: color }}
         >
           <span

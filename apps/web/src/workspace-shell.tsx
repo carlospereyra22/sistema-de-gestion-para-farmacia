@@ -177,6 +177,7 @@ import type { ClientePreventa } from "./lib/preventa-api";
 import type { CustomerBilling, SupplierProfileInput } from "./lib/api";
 import { Boton } from "./boton";
 import { IconoImagen } from "./icono-imagen";
+import { matizDeVista } from "./lib/matices";
 import {
   ICONOS_COLOR_PRUEBA,
   ICONOS_MENU_LATERAL,
@@ -2231,6 +2232,7 @@ export function WorkspaceShell({
     <ContextoDePantallas value={minimoDe} memoria={memoria}>
       <main
         ref={sidebar.shell}
+        data-matiz={matizDeVista(view)}
         className="workspace-shell min-h-screen bg-fondo text-slate-900"
       >
         <header
@@ -2410,6 +2412,7 @@ export function WorkspaceShell({
                     <BotonEncabezado
                       onClick={() => setSalesScreen("history")}
                       icono={<History size={17} aria-hidden />}
+                      matiz="azul"
                       sobre="Ventas"
                       titulo="Historial"
                     />
@@ -2603,6 +2606,7 @@ export function WorkspaceShell({
                   return (
                     <button
                       key={name}
+                      data-matiz={matizDeVista(name)}
                       aria-label={
                         contador && name === "Listas de precios"
                           ? `${name}, ${preciosParaRevisar.sinVer === 1 ? "1 precio nuevo para revisar" : `${preciosParaRevisar.sinVer} precios nuevos para revisar`}`
@@ -2679,6 +2683,7 @@ export function WorkspaceShell({
                   type="button"
                   onClick={() => openAdministration("users")}
                   aria-label="Usuarios"
+                  data-matiz="cielo"
                   aria-current={
                     administrationActive("users") ? "page" : undefined
                   }
@@ -2698,6 +2703,7 @@ export function WorkspaceShell({
                   type="button"
                   onClick={() => openAdministration("roles")}
                   aria-label="Roles y permisos"
+                  data-matiz="fucsia"
                   aria-current={
                     administrationActive("roles") ? "page" : undefined
                   }
@@ -2717,6 +2723,7 @@ export function WorkspaceShell({
                   type="button"
                   onClick={() => volverA("Organización")}
                   aria-label="Organización"
+                  data-matiz="violeta"
                   aria-current={
                     administrationActive("branches") ? "page" : undefined
                   }
@@ -9227,7 +9234,7 @@ function Sales({
         }
         lines={
           <div className="sale-cart flex min-h-0 flex-1 flex-col">
-            <div className="sales-cart-row sales-cart-titulos grid gap-2.5 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <div className="sales-cart-row sales-cart-titulos titulos-de-lista grid gap-2.5 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-500">
               <span>Producto</span>
               <span className="text-center">Cantidad</span>
               <span className="text-center">Precio unit.</span>
@@ -9381,7 +9388,10 @@ function Sales({
                                   </span>
                                 )}
                               {line.productId === lastAddedId && (
-                                <span className="max-w-full truncate rounded-full bg-teal-100/70 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                                <span
+                                  data-signo="bien"
+                                  className="max-w-full truncate rounded-full bg-teal-100/70 px-2 py-0.5 text-[11px] font-semibold text-teal-800"
+                                >
                                   Recién agregado
                                 </span>
                               )}

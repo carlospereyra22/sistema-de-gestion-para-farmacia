@@ -444,6 +444,7 @@ export function RegisterManager({
                             {branchName ?? "Sucursal actual"}
                           </p>
                           <p
+                            data-signo="bien"
                             className={`mt-1 text-xs ${register.active ? "text-teal-700" : "text-slate-400"}`}
                           >
                             {register.active
@@ -608,7 +609,11 @@ export function RegisterManager({
                   </p>
                 )}
                 {created && (
-                  <p role="status" className="mt-3 text-sm text-teal-700">
+                  <p
+                    role="status"
+                    data-signo="bien"
+                    className="mt-3 text-sm text-teal-700"
+                  >
                     {created}
                   </p>
                 )}

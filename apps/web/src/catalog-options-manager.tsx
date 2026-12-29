@@ -193,6 +193,8 @@ export function CategorySymbol({
   return (
     <span
       aria-hidden="true"
+      // Su color lo elige el usuario: no toma el del módulo en modo oscuro.
+      data-matiz="marca"
       className={`grid size-11 shrink-0 place-items-center rounded-2xl ${tone}`}
     >
       <Icon size={23} />
@@ -941,6 +943,7 @@ export function CatalogOptionsManager({
                       aria-label={`Editar ${noun} ${item.name}`}
                       title="Editar nombre"
                       onClick={() => setAction({ ...item, type, mode: "edit" })}
+                      data-signo="editar"
                       className="rounded-lg bg-teal-50 p-2 text-teal-700 hover:bg-teal-100"
                     >
                       <Pencil size={16} />

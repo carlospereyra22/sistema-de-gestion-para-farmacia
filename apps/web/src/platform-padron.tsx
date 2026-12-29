@@ -133,6 +133,7 @@ export function PlatformPadron({
       {aviso && (
         <p
           role={aviso.ok ? "status" : "alert"}
+          data-signo="bien"
           className={`rounded-lg p-3 text-sm ${aviso.ok ? "bg-teal-50 text-teal-800" : "bg-rose-50 text-rose-800"}`}
         >
           {aviso.texto}

@@ -15,6 +15,7 @@ import { useEntrada, type EstadoEntrada } from "./lib/use-reportes-movimiento";
 import { reportCardClass } from "./report-states";
 import { Boton } from "./boton";
 import { VentanaPopup } from "./ventana-popup";
+import { matizDeLista, type Matiz } from "./lib/matices";
 
 /**
  * Piezas comunes de las pestañas de Reportes (SISTEMA-115): todas se ven y se
@@ -27,7 +28,11 @@ const ReportChart = lazy(() => import("./report-chart"));
  * Entrada del panel que contiene a un gráfico: el gráfico se monta (y se dibuja)
  * recién cuando el panel entra en pantalla.
  */
-const EntradaPanel = createContext<{ animar: boolean; estado: EstadoEntrada }>({
+const EntradaPanel = createContext<{
+  animar: boolean;
+  estado: EstadoEntrada;
+  matiz?: Matiz;
+}>({
   animar: false,
   estado: "lista",
 });
@@ -45,10 +50,13 @@ export function ReportPanel({
   orden = 0,
   animar = false,
   className = "",
+  matiz,
   children,
 }: {
   title: string;
   icon: ReactNode;
+  /** Color del ícono y del gráfico en modo oscuro; sin él, el de la empresa. */
+  matiz?: Matiz;
   hint?: ReactNode;
   action?: ReactNode;
   /** Orden de aparición dentro de su fila. */
@@ -62,13 +70,14 @@ export function ReportPanel({
     <section
       ref={ref}
       data-entrada={estado}
+      data-matiz={matiz ?? "marca"}
       className={`${reportCardClass} reportes-entrada reportes-panel min-w-0 p-4 ${className}`}
       style={{ "--orden": orden } as CSSProperties}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-            <span className="text-marca-535">{icon}</span>
+            <span className="icono-suelto text-marca-535">{icon}</span>
             {title}
           </h2>
           {hint ? (
@@ -78,7 +87,7 @@ export function ReportPanel({
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
       <div className="mt-3">
-        <EntradaPanel.Provider value={{ animar, estado }}>
+        <EntradaPanel.Provider value={{ animar, estado, matiz }}>
           {children}
         </EntradaPanel.Provider>
       </div>
@@ -100,7 +109,7 @@ export function ReportPanelChart({
   tipo: TipoAnimacionGrafico;
   onSelect?: (event: ECElementEvent) => void;
 }): ReactElement {
-  const { animar, estado } = useContext(EntradaPanel);
+  const { animar, estado, matiz } = useContext(EntradaPanel);
   // Mismo alto mientras espera: nada salta cuando el gráfico aparece.
   const lugar = <div style={{ height }} />;
   if (estado === "pendiente") return lugar;
@@ -112,6 +121,7 @@ export function ReportPanelChart({
         height={height}
         animacion={tipo}
         animarEntrada={animar}
+        matiz={matiz}
         onSelect={onSelect}
       />
     </Suspense>
@@ -246,6 +256,7 @@ export function ReportInsightList({
         {items.map((item, index) => (
           <li
             key={item.title}
+            data-matiz={matizDeLista(index)}
             className="reportes-fila flex min-w-0"
             style={{ "--fila": index } as CSSProperties}
           >
@@ -330,7 +341,7 @@ const TablaEnVentana = createContext(false);
 function TarjetaDeLectura({ item }: { item: ReportInsightItem }) {
   return (
     <>
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-marca-970 text-marca-535">
+      <span className="icono-matiz grid size-8 shrink-0 place-items-center rounded-lg bg-marca-970 text-marca-535">
         {item.icon}
       </span>
       <span className="min-w-0 flex-1">

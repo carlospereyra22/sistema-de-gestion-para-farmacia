@@ -400,6 +400,7 @@ export function AccountDueDates({
                             </td>
                             <td className="px-3 py-3">
                               <span
+                                data-signo="bien"
                                 className={`inline-block whitespace-nowrap rounded-full px-2 py-1 text-[11px] ${row.status === "OVERDUE" ? "bg-rose-50 text-rose-700" : row.status === "TODAY" || row.status === "REVIEW" ? "bg-amber-50 text-amber-800" : row.status === "UPCOMING" ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-500"}`}
                               >
                                 {row.status === "OVERDUE"

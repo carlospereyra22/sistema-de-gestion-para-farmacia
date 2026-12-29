@@ -274,7 +274,11 @@ export function CashPendingCollections({
               Asignar el destino no ingresa efectivo a una sesión. Cuando esté
               abierta, podés incorporarlo. Hasta entonces podés quitar la caja.
             </p>
-            <p role="status" className="mt-2 min-h-4 text-xs text-teal-700">
+            <p
+              role="status"
+              data-signo="bien"
+              className="mt-2 min-h-4 text-xs text-teal-700"
+            >
               {loading && loaded ? (
                 <Espera>Actualizando cobros…</Espera>
               ) : (

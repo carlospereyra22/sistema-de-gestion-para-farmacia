@@ -10,7 +10,7 @@ export const CLAVE_TEMA = "gestion:tema";
 /** Color de la barra del navegador/PWA en cada tema (el de la barra de arriba). */
 export const COLOR_BARRA: Record<Tema, string> = {
   claro: "#f4f8fa",
-  oscuro: "#0c131c",
+  oscuro: "#151f3b",
 };
 
 type Lector = Pick<Storage, "getItem">;

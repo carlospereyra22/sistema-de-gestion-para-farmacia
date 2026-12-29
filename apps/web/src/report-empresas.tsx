@@ -1,3 +1,4 @@
+import { matizDePago } from "./lib/matices";
 import { useMemo, type CSSProperties, type ReactElement } from "react";
 import {
   Building2,
@@ -122,6 +123,7 @@ export function ReportEmpresasContent({
           name: paymentLabels[item.name] ?? item.name,
           value: Number(item.value),
           share: item.sharePct,
+          matiz: matizDePago[item.name],
         })),
         "money",
       ),
@@ -147,6 +149,7 @@ export function ReportEmpresasContent({
             animar={animar}
             orden={1}
             label="Ganancia bruta estimada"
+            matiz="esmeralda"
             icon={<TrendingUp size={18} aria-hidden />}
             kpi={kpis.grossProfit}
             help="Ventas netas con costo menos el costo de los lotes vendidos. No descuenta gastos fijos ni impuestos."
@@ -156,6 +159,7 @@ export function ReportEmpresasContent({
           animar={animar}
           orden={2}
           label="Ticket promedio"
+          matiz="azul"
           icon={<Wallet size={18} aria-hidden />}
           kpi={kpis.averageTicket}
           help="Total facturado dividido la cantidad de ventas confirmadas."
@@ -184,6 +188,7 @@ export function ReportEmpresasContent({
             animar={animar}
             orden={0}
             title="Evolución por empresa"
+            matiz="indigo"
             icon={<TrendingUp size={16} aria-hidden />}
             hint={`Ventas netas por ${trend.unit === "day" ? "día" : "mes"}`}
           >
@@ -197,6 +202,7 @@ export function ReportEmpresasContent({
             animar={animar}
             orden={1}
             title="Medios de pago"
+            matiz="violeta"
             icon={<CreditCard size={16} aria-hidden />}
             hint="Sobre lo facturado entre todas; el vuelto se descuenta del efectivo."
           >
@@ -218,6 +224,7 @@ export function ReportEmpresasContent({
         animar={animar}
         orden={0}
         title="Comparación entre empresas"
+        matiz="indigo"
         icon={<Building2 size={16} aria-hidden />}
         hint="Tocá una empresa o una sucursal para ver sus reportes completos."
       >
@@ -235,6 +242,7 @@ export function ReportEmpresasContent({
         animar={animar}
         orden={1}
         title="Cierres de caja"
+        matiz="ambar"
         icon={<Lock size={16} aria-hidden />}
         hint="Cajas cerradas en el período, por empresa."
       >

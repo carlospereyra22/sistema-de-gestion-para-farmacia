@@ -99,6 +99,7 @@ export function GuiaMercadoPago({
           return (
             <li
               key={paso.nombre}
+              data-signo="bien"
               className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm ${COLOR_PASO[paso.estado]}`}
             >
               <Icono size={18} aria-hidden className="mt-0.5 shrink-0" />

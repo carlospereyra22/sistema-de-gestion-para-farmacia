@@ -6,6 +6,7 @@ import { formatKpiValue, kpiTrend, unavailableText } from "./lib/report-format";
 import { ReportHelp, reportCardClass } from "./report-states";
 import { useEntrada } from "./lib/use-reportes-movimiento";
 import { NumeroAnimado } from "./reportes-movimiento";
+import { matizPorOrden, type Matiz } from "./lib/matices";
 
 /**
  * Tarjeta de indicador. `help` explica la formula (tooltip); `higherIsBetter`
@@ -19,6 +20,7 @@ export function ReportKpiCard({
   higherIsBetter = true,
   animar = false,
   orden = 0,
+  matiz = matizPorOrden(orden),
 }: {
   label: string;
   icon: ReactNode;
@@ -33,6 +35,8 @@ export function ReportKpiCard({
   animar?: boolean;
   /** Orden de aparición de la tarjeta. */
   orden?: number;
+  /** Color del indicador en modo oscuro; sin él, según su lugar en la fila. */
+  matiz?: Matiz;
 }): ReactElement {
   const trend = kpiTrend(kpi, higherIsBetter);
   const [ref, entrada] = useEntrada<HTMLElement>(animar);
@@ -46,7 +50,8 @@ export function ReportKpiCard({
     <article
       ref={ref}
       data-entrada={entrada}
-      className={`${reportCardClass} reportes-entrada flex gap-3 px-4 py-3.5`}
+      data-matiz={matiz}
+      className={`${reportCardClass} tarjeta-matiz reportes-entrada flex gap-3 px-4 py-3.5`}
       style={{ "--orden": orden } as CSSProperties}
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-full bg-marca-970 text-marca-535">

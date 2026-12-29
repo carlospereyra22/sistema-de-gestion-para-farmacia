@@ -134,6 +134,7 @@ export function SeccionPedidos({
           animar={animar}
           orden={0}
           title="Por preventista"
+          matiz="indigo"
           icon={<UserRound size={16} aria-hidden />}
           hint="Pedidos, importe y clientes atendidos por cada preventista."
         >
@@ -187,6 +188,7 @@ export function SeccionPedidos({
           animar={animar}
           orden={1}
           title="En qué estado están"
+          matiz="cian"
           icon={<Truck size={16} aria-hidden />}
           hint="Estado de hoy de los pedidos cargados en el período."
         >
@@ -239,6 +241,7 @@ export function PanelVentasPorLaboratorio({
     <ReportPanel
       animar={animar}
       title={t("Ventas por laboratorio")}
+      matiz="fucsia"
       icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={t(
         "Ventas netas de devoluciones de los productos de cada laboratorio.",
@@ -341,6 +344,7 @@ export function PanelComprobantes({
     <ReportPanel
       animar={animar}
       title="Con factura o comprobante interno"
+      matiz="violeta"
       icon={<FileText size={16} aria-hidden />}
       hint="Lo vendido según el comprobante de cada venta: factura de ARCA o sólo el comprobante interno."
     >
@@ -385,6 +389,7 @@ export function PanelMargenPorLaboratorio({
     <ReportPanel
       animar={animar}
       title={t("Margen por laboratorio")}
+      matiz="esmeralda"
       icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={`Ganancia estimada con el costo del lote. En rojo, debajo del objetivo de ${target} %.`}
     >
@@ -422,6 +427,7 @@ export function PanelMargenPorCliente({
     <ReportPanel
       animar={animar}
       title="Ganancia por cliente"
+      matiz="esmeralda"
       icon={<Users size={16} aria-hidden />}
       hint="Cuánto deja cada cliente identificado (las ventas a consumidor final no entran). Con «Menor margen» primero los que compran más barato (listas de precios u ofertas)."
       action={
@@ -478,6 +484,7 @@ export function PanelDebajoDelCosto({
     <ReportPanel
       animar={animar}
       title="Vendido debajo del costo"
+      matiz="rosa"
       icon={<AlertTriangle size={16} aria-hidden />}
       hint="Renglones cuyo precio final quedó por debajo del costo del lote. Revisá ofertas, descuentos y precios de lista."
     >
@@ -550,6 +557,7 @@ export function PanelLaboratoriosConProductos({
     <ReportPanel
       animar={animar}
       title={t("Laboratorios y sus productos")}
+      matiz="fucsia"
       icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={t("Tocá un laboratorio para ver sus productos más vendidos.")}
     >
@@ -676,6 +684,7 @@ export function PanelRankingDeProductos({
     <ReportPanel
       animar={animar}
       title="Todos los productos vendidos"
+      matiz="azul"
       icon={<Boxes size={16} aria-hidden />}
       hint="De mayor a menor venta. A: hacen el 80 % de la venta; B: hasta el 95 %; C: el resto."
       action={
@@ -761,6 +770,7 @@ export function PanelStockPorLaboratorio({
     <ReportPanel
       animar={animar}
       title={t("Stock por laboratorio")}
+      matiz="cian"
       icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={`Stock vendible, cuántos días dura con la venta de los últimos 30 días y lo que vence en ${expiryWindowDays} días (o ya venció).`}
     >
@@ -832,6 +842,7 @@ export function PanelStockPorSucursal({
     <ReportPanel
       animar={animar}
       title="Stock por sucursal"
+      matiz="indigo"
       icon={<Building2 size={16} aria-hidden />}
       hint="Stock vendible de cada depósito."
     >
@@ -880,6 +891,7 @@ export function PanelSobrestock({
     <ReportPanel
       animar={animar}
       title="Sobrestock"
+      matiz="naranja"
       icon={<Scale size={16} aria-hidden />}
       hint={`Productos con más stock que el que se vende en ${data.days} días (venta de los últimos 30). Lo que sobra es plata parada: frená la compra o armá una oferta.`}
     >
@@ -960,6 +972,7 @@ export function PanelFaltantes({
     <ReportPanel
       animar={animar}
       title="Faltantes con demanda"
+      matiz="naranja"
       icon={<PackageX size={16} aria-hidden />}
       hint="Sin stock y vendidos en los últimos 90 días: cada día sin reponer es venta que se pierde. Los que más se venden, primero."
     >
@@ -1001,6 +1014,7 @@ export function PanelDetalleDeProveedores({
     <ReportPanel
       animar={animar}
       title="Detalle por proveedor"
+      matiz="indigo"
       icon={<Truck size={16} aria-hidden />}
       hint="Lo recibido y lo facturado en el período, y lo que se le debe hoy a cada uno."
     >
@@ -1083,6 +1097,7 @@ export function PanelComprasPorLaboratorio({
     <ReportPanel
       animar={animar}
       title={t("Compras por laboratorio")}
+      matiz="indigo"
       icon={<IconoLaboratorio size={16} aria-hidden />}
       hint={t(
         "Lo recibido (cantidad × costo) de los productos de cada laboratorio.",
@@ -1109,6 +1124,7 @@ export function PanelPreciosPorProveedor({
     <ReportPanel
       animar={animar}
       title="¿A quién conviene comprarle?"
+      matiz="indigo"
       icon={<Scale size={16} aria-hidden />}
       hint="Productos recibidos de 2 o más proveedores en el período: costo promedio de cada uno y lo que se pagó de más por no comprarle todo al más barato."
     >
@@ -1311,6 +1327,7 @@ export function PanelCambiosDeClientes({
         animar={animar}
         orden={0}
         title="Clientes que compraron menos"
+        matiz="rosa"
         icon={<TrendingDown size={16} aria-hidden />}
         hint={`Contra ${comparisonLabel.toLowerCase()}. Llamalas antes de perderlas.`}
       >
@@ -1326,6 +1343,7 @@ export function PanelCambiosDeClientes({
         animar={animar}
         orden={1}
         title="Clientes que compraron más"
+        matiz="esmeralda"
         icon={<TrendingUp size={16} aria-hidden />}
         hint={`Contra ${comparisonLabel.toLowerCase()}.`}
       >
@@ -1365,6 +1383,7 @@ export function PanelPerfilesDeClientes({
     <ReportPanel
       animar={animar}
       title="Qué compra cada cliente"
+      matiz="azul"
       icon={<Users size={16} aria-hidden />}
       hint={t(
         "Las 20 que más compraron: sus laboratorios, categorías y productos principales. Sirve para ofrecerles lo que les falta.",

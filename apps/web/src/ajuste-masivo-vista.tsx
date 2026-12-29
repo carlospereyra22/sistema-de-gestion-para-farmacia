@@ -72,6 +72,7 @@ export function AjusteMasivoVista({
                   {money(fila.expectedMinor)}
                 </td>
                 <td
+                  data-signo="bien"
                   className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold ${fila.amountMinor === fila.expectedMinor ? "text-slate-600" : baja ? "text-orange-700" : "text-teal-700"}`}
                 >
                   {conAjuste ? money(fila.amountMinor) : "—"}

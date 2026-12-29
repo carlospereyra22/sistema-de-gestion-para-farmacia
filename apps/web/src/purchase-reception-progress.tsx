@@ -46,6 +46,7 @@ export function PurchaseReceptionProgress({
       >
         <div
           style={{ width: `${percentage}%` }}
+          data-signo="bien"
           className={`h-full rounded-full ${closed ? "bg-slate-400" : partial ? "bg-amber-400" : "bg-teal-500"}`}
         />
       </div>

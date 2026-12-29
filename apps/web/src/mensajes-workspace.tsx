@@ -300,7 +300,11 @@ export function MensajesWorkspace({
                   </button>
                 </>
               ) : avisoAsistente ? (
-                <span role="status" className="min-w-0 flex-1 text-teal-800">
+                <span
+                  role="status"
+                  data-signo="bien"
+                  className="min-w-0 flex-1 text-teal-800"
+                >
                   {avisoAsistente}
                 </span>
               ) : (

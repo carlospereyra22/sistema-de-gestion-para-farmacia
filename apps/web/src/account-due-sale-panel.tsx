@@ -164,7 +164,10 @@ export function AccountDueSalePanel({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <strong className="text-slate-800">{data.customer.name}</strong>
-                <span className="rounded-full bg-teal-50 px-2 py-1 text-[10px] text-teal-700">
+                <span
+                  data-signo="bien"
+                  className="rounded-full bg-teal-50 px-2 py-1 text-[10px] text-teal-700"
+                >
                   {data.customer.creditEnabled
                     ? "Crédito habilitado"
                     : "Sin crédito"}

@@ -283,7 +283,7 @@ export function SaleProductDetail({
               .filter(Boolean)
               .join(" · ")}
             {enVenta > 0 && (
-              <span className="font-semibold text-teal-700">
+              <span data-signo="bien" className="font-semibold text-teal-700">
                 {" "}
                 · {enVenta} en la venta
               </span>

@@ -369,7 +369,7 @@ export function OfertaEditor({
           else avanzar();
         }}
       >
-        <header className="tema-claro shrink-0 bg-gradient-to-r from-degrade-1 to-degrade-2 px-6 pb-4 pt-5 text-white">
+        <header className="tema-claro shrink-0 cabecera-de-marca bg-gradient-to-r from-degrade-1 to-degrade-2 px-6 pb-4 pt-5 text-white">
           <div className="flex items-start gap-3">
             <span className="grid size-11 place-items-center rounded-2xl bg-blanco/15">
               <BadgePercent size={22} />

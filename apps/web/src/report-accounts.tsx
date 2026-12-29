@@ -276,6 +276,7 @@ export function ReportAccountsContent({
           animar={animar}
           orden={0}
           label="Saldo a cobrar"
+          matiz="ambar"
           icon={<BookUser size={18} aria-hidden />}
           kpi={kpis.accountBalance}
           higherIsBetter={false}
@@ -285,6 +286,7 @@ export function ReportAccountsContent({
           animar={animar}
           orden={1}
           label="Deuda vencida"
+          matiz="rosa"
           icon={<Hourglass size={18} aria-hidden />}
           kpi={overdueKpi}
           higherIsBetter={false}
@@ -294,6 +296,7 @@ export function ReportAccountsContent({
           animar={animar}
           orden={2}
           label="Cobrado en el período"
+          matiz="esmeralda"
           icon={<HandCoins size={18} aria-hidden />}
           kpi={kpis.collected}
           help="Cobros de cuenta corriente con medio de pago. Las notas de crédito bajan la deuda pero no son cobros."
@@ -302,6 +305,7 @@ export function ReportAccountsContent({
           animar={animar}
           orden={3}
           label="Clientes con deuda"
+          matiz="azul"
           icon={<Wallet size={18} aria-hidden />}
           kpi={kpis.debtors}
           higherIsBetter={false}
@@ -312,6 +316,7 @@ export function ReportAccountsContent({
       <ReportPanel
         animar={animar}
         title="Lectura rápida"
+        matiz="ambar"
         icon={<BookUser size={16} aria-hidden />}
         hint="Cuánto se fía, cuánto se cobra y quién debe."
       >
@@ -323,6 +328,7 @@ export function ReportAccountsContent({
           animar={animar}
           orden={0}
           title="Fiado y cobrado"
+          matiz="ambar"
           icon={<Scale size={16} aria-hidden />}
           hint="Columnas: lo que se fió. Línea: lo que se cobró. Si la línea queda abajo, la deuda crece."
           action={
@@ -344,6 +350,7 @@ export function ReportAccountsContent({
           animar={animar}
           orden={1}
           title="Antigüedad de la deuda"
+          matiz="ambar"
           icon={<CalendarClock size={16} aria-hidden />}
           hint="Según el vencimiento de cada venta a cuenta; lo cobrado salda primero lo más viejo."
         >
@@ -364,6 +371,7 @@ export function ReportAccountsContent({
           animar={animar}
           orden={0}
           title="Clientes con mayor deuda"
+          matiz="ambar"
           icon={<UserRound size={16} aria-hidden />}
           hint="Saldo de hoy, cuánto está vencido y cuándo pagó por última vez."
         >
@@ -404,6 +412,7 @@ export function ReportAccountsContent({
           animar={animar}
           orden={1}
           title="Últimos cobros"
+          matiz="azul"
           icon={<HandCoins size={16} aria-hidden />}
           hint="Los más recientes del período."
         >

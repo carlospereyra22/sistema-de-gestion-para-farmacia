@@ -320,6 +320,7 @@ function Asistente({
           {datos.chatBotEnabled ? "Prendido" : "Apagado"}
         </span>
         <span
+          data-signo="bien"
           className={`ml-auto rounded-full px-2 py-0.5 text-xs font-medium ${datos.chatBotAi ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-600"}`}
           title={
             datos.chatBotAi

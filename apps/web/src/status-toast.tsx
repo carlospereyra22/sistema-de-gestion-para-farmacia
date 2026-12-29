@@ -36,6 +36,7 @@ export function StatusToast({
   }, [message, hovered, focused, variant, fijo]);
   return (
     <div
+      data-signo="bien"
       className={`${variant === "error" ? "notification-slide-in fixed bottom-6 right-4 border-rose-100 sm:right-6" : "fixed bottom-6 right-6 border-teal-100"} ${sobreElBoton ? "lg:bottom-24" : ""} z-[60] flex max-h-[calc(100dvh-7rem)] w-[calc(100%-2rem)] max-w-sm items-start gap-3 overflow-y-auto rounded-2xl border bg-white p-4 shadow-[0_12px_40px_rgb(15_23_42_/_16%)]`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}

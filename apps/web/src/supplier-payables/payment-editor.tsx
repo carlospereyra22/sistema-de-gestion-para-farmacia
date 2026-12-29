@@ -284,7 +284,10 @@ export function PaymentEditor({
         </label>
       </fieldset>
       {entered > 0n && remaining >= 0n && (
-        <div className="mt-4 flex items-center gap-2 rounded-lg bg-teal-50 p-3 text-sm text-teal-800">
+        <div
+          data-signo="bien"
+          className="mt-4 flex items-center gap-2 rounded-lg bg-teal-50 p-3 text-sm text-teal-800"
+        >
           <CheckCircle2 size={17} />
           {remaining === 0n
             ? "La deuda quedará pagada."
