@@ -57,6 +57,8 @@ import { recibirStockEnTx } from "../inventory/recibir-stock";
 import { KIND_INVENTARIO } from "../inventory/inventario-sin-conexion";
 import { unaSolaVezConClave } from "../common/offline/registro-sin-conexion";
 import { abrirCajasEnTx } from "../inventory/stock-split";
+import { costosVigentes } from "../inventory/costo-vigente";
+import { seguirCostoDelAviso } from "./precios-para-revisar";
 import {
   huellaAperturaNueva,
   precioDeOrigen,
@@ -141,6 +143,7 @@ const CATALOG_PRODUCT_FIELDS = {
   aumentoPrecioMinor: true,
   aumentoPvpMinor: true,
   manualCostMinor: true,
+  manualCostAt: true,
   vatRate: true,
   externalReferenceUpdatedAt: true,
   externalReferenceCheckedAt: true,
@@ -1209,6 +1212,9 @@ export class CatalogService {
         manualCostMinor: verCostos
           ? (product.manualCostMinor?.toString() ?? null)
           : null,
+        manualCostAt: verCostos
+          ? (product.manualCostAt?.toISOString() ?? null)
+          : null,
         externalReferencePriceMinor:
           product.externalReferencePriceMinor?.toString() ?? null,
         prices:
@@ -2072,6 +2078,15 @@ export class CatalogService {
       primaryCode(tx, productId),
       generalPrice(tx, organizationId, productId),
     ]);
+    const costoAntes =
+      input.manualCostMinor === undefined
+        ? undefined
+        : (
+            await costosVigentes(tx, {
+              organizationId,
+              productIds: [productId],
+            })
+          ).get(productId);
     const isMedication =
       input.isMedication ??
       beforeProduct.isMedication ??
@@ -2213,6 +2228,12 @@ export class CatalogService {
                 input.manualCostMinor === null
                   ? null
                   : BigInt(input.manualCostMinor),
+              // Desde cuándo vale: una compra posterior lo reemplaza. Sin
+              // conexión, la hora en que se escribió (SISTEMA-222).
+              manualCostAt:
+                input.manualCostMinor === null
+                  ? null
+                  : new Date(marca.occurredAt ?? Date.now()),
             }
           : {}),
         ...(input.description !== undefined
@@ -2477,6 +2498,17 @@ export class CatalogService {
       },
       foto: imageContent !== undefined,
     });
+    if ("manualCostMinor" in cambios.after) {
+      // El que valía antes puede ser el de una compra (SISTEMA-222).
+      cambios.before.costoVigenteMinor =
+        costoAntes?.costoMinor.toString() ?? null;
+      if (updatedProduct.manualCostMinor !== null)
+        await seguirCostoDelAviso(tx, {
+          organizationId,
+          productId,
+          costoMinor: updatedProduct.manualCostMinor,
+        });
+    }
     if (cambios.cambio)
       await tx.auditLog.create({
         data: {

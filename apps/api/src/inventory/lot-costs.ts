@@ -129,7 +129,10 @@ export function inventoryCosts(
       .map((movement) => [movement.lotId, movement.id]),
   );
   const receipts = new Map<string, LotCostReceipt[]>();
-  const lastCost = new Map<string, { cost: bigint; receivedAt: Date }>();
+  const lastCost = new Map<
+    string,
+    { cost: bigint; receivedAt: Date; sinCompra?: true }
+  >();
   for (const movement of movements) {
     const lot = movement.lotId ? lotById.get(movement.lotId) : undefined;
     const cost =
@@ -141,7 +144,8 @@ export function inventoryCosts(
         ? lot?.unitCostMinor
         : undefined) ??
       null;
-    if (cost !== null)
+    // Una entrada en $0 no reemplaza al costo de una compra (SISTEMA-161).
+    if (cost !== null && (cost > 0n || !lastCost.has(movement.productId)))
       lastCost.set(movement.productId, {
         cost,
         receivedAt: movement.occurredAt,
@@ -166,13 +170,18 @@ export function inventoryCosts(
       lastCost.set(lot.productId, {
         cost: lot.unitCostMinor,
         receivedAt: lot.createdAt,
+        sinCompra: true,
       });
   return {
-    products: [...lastCost].map(([productId, { cost, receivedAt }]) => ({
-      productId,
-      unitCostMinor: cost.toString(),
-      receivedAt: receivedAt.toISOString(),
-    })),
+    products: [...lastCost].map(
+      ([productId, { cost, receivedAt, sinCompra }]) => ({
+        productId,
+        unitCostMinor: cost.toString(),
+        receivedAt: receivedAt.toISOString(),
+        // El costo es el del lote: no hubo una entrada con costo.
+        ...(sinCompra ? { sinCompra } : {}),
+      }),
+    ),
     lots: [...receipts].map(([lotId, list]) => ({ lotId, receipts: list })),
   };
 }

@@ -1,3 +1,4 @@
+import type { CostoDeCompra } from "./costo-producto";
 import { apiFetch as fetch, SinConexionError } from "./api-fetch";
 import { tokenVigente } from "./token-vigente";
 import { idDeEstaPc } from "./venta-sin-conexion";
@@ -781,8 +782,9 @@ export type CatalogProduct = {
   /** Aumento sobre el PVP (SISTEMA-205): el precio elegido y el PVP de ese día. */
   aumentoPrecioMinor?: string | null;
   aumentoPvpMinor?: string | null;
-  /** Costo cargado a mano, para productos sin compras (SISTEMA-132). */
+  /** Costo escrito a mano y desde cuándo vale (ver `costoVigente`). */
   manualCostMinor?: string | null;
+  manualCostAt?: string | null;
   /** IVA del producto (SISTEMA-132): con él factura una empresa inscripta. */
   vatRate?: AlicuotaIva | null;
   image?: { updatedAt: string } | null;
@@ -2542,7 +2544,7 @@ export type LotAdjustment = {
   unitCostMinor?: string | null;
 };
 export type InventoryCosts = {
-  products: { productId: string; unitCostMinor: string; receivedAt: string }[];
+  products: ({ productId: string } & CostoDeCompra)[];
   lots: { lotId: string; receipts: LotCostReceipt[] }[];
   // La web y la API se publican por separado: una API anterior no los envía.
   adjustments?: LotAdjustment[];

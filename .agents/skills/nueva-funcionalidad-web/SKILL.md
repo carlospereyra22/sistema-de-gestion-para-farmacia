@@ -11,6 +11,11 @@ description: Agregar o modificar pantallas, componentes o logica de interfaz en 
   La web presenta y solicita; nunca dejar una regla critica solo en React. Si hace
   falta una regla nueva, implementarla en la API (skill `nueva-funcionalidad-api`) y
   en la web solo previsualizarla.
+- **Una regla se escribe una sola vez.** Antes de calcular algo en un componente, buscar en
+  `src/lib` si ya existe y usar esa; si dos pantallas la necesitan, va ahi. Cuando la web
+  repite una del servidor porque tambien anda sin internet, el comentario de cada una
+  nombra a la otra y se cambian juntas (ejemplo: `costoVigente`, SISTEMA-222).
+- Una pantalla comun sirve a los cinco rubros: el cambio se hace ahi, no por rubro.
 - Textos de interfaz en espanol rioplatense ("Guardá", "Revisá"), coherentes con los
   existentes.
 - Borradores (venta pendiente, compras, distribucion) viven en memoria o

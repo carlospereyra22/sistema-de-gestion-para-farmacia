@@ -136,7 +136,7 @@ export function OfertaEditor({
   inicial?: Partial<Pick<FormularioOferta, "name" | "porcentaje">>;
   products: CatalogProduct[];
   branches: { id: string; name: string }[];
-  /** Costo de la última recepción por producto (sólo con permiso de costos). */
+  /** Costo que vale hoy de cada producto (sólo con permiso de costos). */
   costos?: Map<string, number>;
   /** Módulo Catálogo online: habilita elegir dónde aplica la oferta. */
   catalogoHabilitado?: boolean;
