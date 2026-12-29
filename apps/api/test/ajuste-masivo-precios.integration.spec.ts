@@ -328,6 +328,13 @@ describe("Ajuste masivo de precios en la base (SISTEMA-175)", () => {
                 ...alcance,
               })
             ).ejemplos.map((e) => e.productId);
+          // Tildados y después sacados con la cruz (SISTEMA-221).
+          expect(
+            await alcanza({ soloIds: [ibu.id, para.id], excluirIds: [ibu.id] }),
+          ).toEqual([para.id]);
+          expect(
+            await alcanza({ soloIds: [ibu.id], excluirIds: [ibu.id] }),
+          ).toEqual([]);
           expect(await alcanza({ categoryId: madre.id })).toEqual([
             ibu.id,
             para.id,

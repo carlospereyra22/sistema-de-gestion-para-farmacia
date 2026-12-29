@@ -112,6 +112,18 @@ export class EquivalentesService {
       : await this.porNombre(datos.nombre, datos.presentacion);
     const base =
       propios.find((fila) => fila.item.guideKey)?.item ?? porNombre?.exacta;
+    // Cargado sólo con el nombre, desde una factura: la droga, la dosis y la
+    // forma se leen de ahí (SISTEMA-221).
+    const leido =
+      base || datos.principioActivo?.trim()
+        ? null
+        : await this.claves.leerNombre(datos.nombre);
+    if (leido?.activeIngredient)
+      datos = {
+        ...datos,
+        principioActivo: leido.activeIngredient,
+        forma: datos.forma || leido.pharmaceuticalForm || undefined,
+      };
     // El principio activo del padrón (por código o nombre) manda sobre el
     // texto cargado en el producto, que puede venir de otra fuente.
     // "Ketorolaco" cargado a mano es "ketorolac" en el padrón (SISTEMA-128).
