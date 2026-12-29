@@ -8,8 +8,9 @@ import type { Paleta } from "./paleta";
  * el tono de los botones (teal-700) pasa a ser **exactamente el principal** y
  * el resto de la escala se acomoda alrededor (los fondos suaves siguen
  * claros, los textos oscuros siguen oscuros, en el mismo orden). En modo
- * oscuro se conserva la luminosidad de cada pieza (ahí los botones son
- * claros). Los colores de estado (verde de cobrado, ámbar, rojo) no cambian.
+ * oscuro los textos y los tintes conservan su luminosidad y los rellenos
+ * (`--background-color-*`: botones, llaves) se acercan al principal. Los colores
+ * de estado (verde de cobrado, ámbar, rojo) no cambian.
  */
 
 /** teal-700, el color de los botones y del menú activo: el ancla del principal. */
@@ -30,7 +31,13 @@ export function teñirDeMarca(
   oscuro: boolean,
   anclaDeLaFamilia: { l: number; c: number } = ANCLA_DE_MARCA,
 ): Oklch {
-  const escala = entre(principal.c / anclaDeLaFamilia.c, 0.1, 2.2);
+  // En oscuro, un fondo suave con mucha saturación mancha: ahí se modera.
+  const tinteOscuro = oscuro && color.l < 0.5;
+  const escala = entre(
+    principal.c / anclaDeLaFamilia.c,
+    0.1,
+    tinteOscuro ? 1.4 : 2.2,
+  );
   let l = color.l;
   if (!oscuro) {
     const lp = entre(principal.l, 0.18, 0.8);
@@ -46,8 +53,33 @@ export function teñirDeMarca(
   };
 }
 
+/**
+ * Los rellenos con letra blanca en modo oscuro (SISTEMA-223): la escala entera
+ * se corre hasta el principal, dentro de lo que se despega del fondo oscuro y
+ * deja leer la letra. Con un azul marino, el botón es azul y no celeste.
+ */
+export function teñirRelleno(color: Oklch, principal: Oklch): Oklch {
+  const corrimiento = entre(principal.l, 0.46, 0.55) - RELLENO_DE_BOTON;
+  const escala = entre(principal.c / ANCLA_DE_MARCA.c, 0.1, 2.2);
+  return enGama({
+    l: color.l + corrimiento,
+    c: color.c * escala,
+    h: principal.h,
+  });
+}
+/** Luminosidad de `bg-teal-700` en modo oscuro (tema-oscuro.css). */
+const RELLENO_DE_BOTON = 0.53;
+
 /** Prefijos de las variables de la familia de marca. */
-export const FAMILIAS_DE_MARCA = ["--color-teal-", "--color-marca-"] as const;
+export const FAMILIAS_DE_MARCA = [
+  "--color-teal-",
+  "--color-marca-",
+  "--text-color-teal-",
+  "--background-color-teal-",
+  "--background-color-marca-",
+] as const;
+
+const esRelleno = (nombre: string) => nombre.startsWith("--background-color-");
 
 /** Las ofertas del catálogo: toman el Acento de la paleta. */
 export const FAMILIA_DE_OFERTA = "--color-oferta-";
@@ -88,14 +120,18 @@ export function variablesDeLaPaleta(
             oscuro,
             ANCLA_DE_OFERTA,
           )
-        : teñirDeMarca(color, principal, oscuro),
+        : oscuro && esRelleno(nombre)
+          ? teñirRelleno(color, principal)
+          : teñirDeMarca(color, principal, oscuro),
     );
   }
-  // El degradé en modo oscuro va más apagado: queda detrás de texto claro.
+  // El degradé en modo oscuro va más apagado: queda detrás de texto blanco.
   const degrade = (hex: string) => {
     if (!oscuro) return hex;
     const c = hexAOklch(hex);
-    return oklchCss(enGama({ l: Math.min(c.l, 0.42), c: c.c * 0.8, h: c.h }));
+    return oklchCss(
+      enGama({ l: entre(c.l, 0.36, 0.46), c: c.c * 0.9, h: c.h }),
+    );
   };
   salida["--color-degrade-1"] = degrade(paleta.degrade1);
   salida["--color-degrade-2"] = degrade(paleta.degrade2);

@@ -158,13 +158,13 @@ function TarjetaDelPlan({
     ["Usuario extra", plan.extraUserMinor],
   ];
   return (
-    <aside className="tema-claro relative overflow-hidden rounded-2xl bg-gradient-to-br from-marca-571 via-marca-489 to-teal-900 p-6 text-white shadow-[0_18px_40px_-24px_rgb(8_80_70_/_70%)]">
+    <aside className="tema-claro relative overflow-hidden rounded-2xl bg-gradient-to-br from-marca-571 via-marca-489 to-teal-900 dark:from-marca-489 dark:via-marca-422 dark:to-teal-950 p-6 text-white shadow-[0_18px_40px_-24px_rgb(8_80_70_/_70%)]">
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full bg-white/10 blur-3xl"
+        className="pointer-events-none absolute -right-20 -top-24 size-64 rounded-full bg-blanco/10 blur-3xl"
       />
       <div className="relative">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide ring-1 ring-inset ring-white/20">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-blanco/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide ring-1 ring-inset ring-blanco/20">
           <Layers size={13} aria-hidden="true" />
           Farmatec {plan.name}
         </span>
@@ -180,7 +180,7 @@ function TarjetaDelPlan({
         <ul className="mt-5 space-y-2.5 text-sm">
           {incluye.map((item) => (
             <li key={item} className="flex items-center gap-2.5">
-              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-white/20">
+              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-blanco/20">
                 <Check size={12} strokeWidth={3} aria-hidden="true" />
               </span>
               {item}
@@ -191,7 +191,7 @@ function TarjetaDelPlan({
           {adicionales.map(([etiqueta, importe]) => (
             <div
               key={etiqueta}
-              className="rounded-xl bg-white/10 px-3 py-2.5 ring-1 ring-inset ring-white/15"
+              className="rounded-xl bg-blanco/10 px-3 py-2.5 ring-1 ring-inset ring-blanco/15"
             >
               <dt className="text-xs text-white/70">{etiqueta}</dt>
               <dd className="mt-0.5 font-semibold tabular-nums">
@@ -200,7 +200,7 @@ function TarjetaDelPlan({
             </div>
           ))}
         </dl>
-        <p className="mt-5 border-t border-white/15 pt-4 text-xs leading-5 text-white/75">
+        <p className="mt-5 border-t border-blanco/15 pt-4 text-xs leading-5 text-white/75">
           {plural(uso.lista, "empresa paga", "empresas pagan")} este plan a
           precio de lista
           {uso.acordado > 0 &&

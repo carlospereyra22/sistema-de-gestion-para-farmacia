@@ -20,6 +20,9 @@ menú) y la skill `selectores-web`.
 - Sólo la paleta de Tailwind y los tokens de `src/tema.css` (`marca-*`,
   `niebla-*`, `fondo`, `velo`). **Nunca hex sueltos** (`bg-[#e8faf5]`): rompen el
   modo oscuro, que cambia las variables y no los valores.
+- `bg-white` es la tarjeta y se oscurece. Un blanco que no cambia (perilla, brillo
+  sobre un botón de color) va con `bg-blanco` o `bg-blanco/15`. Ver
+  `docs/MODO_OSCURO.md`.
 - Acción y marca: `teal-700` (botón principal), `teal-600` (íconos),
   `marca-535` (texto activo), `marca-970` (fondo activo), `marca-908` (borde
   activo). Fondo del menú: `niebla-996`.

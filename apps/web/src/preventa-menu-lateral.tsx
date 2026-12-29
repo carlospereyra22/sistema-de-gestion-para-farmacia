@@ -114,7 +114,7 @@ export function PreventaMenuLateral({
         }`}
       >
         <div className="grid justify-items-center gap-1 bg-teal-700 px-5 pb-5 pt-8 text-center text-white">
-          <span className="grid size-20 place-items-center rounded-full bg-white text-2xl font-bold text-teal-700 shadow-md ring-4 ring-white/30">
+          <span className="grid size-20 place-items-center rounded-full bg-white text-2xl font-bold text-teal-700 shadow-md ring-4 ring-blanco/30">
             {farmacia
               .split(/\s+/)
               .filter(Boolean)
@@ -182,7 +182,7 @@ export function PreventaMenuLateral({
                           </span>
                           <span className="flex-1">{SECCIONES[s].label}</span>
                           {s === "pedidos" && pendientes ? (
-                            <span className="rounded-full bg-amber-400 px-2 text-xs font-bold text-slate-900">
+                            <span className="rounded-full bg-amber-400 px-2 text-xs font-bold text-velo">
                               {pendientes}
                             </span>
                           ) : null}

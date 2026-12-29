@@ -445,7 +445,7 @@ export function MercadoPagoConfiguracion({
                     className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-60 ${item.activa ? "bg-teal-600" : "bg-slate-300"}`}
                   >
                     <span
-                      className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${item.activa ? "left-[22px]" : "left-0.5"}`}
+                      className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${item.activa ? "left-[22px]" : "left-0.5"}`}
                     />
                   </button>
                 ) : (
@@ -643,7 +643,7 @@ function CatalogoConMercadoPago({
           className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-60 ${conexion.catalogo ? "bg-teal-600" : "bg-slate-300"}`}
         >
           <span
-            className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${conexion.catalogo ? "left-[22px]" : "left-0.5"}`}
+            className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${conexion.catalogo ? "left-[22px]" : "left-0.5"}`}
           />
         </button>
       </div>

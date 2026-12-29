@@ -883,7 +883,7 @@ export function AsistenteGestion({
             className="flex h-[min(36rem,calc(100dvh-8rem))] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-20px_rgb(15_23_42/0.45)] md:max-w-[calc(100vw-7rem)]"
           >
             <header className="flex items-center gap-3 bg-teal-700 px-4 py-3 text-white">
-              <span className="grid size-9 place-items-center rounded-full bg-white/15">
+              <span className="grid size-9 place-items-center rounded-full bg-blanco/15">
                 <Bot size={20} aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -899,7 +899,7 @@ export function AsistenteGestion({
                 aria-label="Nueva charla"
                 disabled={esperando}
                 onClick={nuevaCharla}
-                className="flex size-8 items-center justify-center rounded-lg text-white/90 hover:bg-white/15 disabled:opacity-50"
+                className="flex size-8 items-center justify-center rounded-lg text-white/90 hover:bg-blanco/15 disabled:opacity-50"
               >
                 <SquarePen size={17} aria-hidden />
               </button>
@@ -907,7 +907,7 @@ export function AsistenteGestion({
                 type="button"
                 aria-label="Cerrar el asistente"
                 onClick={() => setAbierto(false)}
-                className="flex size-8 items-center justify-center rounded-lg text-white/90 hover:bg-white/15"
+                className="flex size-8 items-center justify-center rounded-lg text-white/90 hover:bg-blanco/15"
               >
                 <X size={18} aria-hidden />
               </button>

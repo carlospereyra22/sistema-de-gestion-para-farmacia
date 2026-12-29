@@ -293,7 +293,7 @@ export function SaleConfirmedDialog({
               <Printer size={22} />
               {printed ? "Reimprimir" : "Imprimir"} {FORMAT_LABELS[format]}
               {!printed && (
-                <kbd className="rounded-md border border-white/50 px-1.5 text-xs font-medium">
+                <kbd className="rounded-md border border-blanco/50 px-1.5 text-xs font-medium">
                   Enter
                 </kbd>
               )}
@@ -317,7 +317,7 @@ export function SaleConfirmedDialog({
                 <Plus size={18} aria-hidden="true" />
                 Nueva venta
                 <kbd
-                  className={`rounded-md border px-1 text-[10px] font-medium ${printed ? "border-white/50" : "border-teal-200 bg-teal-50"}`}
+                  className={`rounded-md border px-1 text-[10px] font-medium ${printed ? "border-blanco/50" : "border-teal-200 bg-teal-50"}`}
                 >
                   {printed ? "Enter" : "Esc"}
                 </kbd>

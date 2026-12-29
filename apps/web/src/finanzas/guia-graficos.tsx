@@ -44,7 +44,7 @@ function Casillero({
       {caja.icono && (
         <span
           aria-hidden
-          className={`grid size-8 shrink-0 place-items-center rounded-lg ${destacado ? "bg-white/15" : "bg-marca-970 text-marca-535"}`}
+          className={`grid size-8 shrink-0 place-items-center rounded-lg ${destacado ? "bg-blanco/15" : "bg-marca-970 text-marca-535"}`}
         >
           {caja.icono}
         </span>

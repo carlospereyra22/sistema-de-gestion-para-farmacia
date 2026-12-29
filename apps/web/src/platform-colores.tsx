@@ -119,7 +119,7 @@ export function PlatformColores({
                   className={`size-9 rounded-full ring-offset-2 transition-transform hover:scale-110 ${
                     borrador.principal === hex
                       ? "ring-2 ring-slate-900"
-                      : "ring-1 ring-black/10"
+                      : "ring-1 ring-slate-900/15"
                   }`}
                 />
               ))}
@@ -161,7 +161,7 @@ export function PlatformColores({
                   className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2"
                 >
                   <label
-                    className="relative size-11 shrink-0 cursor-pointer overflow-hidden rounded-lg ring-1 ring-black/10"
+                    className="relative size-11 shrink-0 cursor-pointer overflow-hidden rounded-lg ring-1 ring-slate-900/15"
                     style={{ backgroundColor: borrador[rol.clave] }}
                   >
                     <input

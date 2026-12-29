@@ -102,7 +102,7 @@ export function ColoresDelCatalogo({
                   className={`size-7 rounded-full ${
                     colores.principal === hex
                       ? "outline-2 outline-offset-2 outline-teal-600"
-                      : "ring-1 ring-black/10"
+                      : "ring-1 ring-slate-900/15"
                   }`}
                 />
               ))}
@@ -196,7 +196,7 @@ function MuestraDeColores({ colores }: { colores: ColoresDiseno }) {
           backgroundImage: `linear-gradient(to right, ${colores.degrade1}, ${colores.degrade2}, ${colores.degrade3})`,
         }}
       >
-        <span className="h-2 w-24 rounded-full bg-white/80" />
+        <span className="h-2 w-24 rounded-full bg-blanco/80" />
       </div>
       <div className="flex items-center gap-2 bg-white p-2">
         <span

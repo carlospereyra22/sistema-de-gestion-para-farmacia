@@ -791,7 +791,7 @@ export function SaleCheckoutDialog({
                       ? "Cobrar y facturar"
                       : "Confirmar venta"}
               {!submitting && (
-                <kbd className="rounded-md border border-white/50 px-1.5 text-[11px] font-medium max-sm:hidden">
+                <kbd className="rounded-md border border-blanco/50 px-1.5 text-[11px] font-medium max-sm:hidden">
                   Enter
                 </kbd>
               )}

@@ -369,7 +369,7 @@ export function PreventaPedidos({
             ) : null}
             {label}
             {id === "PENDING" && datos?.resumen.pendientes ? (
-              <span className="rounded-full bg-amber-400 px-1.5 text-xs text-slate-900">
+              <span className="rounded-full bg-amber-400 px-1.5 text-xs text-velo">
                 {datos.resumen.pendientes}
               </span>
             ) : null}

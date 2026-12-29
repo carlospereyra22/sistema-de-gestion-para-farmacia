@@ -118,7 +118,7 @@ export function Interruptor({
         />
         <span
           aria-hidden
-          className="pointer-events-none absolute top-1 left-1 h-4 w-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-4"
+          className="pointer-events-none absolute top-1 left-1 h-4 w-4 rounded-full bg-blanco shadow-sm transition-transform peer-checked:translate-x-4"
         />
       </span>
     </label>

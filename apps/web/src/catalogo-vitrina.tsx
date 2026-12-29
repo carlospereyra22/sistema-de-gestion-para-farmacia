@@ -429,7 +429,7 @@ export function AvisosCatalogo({
               className="flex shrink-0 items-center"
             >
               {aviso}
-              <span className="size-1.5 rounded-full bg-white/60" />
+              <span className="size-1.5 rounded-full bg-blanco/60" />
             </span>
           ))}
         </div>

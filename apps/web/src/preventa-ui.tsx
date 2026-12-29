@@ -219,7 +219,7 @@ export function Interruptor({
         }`}
       >
         <span
-          className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${
+          className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${
             checked ? "left-[22px]" : "left-0.5"
           }`}
         />
@@ -289,7 +289,7 @@ export function Segmento<T extends string>({
             <span
               className={`rounded-full px-1.5 text-xs ${
                 valor === opcion.id
-                  ? "bg-white/20 text-white"
+                  ? "bg-blanco/20 text-white"
                   : "bg-white text-slate-700"
               }`}
             >
@@ -366,7 +366,7 @@ export function PantallaCompleta({
               type="button"
               onClick={onVolver}
               aria-label="Volver"
-              className="grid size-11 place-items-center rounded-full hover:bg-white/15"
+              className="grid size-11 place-items-center rounded-full hover:bg-blanco/15"
             >
               <ArrowLeft size={22} aria-hidden />
             </button>
@@ -433,7 +433,7 @@ export function MenuAcciones({
         onClick={() => setAbierto((v) => !v)}
         className={`grid size-11 place-items-center rounded-full ${
           claro
-            ? "text-white hover:bg-white/15"
+            ? "text-white hover:bg-blanco/15"
             : "text-slate-600 hover:bg-slate-100"
         }`}
       >

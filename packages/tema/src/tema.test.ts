@@ -111,7 +111,7 @@ describe("re-teñido del sistema", () => {
     expect(claro["--color-grafico-3"]).toBe(paleta.grafico3);
     const oscuro = variablesDeLaPaleta([], paleta, true);
     expect(leerColor(oscuro["--color-degrade-3"]!)!.l).toBeLessThanOrEqual(
-      0.42,
+      0.46,
     );
   });
 });
@@ -158,6 +158,42 @@ describe("el principal se ve tal cual (pedido del usuario)", () => {
       true,
     );
     expect(leerColor(variables["--color-teal-700"]!)!.l).toBeCloseTo(0.746, 2);
+  });
+});
+
+describe("rellenos en modo oscuro (SISTEMA-223)", () => {
+  const BOTON = "--background-color-teal-700";
+  const boton = (hex: string) =>
+    leerColor(
+      variablesDeLaPaleta(
+        [[BOTON, "oklch(53% 0.093 186.4)"]],
+        sugerirPaleta(hex),
+        true,
+      )[BOTON]!,
+    )!;
+
+  it("con cualquier principal, el botón se despega del fondo y la letra blanca se lee", () => {
+    for (const hex of [...PRINCIPALES_SUGERIDOS, "#072883", "#111827"]) {
+      const color = boton(hex);
+      expect(color.l).toBeGreaterThanOrEqual(0.459);
+      expect(contraste(oklchAHex(color), "#ffffff")).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      if (hexAOklch(hex).c > 0.05)
+        expect(Math.abs(color.h - hexAOklch(hex).h)).toBeLessThan(0.2);
+    }
+  });
+
+  it("en claro el relleno es el mismo color de siempre: el principal", () => {
+    const variables = variablesDeLaPaleta(
+      [[BOTON, "oklch(51.1% 0.096 186.391)"]],
+      sugerirPaleta("#072883"),
+      false,
+    );
+    expect(leerColor(variables[BOTON]!)!.l).toBeCloseTo(
+      hexAOklch("#072883").l,
+      2,
+    );
   });
 });
 

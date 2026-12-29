@@ -100,7 +100,7 @@ export function PurchaseRowActions({
       <button
         type="button"
         disabled={busy}
-        className="inline-flex min-w-0 flex-1 items-center justify-center gap-2 px-2 text-sm font-medium text-inherit transition-colors hover:bg-black/5 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal-500 disabled:opacity-50"
+        className="inline-flex min-w-0 flex-1 items-center justify-center gap-2 px-2 text-sm font-medium text-inherit transition-colors hover:bg-current/10 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal-500 disabled:opacity-50"
         onClick={canReceive ? onReceive : onDetail}
       >
         {canReceive ? (
@@ -118,7 +118,7 @@ export function PurchaseRowActions({
           aria-label={`Más acciones de la compra ${purchase.reference ?? purchase.id}`}
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          className={`grid w-8 shrink-0 place-items-center border-l text-inherit transition-colors hover:bg-black/5 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal-500 disabled:opacity-50 ${continuing ? "border-teal-500" : "border-teal-200"}`}
+          className={`grid w-8 shrink-0 place-items-center border-l text-inherit transition-colors hover:bg-current/10 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal-500 disabled:opacity-50 ${continuing ? "border-teal-500" : "border-teal-200"}`}
           onClick={() => setOpen((value) => !value)}
         >
           <ChevronDown size={14} aria-hidden="true" />

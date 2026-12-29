@@ -56,7 +56,7 @@ export function CatalogOptionsTitle() {
     <div className="flex min-w-0 items-center gap-3.5">
       <span
         aria-hidden="true"
-        className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white shadow-sm ring-1 ring-inset ring-white/30"
+        className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white shadow-sm ring-1 ring-inset ring-blanco/30"
       >
         <FolderTree size={27} strokeWidth={1.6} />
       </span>

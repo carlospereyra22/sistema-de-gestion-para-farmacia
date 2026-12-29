@@ -738,7 +738,7 @@ export function OfertaDetalle({
     >
       <div className="flex max-h-[92dvh] flex-col">
         <header className="tema-claro flex shrink-0 items-start gap-3 bg-gradient-to-r from-degrade-1 to-degrade-2 px-6 py-5 text-white">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/15">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-blanco/15">
             <BadgePercent size={22} />
           </span>
           <div className="min-w-0">
@@ -759,7 +759,7 @@ export function OfertaDetalle({
             type="button"
             aria-label="Cerrar ventana"
             onClick={onClose}
-            className="ml-auto rounded-xl p-2 text-teal-50 hover:bg-white/15"
+            className="ml-auto rounded-xl p-2 text-teal-50 hover:bg-blanco/15"
           >
             <X size={20} />
           </button>

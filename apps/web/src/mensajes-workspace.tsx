@@ -887,7 +887,7 @@ function ConversacionAbierta({
                   </>
                 )}
                 <span
-                  className={`mt-0.5 flex items-center gap-1 self-end text-[10px] ${sticker || delAsistente ? "text-slate-400" : nuestro ? "text-white/70" : "text-slate-400"}`}
+                  className={`mt-0.5 flex items-center gap-1 self-end text-[10px] ${sticker || delAsistente ? "text-slate-400" : nuestro ? "text-white/85" : "text-slate-400"}`}
                 >
                   {horaDelMensaje(mensaje.createdAt)}
                   {nuestro ? (
@@ -943,7 +943,7 @@ function ConversacionAbierta({
                 </button>
               ) : (
                 <span
-                  className={`mt-0.5 flex items-center gap-1 self-end text-[10px] ${sticker ? "text-slate-400" : "text-white/70"}`}
+                  className={`mt-0.5 flex items-center gap-1 self-end text-[10px] ${sticker ? "text-slate-400" : "text-white/85"}`}
                 >
                   {horaDelMensaje(pendiente.desde)}
                   <Clock3
@@ -1216,7 +1216,7 @@ function ArchivoAdjunto({
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{adjunto.name}</span>
         <span
-          className={`block text-[11px] ${nuestro ? "text-white/70" : "text-slate-500"}`}
+          className={`block text-[11px] ${nuestro ? "text-white/85" : "text-slate-500"}`}
         >
           {falla || pesoLegible(adjunto.size)}
         </span>

@@ -1,4 +1,4 @@
-# Modo oscuro (SISTEMA-105)
+# Modo oscuro (SISTEMA-105, rehecho en SISTEMA-223)
 
 ## Para el usuario
 
@@ -31,29 +31,38 @@ static`), variante `dark:` de Tailwind y ajustes del modo oscuro.
 
 ### La conversión
 
-El generador toma cada color claro y calcula el oscuro en OKLCH: invierte la
-luminosidad con una curva (fondos claros → superficies oscuras, textos oscuros →
-textos claros) y conserva el tono. Los fondos tenues de color ganan algo de
-saturación para que los estados (verde, ámbar, rojo) se sigan distinguiendo; los
-grises no. Tres valores son a mano: `white` (tarjetas y diálogos), `fondo` (fondo
-de la app, más oscuro que las tarjetas) y `velo` (detrás de los diálogos, siempre
-oscuro).
+El generador calcula cada par en OKLCH. Conserva el tono y elige la luminosidad
+según para qué se usa el color. Las tablas están al principio del script:
 
-Estilo (ajustado el 13/11/2026 a pedido del usuario, que lo veía «muy negro»): las
-superficies no son grises sino azul petróleo profundo (los grises que quedan como
-fondo o borde toman ese tono); el encabezado y la barra lateral llevan un degradé
-verde azulado de marca, y el ítem activo del menú (`aria-current="page"`) se
-resalta con verde y una barrita de acento. Los colores de botones y montos son algo
-más vivos que la conversión directa.
+- **Superficies**: grafito azulado, neutro. De más oscuro a más claro: marco (menú y
+  barra de arriba), `fondo`, `white` (tarjetas y diálogos). Los bordes son finos y
+  apenas más claros que la tarjeta.
+- **Tintes** (tonos 50 a 300): la tarjeta aclarada con algo del color. Así verde,
+  ámbar, rojo y celeste se distinguen sin ensuciarse.
+- **Textos e íconos** (`text-*`, tonos 300 en adelante): claros y con la saturación
+  limitada, para que los importes no se vean fluorescentes.
+- **Rellenos** (`bg-*`, `from-*`, `via-*`, `to-*`, tonos 400 en adelante): colores
+  llenos con letra blanca. Un botón `bg-teal-700 text-white` es verde con texto
+  blanco en los dos temas.
 
-Consecuencia: un botón `bg-teal-700 text-white` pasa a ser verde claro con texto
-oscuro. Es intencional y mantiene el contraste.
+El mismo nombre da dos colores (`text-teal-700` claro, `bg-teal-700` lleno) porque
+Tailwind busca primero `--background-color-teal-700` y `--text-color-white` antes que
+`--color-*`. En claro esas variables apuntan al `--color-*` de siempre: el modo claro
+no cambia.
+
+Tres nombres son a mano: `fondo`, `velo` (detrás de los diálogos y letra sobre
+ámbar, siempre oscuro) y `blanco` (siempre blanco: perillas de los interruptores y
+transparencias sobre un relleno).
+
+El menú y la barra de arriba son lisos. El ítem activo (`aria-current="page"`) lleva
+un tinte de marca y una barra de acento.
 
 ## Paleta de la farmacia (SISTEMA-124)
 
 Con paleta, `@gestion/tema` pisa las variables de la familia de marca
-(`--color-teal-*`, `--color-marca-*`) conservando su luminosidad, también las del
-modo oscuro. Ver `COLORES.md`. Los degradés de marca usan `degrade-1/2/3`.
+(`--color-teal-*`, `--color-marca-*` y sus rellenos `--background-color-*`), también
+en oscuro: los rellenos se acercan al color principal sin perder contraste con la
+letra blanca. Ver `COLORES.md`. Los degradés de marca usan `degrade-1/2/3`.
 
 ## Reglas para código nuevo
 
@@ -70,6 +79,11 @@ modo oscuro. Ver `COLORES.md`. Los degradés de marca usan `degrade-1/2/3`.
   la luminosidad: más alto, más claro.
 - Velos de diálogos: `backdrop:bg-velo/40` o `bg-velo/35`, no `bg-slate-950/40`
   (en oscuro `slate-950` es casi blanco).
+- Blanco: `bg-white` es la tarjeta (oscura en modo oscuro). Para un blanco que no
+  cambia, o una transparencia sobre un color lleno, `bg-blanco` o `bg-blanco/15`
+  (también `ring-` y `border-`). `text-white` siempre es blanco.
+- Letra sobre ámbar lleno (`bg-amber-400`): `text-velo`, no `text-slate-900`.
+- `hover` sobre un botón de color suave: `hover:bg-current/10`, no `bg-black/5`.
 - `tema-claro`: la zona conserva los colores del tema claro. Para vistas previas de
   papel hechas con `div` y paneles de marca que ya son oscuros con texto blanco
   (panel izquierdo del ingreso, encabezados de Ofertas). Los `iframe` de tickets y
@@ -79,8 +93,9 @@ modo oscuro. Ver `COLORES.md`. Los degradés de marca usan `degrade-1/2/3`.
 
 ## Validación
 
-Se revisó en navegador (Edge) con capturas en claro y oscuro: ingreso, Inicio,
-Ventas, Productos, Inventario, Caja, Cuentas corrientes con un diálogo abierto,
-Compras, Clientes, Ofertas, Reportes con gráficos, el menú de la cuenta y ancho
-de celular. El modo claro no cambia: los colores propios se unificaron sólo
-cuando la diferencia es imperceptible (ΔE OKLab < 0,012).
+SISTEMA-223 (29/12/2026): se recorrieron en oscuro todos los módulos de la gestión,
+sus pestañas y ventanas, el panel de plataforma y el celular (390 px), midiendo el
+contraste de los textos; también con cuatro paletas propias (azul marino, bordó,
+naranja y violeta). En claro se compararon píxel a píxel las 22 pantallas del menú
+con la versión anterior: iguales, salvo el número de los contadores ámbar de
+Preventa, apenas más oscuro.

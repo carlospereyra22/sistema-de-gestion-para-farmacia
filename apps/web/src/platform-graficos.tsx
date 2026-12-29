@@ -93,7 +93,7 @@ export function CobrosPorMes({
     <PlatformPanel
       icon={<BarChart3 size={16} />}
       title="Cobros por mes"
-      description="Pagos vigentes de los últimos 12 meses. El mes en curso, en verde oscuro."
+      description="Pagos vigentes de los últimos 12 meses. El mes en curso, resaltado."
       actions={
         <span className="text-right">
           <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500">
