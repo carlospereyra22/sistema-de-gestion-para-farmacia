@@ -31,9 +31,27 @@ export type IndiceDeNombres = {
 };
 
 // Nutrientes, plantas y productos de perfumería: en el padrón figuran como droga,
-// pero en el mostrador la mayoría son suplementos o cosméticos.
+// pero en el mostrador la mayoría son suplementos o cosméticos. Las que también son
+// parte de una droga van enteras («fibra» no es ciprofibrato, «glicerina» no es
+// nitroglicerina) y los minerales, sólo adelante: «levotiroxina sodio» es una sal
+// (SISTEMA-222).
 export const NO_ALCANZA_EL_NOMBRE =
-  /cosmetic|accesorio|protector|producto|dispositivo|tiras|medidor|vitamin|^vit\b|mineral|magnesi|calcio|potasio|sodio|hierro|zinc|cinc|selenio|fibra|proteina|colageno|biotina|creatina|carnitina|omega|aceite|extracto|hierba|algod|gasa|alcohol|agua|glicerina|vaselina|talco|jabon|aloe|urea|cafeina|melatonina|hialuronic|acidos? grasos|levadura|lactobac|probiot|alimento|leche|edulcorante|sacarina|sucralosa|stevia/;
+  /cosmetic|accesorio|protector|producto|dispositivo|medidor|vitamin|^vit\b|mineral|^(?:magnesi|calcio|potasio|sodio|hierro|zinc|cinc|selenio)|\b(?:tiras|fibras?|gasas?|agua|glicerina|urea|leche|talco)\b|proteina|colageno|biotina|creatina|carnitina|omega|aceite|extracto|hierba|algod|alcohol|vaselina|jabon|aloe|cafeina|melatonina|hialuronic|acidos? grasos|levadura|lactobac|probiot|alimento|edulcorante|sacarina|sucralosa|stevia/;
+
+/**
+ * «ROSUVASTATINA CALCIO», «ALENDRONATO DE SODIO»: es la sal de esa droga, como
+ * «cálcica» o «sódico». El cloruro o el bicarbonato de sodio son otra cosa.
+ */
+export const conLaSal = (nombre: string) =>
+  /^\s*(?:cloruro|bicarbonato|carbonato|citrato|fosfato|sulfato|ascorbato|fluoruro|gluconato|lactato|acetato|yoduro|ioduro|hialuronato|benzoato|perborato|borato|hipoclorito)/i.test(
+    nombre,
+  )
+    ? nombre
+    : nombre.replace(
+        /^(\s*[a-z]{5,}([a-z]))\s+(?:de\s+)?(sodio|calcio|potasio)(?![a-z])/i,
+        (_, droga: string, final: string, sal: string) =>
+          `${droga} ${{ s: "sodic", c: "calcic", p: "potasic" }[sal[0]!.toLowerCase()]}${final.toLowerCase() === "a" ? "a" : "o"}`,
+      );
 
 const DOSIS =
   /(?<![\dx.,])(?<!x\s)\d+(?:[.,]\d+)?(?:\s*\/\s*\d+(?:[.,]\d+)?)*\s*(?:mg|mcg|ug|ui|%|gr?(?=\s*(?:x\s*\d+\s*)?(?:comp|caps|iny|amp)))(?:\s*\/\s*\d*(?:[.,]\d+)?\s*ml)?(?![a-z])/i;
@@ -87,9 +105,19 @@ export function medicamentoDelNombre(
   nombre: string,
   indice: IndiceDeNombres,
 ): MedicamentoDelNombre | null {
-  const texto = nombre.trim().replace(/\s+/g, " ");
+  const texto = nombre.trim().replace(/\s+/g, " ").normalize("NFC");
+  const sal = conLaSal(texto);
+  return (
+    leerPorLaDroga(texto, indice) ??
+    (sal === texto ? null : leerPorLaDroga(sal, indice))
+  );
+}
+
+function leerPorLaDroga(
+  texto: string,
+  indice: IndiceDeNombres,
+): MedicamentoDelNombre | null {
   const plano = sinTildes(texto);
-  if (plano.length !== texto.length) return medicamentoDelNombre(plano, indice);
   const dosis = DOSIS.exec(plano);
   const forma = FORMA.exec(plano);
   // Sin la dosis no alcanza: cápsulas, cremas y geles también son suplementos o

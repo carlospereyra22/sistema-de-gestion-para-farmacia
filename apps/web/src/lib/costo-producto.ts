@@ -1,7 +1,6 @@
 // Costo, margen e IVA del producto (SISTEMA-132, traído de DRO-17 y DRO-31 de
-// la droguería). El costo es el de la última compra o ingreso en la sucursal;
-// sin compras se puede cargar a mano y se propone al recibir la primera vez.
-// Todo en centavos.
+// la droguería). Vale el más nuevo entre la última compra de la sucursal y el
+// escrito a mano (SISTEMA-222). Todo en centavos.
 
 import type { AlicuotaIva } from "@gestion/fiscal";
 
@@ -58,6 +57,42 @@ export function importeACentavos(texto: string): bigint | null {
 /** Centavos a lo que va en el campo de importe: 844050 -> "8440.5". */
 export function centavosATexto(minor: bigint): string {
   return String(Number(minor) / 100);
+}
+
+/** La última compra como la manda la API (`inventory/costs`). */
+export type CostoDeCompra = {
+  unitCostMinor: string;
+  receivedAt: string;
+  /** No hubo compra: es el costo del lote, que llegó de otra sucursal. */
+  sinCompra?: boolean;
+};
+
+export type CostoVigente = { minor: string; origen: "COMPRA" | "A_MANO" };
+
+/**
+ * Qué costo vale hoy (SISTEMA-222): la única regla de la web, para la ficha, el
+ * listado y Ofertas. Es la misma del servidor (`inventory/costo-vigente.ts`).
+ * Una compra en $0 no es un costo; el escrito a mano sin fecha, de antes, vale
+ * sólo si no hay compras.
+ */
+export function costoVigente(
+  producto:
+    | { manualCostMinor?: string | null; manualCostAt?: string | null }
+    | undefined,
+  compra: CostoDeCompra | undefined,
+): CostoVigente | null {
+  const escrito =
+    producto?.manualCostMinor != null
+      ? { minor: producto.manualCostMinor, origen: "A_MANO" as const }
+      : null;
+  if (!compra || BigInt(compra.unitCostMinor) <= 0n) return escrito;
+  const desde = escrito && producto?.manualCostAt;
+  if (
+    desde &&
+    (compra.sinCompra || new Date(desde) > new Date(compra.receivedAt))
+  )
+    return escrito;
+  return { minor: compra.unitCostMinor, origen: "COMPRA" };
 }
 
 /**

@@ -11,6 +11,7 @@ import {
 import { formaFarmaceutica } from "./forma-farmaceutica";
 import { claveGuia } from "./guias-principio-activo";
 import {
+  conLaSal,
   NO_ALCANZA_EL_NOMBRE,
   type MedicamentoDelNombre,
 } from "./medicamento-por-nombre";
@@ -58,15 +59,21 @@ const letras = (texto: string) =>
     .split(/[^a-z]+/)
     .filter(Boolean);
 
-// Con receta también hay leches y nutrición.
+/** «LANX EP 25 MG» es la marca «LANX EP», no «LANX EP MG». */
+const palabrasDeLaMarca = (texto: string) =>
+  letras(texto.replace(/(\d)\s*(?:mg|mcg|ml|gr?|ui)\b/gi, "$1"));
+
+// Con receta también hay leches y nutrición. Ojo con las palabras que son parte de
+// otra: «hipoglucemiante», «rehidratante oral» y «reactivador cerebrovascular» sí
+// son remedios (SISTEMA-222).
 const NO_ES_REMEDIO =
-  /aliment|formula|nutri|suplement|complement|cosmetic|higiene|hidratante|humectante|dietari|espesante|accesorio|dispositivo|diagnostico|control glucosa|glucemia|autocontrol|tiras|reactiv|pendiente/;
+  /aliment|formula|nutri|suplement|complemento (?:dietari|vitamin|nutri)|cosmetic|higiene|(?<!re)hidratante|humectante|dietari|espesante|accesorio|dispositivo|diagnostico|control glucosa|autocontrol|(?<![a-z])tiras(?![a-z])|(?<![a-z])reactivos?(?![a-z])|pendiente/;
 // De venta libre, sólo lo que claramente trata algo.
 const REMEDIO_LIBRE =
   /analges|digestivo|coleretic|antiinfl|antifebril|antihistam|antialerg|antimicot|antiacido|antiulcer|gastrica|expector|mucolit|laxante|antidiarr|antigrip|antiviral|antibiot|antiespasm|antihemorr|antiemet|antitus|antitabaq|anticoncept|descongest|antiagreg|antipruri|antialop|anestesico local|antirreumat|bucofar/;
 
 const NO_ES_DROGA =
-  /^(siliconas|hilo de plata|magnesio|metionina|cistina|arnica|cascara|sodio,bicarbonato|tiras|urea|accesorio|dispositivo)/;
+  /^(siliconas|hilo de plata|magnesio(?!,valproato)|metionina|cistina|arnica|cascara|sodio,bicarbonato|tiras|urea|accesorio|dispositivo)/;
 
 function esRemedio(item: ItemDeLaBase): boolean | null {
   if (NO_ES_DROGA.test(item.guideKey)) return false;
@@ -86,7 +93,7 @@ export function prepararBase(items: readonly ItemDeLaBase[]): IndiceDeLaBase {
   for (const item of items) {
     for (const palabra of letras(item.laboratory))
       if (palabra.length >= 3) laboratorios.add(palabra);
-    const palabras = letras(item.name);
+    const palabras = palabrasDeLaMarca(item.name);
     if (!item.guideKey) {
       if (item.activeIngredient && esRemedio(item)) {
         const marca = palabras.join(" ");
@@ -124,14 +131,41 @@ export function prepararBase(items: readonly ItemDeLaBase[]): IndiceDeLaBase {
     porClave,
     claves: indexarClaves(porClave.keys()),
     remedios: new Set(
-      [...votos].filter(([, v]) => v.si && !v.no).map(([clave]) => clave),
+      // Un champú de venta libre no saca al ketoconazol de los remedios.
+      [...votos]
+        .filter(([, v]) => v.si && v.no * 10 <= v.si)
+        .map(([clave]) => clave),
     ),
     laboratorios,
   };
 }
 
+/**
+ * «MAGNUS 50 COMP.REC.X 20»: el número pegado a la forma es la dosis y el de la
+ * «x», la cantidad. Al revés daría otra droga de la misma marca (SISTEMA-222).
+ */
+function analizar(texto: string): NombreAnalizado {
+  const nombre = analizarNombre(texto);
+  const { cantidad } = nombre;
+  if (cantidad === null) return nombre;
+  const trasLaX = (numero: string) =>
+    new RegExp(`(?<![a-z])x\\s*${numero}(?![\\d.,])`, "i").test(texto);
+  const cruzada = nombre.medidas.findIndex(
+    ({ unidad, crudo }) => !unidad && /^\d+$/.test(crudo) && trasLaX(crudo),
+  );
+  if (cruzada < 0 || trasLaX(String(cantidad))) return nombre;
+  const dosis = String(cantidad);
+  return {
+    ...nombre,
+    cantidad: Number(nombre.medidas[cruzada]!.crudo),
+    medidas: nombre.medidas.map((medida, i) =>
+      i === cruzada ? { ...medida, valor: dosis, crudo: dosis } : medida,
+    ),
+  };
+}
+
 const analizada = (fila: Fila) =>
-  (fila.analizada ??= analizarNombre(
+  (fila.analizada ??= analizar(
     `${fila.item.name} ${fila.item.presentation} ${fila.item.doseText}`,
   ));
 
@@ -194,9 +228,20 @@ export function buscarEnLaBase(
   nombre: string,
   base: IndiceDeLaBase,
 ): EncontradoEnLaBase | null {
+  const sal = conLaSal(nombre);
+  return (
+    buscarEscrito(nombre, base) ??
+    (sal === nombre ? null : buscarEscrito(sal, base))
+  );
+}
+
+function buscarEscrito(
+  nombre: string,
+  base: IndiceDeLaBase,
+): EncontradoEnLaBase | null {
   // «LIDOCAINA 2 % c/epi» lleva además epinefrina.
   if (/(?<![a-z])c\/\s*epi/i.test(nombre)) return null;
-  const analizado = analizarNombre(nombre);
+  const analizado = analizar(nombre);
   // Sólo un nombre, sin dosis, cantidad ni forma, no alcanza.
   if (
     !analizado.medidas.length &&
@@ -210,7 +255,9 @@ export function buscarEnLaBase(
       pareceLaboratorio(palabra, base.laboratorios),
     ),
   );
-  const palabras = letras(nombre).filter((palabra) => !final.has(palabra));
+  const palabras = palabrasDeLaMarca(nombre).filter(
+    (palabra) => !final.has(palabra),
+  );
   const encontrado = buscar(palabras, analizado, base);
   if (encontrado) return encontrado;
   // «VENT 3 DICLOFENAC 100» o «CREMA CLOTRIMAZOL»: el laboratorio o la forma
@@ -466,7 +513,12 @@ function resolver(
     elegidas.some(
       (fila) =>
         !mismaDroga(fila.droga, una.droga) ||
-        !(esRemedio(fila.item) ?? base.remedios.has(fila.item.guideKey)),
+        // Escrita la droga, lo decide el conjunto de sus presentaciones.
+        !(
+          (por === "droga" || por === "cortada"
+            ? null
+            : esRemedio(fila.item)) ?? base.remedios.has(fila.item.guideKey)
+        ),
     )
   )
     return null;
@@ -540,6 +592,8 @@ function nombreDeLaDroga(
   elegidas: Fila[],
   base: IndiceDeLaBase,
 ): string {
+  // «soluc.parent/fisiol/glucos/otras» agrupa varias: no es una droga.
+  if (una.item.guideKey.includes("/")) return "";
   const variasSales = elegidas.some((f) => salDe(f.droga) !== salDe(una.droga));
   const sinSal = variasSales
     ? base.claves.find(

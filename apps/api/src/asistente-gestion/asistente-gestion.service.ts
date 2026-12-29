@@ -47,7 +47,7 @@ import {
   renglonesDeFilas,
   TIPOS_CON_LISTA,
 } from "../catalogo-online/catalogo-chat-lista";
-import { ultimosCostos } from "./costos";
+import { costosVigentes, type CostoVigente } from "../inventory/costo-vigente";
 import { textoDelPadron } from "./padron";
 import { rangoDeCodigo } from "../sales/historial-ventas";
 import {
@@ -1048,8 +1048,12 @@ export class AsistenteGestionService {
     const verCostos = c.codigos.has("COST_READ");
     const [costos, productos, general] = await Promise.all([
       verCostos
-        ? ultimosCostos(this.prisma, c.organizationId, ids)
-        : Promise.resolve(new Map<string, bigint>()),
+        ? costosVigentes(this.prisma, {
+            organizationId: c.organizationId,
+            branchId: c.branchId,
+            productIds: ids,
+          })
+        : Promise.resolve(new Map<string, CostoVigente>()),
       this.prisma.product.findMany({
         where: { id: { in: ids }, organizationId: c.organizationId },
         select: { id: true, name: true, presentation: true },
@@ -1083,7 +1087,7 @@ export class AsistenteGestionService {
     const cambios: { texto: string; peso: number }[] = [];
     for (const { productId, renglon } of reconocidos) {
       const nuevo = BigInt(renglon.precioMinor);
-      const costo = costos.get(productId);
+      const costo = costos.get(productId)?.costoMinor;
       const precio = precios.get(productId);
       if (costo === undefined) {
         sinCosto += 1;
@@ -2255,8 +2259,12 @@ export class AsistenteGestionService {
           })
         : Promise.resolve([]),
       c.codigos.has("COST_READ")
-        ? ultimosCostos(this.prisma, c.organizationId, ids)
-        : Promise.resolve(new Map<string, bigint>()),
+        ? costosVigentes(this.prisma, {
+            organizationId: c.organizationId,
+            branchId: c.branchId,
+            productIds: ids,
+          })
+        : Promise.resolve(new Map<string, CostoVigente>()),
     ]);
     const precios = general
       ? new Map(
@@ -2286,7 +2294,7 @@ export class AsistenteGestionService {
           !p.priceManual,
         ),
         stock: stock.get(p.id) ?? 0,
-        costoMinor: costos.get(p.id)?.toString() ?? null,
+        costoMinor: costos.get(p.id)?.costoMinor.toString() ?? null,
         bajoReceta: p.prescriptionRequired,
       }));
   }

@@ -198,7 +198,7 @@ la venta sin conexión.
   vigente» y «Crear oferta para este producto» en la fila. Desde SISTEMA-128 el
   editor de producto (nuevo o editar) ya no muestra la tarjeta de ofertas.
 - El aviso de «por debajo del costo» se muestra en el alta (con permiso de
-  costos), con el costo del lote más reciente de la sucursal; no bloquea.
+  costos), con el mismo costo que muestra Productos (SISTEMA-222); no bloquea.
 
 ## Reportes
 

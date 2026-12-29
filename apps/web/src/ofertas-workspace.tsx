@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import type { CatalogProduct, StockLot } from "./lib/api";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
+import { useCostosVigentes } from "./lib/use-costos-vigentes";
 import {
   consultarOfertas,
   registrarCambioOferta,
@@ -343,22 +344,15 @@ export function OfertasWorkspace({
     });
     onOfertaNuevaUsada?.();
   }, [ofertaNueva, canManage, onOfertaNuevaUsada]);
-  const costos = useMemo(() => {
-    if (!canSeeCosts) return undefined;
-    // Costo del lote más reciente de cada producto en la sucursal.
-    const ultimos = new Map<string, { fecha: string; costo: number }>();
-    for (const lote of stock) {
-      if (!lote.unitCostMinor) continue;
-      const fecha = lote.createdAt ?? "";
-      const actual = ultimos.get(lote.productId);
-      if (!actual || fecha > actual.fecha)
-        ultimos.set(lote.productId, {
-          fecha,
-          costo: Number(lote.unitCostMinor),
-        });
-    }
-    return new Map([...ultimos].map(([id, { costo }]) => [id, costo]));
-  }, [stock, canSeeCosts]);
+  const costos = useCostosVigentes({
+    token,
+    organizationId,
+    branchId,
+    products,
+    verCostos: canSeeCosts,
+    delServidor,
+    recarga: stock,
+  });
   // Las acciones que cambian el estado se confirman en un diálogo del
   // sistema.
   const [confirmacion, setConfirmacion] = useState<{

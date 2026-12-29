@@ -11,12 +11,14 @@ import {
   margenSobreCosto,
   porcentajeABps,
   precioDesdeMargen,
+  type CostoVigente,
 } from "./lib/costo-producto";
 import { ProductFilterSelect } from "./product-filter-select";
 
 // Costo, margen sobre costo e IVA del producto (SISTEMA-132, traído de DRO-17
-// y DRO-31 de la droguería). El costo es el de la última compra en la
-// sucursal; sin compras se carga a mano. Escribir el margen calcula el precio.
+// y DRO-31 de la droguería). El costo es el de la última compra en la sucursal
+// o el que se escribe acá, el más nuevo (SISTEMA-222). Escribir el margen
+// calcula el precio.
 
 const pesos = (minor: bigint | string) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(
@@ -25,22 +27,42 @@ const pesos = (minor: bigint | string) =>
 
 const sinComa = (texto: string | null) => texto?.replace(",", ".") ?? "";
 
+/** Qué costo se está viendo y, si es a mano, a cuál vuelve al borrarlo. */
+function ayudaDelCosto(
+  costo: string,
+  vigente: CostoVigente | null,
+  compra: string | null,
+) {
+  const minor = importeACentavos(costo);
+  if (minor === null)
+    return compra === null
+      ? "Sin compras: a mano o vacío"
+      : `Vacío: vale la última compra, ${pesos(compra)}`;
+  if (vigente?.origen === "COMPRA" && BigInt(vigente.minor) === minor)
+    return "Última compra";
+  return compra === null ? "A mano" : `A mano · Última compra ${pesos(compra)}`;
+}
+
 /** Costo (última compra o a mano) y margen sobre costo. */
 export function ProductoCosto({
   precioMinor,
+  costo,
+  onCosto,
+  vigente,
   costoUltimaCompra,
-  costoManual,
-  onCostoManual,
   onPrecio,
   margenEditable,
   deshabilitado = false,
 }: {
   /** Precio de venta vigente en el formulario, en centavos; null si falta. */
   precioMinor: bigint | null;
+  /** Lo que se ve en el campo: el vigente o lo que se está escribiendo. */
+  costo: string;
+  onCosto: (value: string) => void;
+  /** El guardado que vale hoy. */
+  vigente: CostoVigente | null;
   /** Costo de la última compra en la sucursal; null si no hay compras. */
   costoUltimaCompra: string | null;
-  costoManual: string;
-  onCostoManual: (value: string) => void;
   /** Escribir el margen pone este precio (texto del campo "8440.5"). */
   onPrecio: (value: string) => void;
   /** Con el precio calculado (fraccionar) el margen sólo se lee. */
@@ -50,9 +72,10 @@ export function ProductoCosto({
   // Margen mientras se escribe; al salir del campo vuelve a calcularse.
   const [margenTipeado, setMargenTipeado] = useState<string | null>(null);
   const costoMinor =
-    costoUltimaCompra !== null
+    importeACentavos(costo) ??
+    (!costo.trim() && costoUltimaCompra !== null
       ? BigInt(costoUltimaCompra)
-      : importeACentavos(costoManual);
+      : null);
   const conCosto = costoMinor !== null && costoMinor > 0n;
   const margenVisto =
     margenTipeado ??
@@ -69,25 +92,15 @@ export function ProductoCosto({
     <>
       <Campo
         titulo="Costo"
-        ayuda={
-          costoUltimaCompra !== null
-            ? "Última compra"
-            : "Sin compras: a mano o vacío"
-        }
+        ayuda={ayudaDelCosto(costo, vigente, costoUltimaCompra)}
       >
-        {costoUltimaCompra !== null ? (
-          <span className="mt-1 flex h-10 w-full items-center rounded-md border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700">
-            {pesos(costoUltimaCompra)}
-          </span>
-        ) : (
-          <Numero
-            titulo="Costo"
-            value={costoManual}
-            onChange={onCostoManual}
-            disabled={deshabilitado}
-            placeholder="Sin costo"
-          />
-        )}
+        <Numero
+          titulo="Costo"
+          value={costo}
+          onChange={onCosto}
+          disabled={deshabilitado}
+          placeholder="Sin costo"
+        />
       </Campo>
       <Campo
         titulo="Margen sobre costo"
