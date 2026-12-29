@@ -339,10 +339,19 @@ Se lee de dos maneras, en este orden:
 La base también trae leches, cosméticos, suplementos y accesorios: sólo cuenta lo que por su condición de venta y su
 acción terapéutica es un remedio. Un nombre solo, sin dosis, cantidad ni forma, no alcanza. Una marca con receta que la
 base trae sin droga, o una variante de una marca que es toda de remedios («ACTRON PLUS 600»), se marca como medicamento
-con la droga vacía. Medido el 28/12/2026: de unos 13.100 nombres de medicamentos escritos de cuatro formas reconoció más
-del 99 %, con la droga equivocada en menos de 10; de los 1.017 productos sin marcar de
-test y producción marcó los 2 que eran medicamentos. Al editar, el IVA guardado no cambia. En un comercio sin
+con la droga vacía. Al editar, el IVA guardado no cambia. En un comercio sin
 Medicamentos no hace nada.
+
+**Ajustes de SISTEMA-222.** Las listas de lo que no es remedio se comparaban por pedazos de palabra y dejaban afuera
+remedios: «glucemia» sacaba a todos los hipoglucemiantes (metformina, insulinas), «fibra» al ciprofibrato, «glicerina» a
+la nitroglicerina. Al sumar una palabra ahí, buscar qué acciones y drogas de la base la contienen. Además, en «MAGNUS 50
+COMP X 20» el 50 es la dosis y el 20 la cantidad, y «ROSUVASTATINA CALCIO» es la sal.
+
+**Cómo medirlo:** contra todo lo de venta con receta de la base, sin filtrarlo con las mismas reglas que se prueban (la
+primera medición lo hacía y no vio los antidiabéticos). El 28/12/2026, de 34.237 nombres escritos de cuatro formas
+reconoció el 97 %; de lo que falta, más de la mitad son leches, nutrición, suplementos y cremas con receta, que no se
+marcan a propósito. No encontró ninguna droga cambiada por otra, y no marcó ninguno de los 1.018 productos comunes de test y
+producción.
 
 ### Medicamentos cargados a mano (SISTEMA-128)
 
