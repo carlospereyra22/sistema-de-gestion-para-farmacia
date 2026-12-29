@@ -475,6 +475,7 @@ export function FiscalCertificateSetup({
       {mensaje && (
         <p
           role={mensaje.ok ? "status" : "alert"}
+          data-signo="bien"
           className={`mt-4 rounded-xl border p-3 text-sm leading-6 ${mensaje.ok ? "border-teal-200 bg-teal-50 text-teal-900" : "border-rose-200 bg-rose-50 text-rose-800"}`}
         >
           {mensaje.texto}

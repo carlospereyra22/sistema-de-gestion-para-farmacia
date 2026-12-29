@@ -53,6 +53,7 @@ export function GuiaPrimeraVez({
       {pasos.map((paso, indice) => (
         <li
           key={paso.titulo}
+          data-signo="bien"
           className={`rounded-xl border p-4 ${hechos[indice] ? "border-teal-200 bg-teal-50/50" : "border-slate-200 bg-white"}`}
         >
           <div className="flex items-start gap-3">

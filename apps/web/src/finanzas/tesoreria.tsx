@@ -778,7 +778,10 @@ function TarjetaCuenta({
       </p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {cuenta.rol && (
-          <span className="rounded-full bg-marca-970 px-2 py-0.5 text-xs font-medium text-marca-535">
+          <span
+            data-signo="neutro"
+            className="rounded-full bg-marca-970 px-2 py-0.5 text-xs font-medium text-marca-535"
+          >
             Recibe {NOMBRE_ROL[cuenta.rol]?.toLowerCase()}
           </span>
         )}

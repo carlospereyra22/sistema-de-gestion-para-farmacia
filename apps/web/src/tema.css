@@ -206,6 +206,15 @@
     padding: 3px;
   }
 }
+/* La cabecera de una ventana con el color de la empresa: el mismo tono profundo
+   que el logo, para que no encandile sobre la pantalla oscura. */
+:root.dark .cabecera-de-marca {
+  background: linear-gradient(
+    120deg,
+    color-mix(in oklab, var(--color-degrade-2) 72%, black),
+    color-mix(in oklab, var(--color-degrade-2) 56%, black)
+  );
+}
 /* La marca (logo y nombre): el color de la empresa, profundo y con letra
    blanca. Se oscurece con negro y no con el azul, para que no cambie de tono.
    En el celular es sólo el botón del menú: deja ver la barra. */
@@ -300,6 +309,139 @@
   --luz-color: color-mix(in oklab, var(--matiz) 28%, var(--color-fuchsia-600));
 }
 
+/* Fondos suaves de marca (lo elegido, un ícono): el color de la empresa mezclado
+   con el azul de la tarjeta. Con un rojo queda vino y no marrón. Va en `body`
+   para ganarle a la paleta, que se inyecta en `html`. */
+:root.dark body {
+  --color-teal-50: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 23%,
+    var(--color-white)
+  );
+  --color-teal-100: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 30%,
+    var(--color-white)
+  );
+  --color-teal-200: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 41%,
+    var(--color-white)
+  );
+  --color-teal-300: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 58%,
+    var(--color-white)
+  );
+  --color-marca-985: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 19%,
+    var(--color-white)
+  );
+  --color-marca-971: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 23%,
+    var(--color-white)
+  );
+  --color-marca-970: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 23%,
+    var(--color-white)
+  );
+  --color-marca-958: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 28%,
+    var(--color-white)
+  );
+  --color-marca-941: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 32%,
+    var(--color-white)
+  );
+  --color-marca-927: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 36%,
+    var(--color-white)
+  );
+  --color-marca-908: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 40%,
+    var(--color-white)
+  );
+  --color-marca-907: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 40%,
+    var(--color-white)
+  );
+  --color-marca-894: color-mix(
+    in oklab,
+    var(--background-color-teal-700) 44%,
+    var(--color-white)
+  );
+}
+
+/* Signos (SISTEMA-224): lo que significa algo no toma el color de la empresa. Con
+   una empresa roja, un ingreso se leía como un egreso. `data-signo` cambia la
+   familia de marca adentro del elemento; las clases no se tocan. */
+:root.dark
+  :is([data-signo="bien"], .cash-state.is-open, .cash-difference.is-even) {
+  --color-teal-50: var(--color-emerald-50);
+  --color-teal-100: var(--color-emerald-100);
+  --color-teal-200: var(--color-emerald-200);
+  --color-teal-300: var(--color-emerald-300);
+  --color-teal-400: var(--color-emerald-400);
+  --color-teal-500: var(--color-emerald-500);
+  --color-teal-600: var(--color-emerald-600);
+  --color-teal-700: var(--color-emerald-700);
+  --color-teal-800: var(--color-emerald-800);
+  --color-teal-900: var(--color-emerald-900);
+  --background-color-teal-500: var(--background-color-emerald-500);
+  --background-color-teal-600: var(--background-color-emerald-600);
+  --background-color-teal-700: var(--background-color-emerald-700);
+  --color-marca-970: var(--color-emerald-50);
+  --color-marca-971: var(--color-emerald-50);
+  --color-marca-958: var(--color-emerald-100);
+  --color-marca-941: var(--color-emerald-200);
+  --color-marca-908: var(--color-emerald-200);
+  --color-marca-535: var(--color-emerald-700);
+  --color-marca-511: var(--color-emerald-700);
+}
+/* Un cuadro o una etiqueta que sólo informa: gris, ni bien ni mal. */
+:root.dark [data-signo="neutro"] {
+  --color-teal-50: var(--color-slate-50);
+  --color-teal-100: var(--color-slate-200);
+  --color-teal-800: var(--color-slate-900);
+  --color-marca-970: var(--color-slate-100);
+  --color-marca-535: var(--color-slate-700);
+}
+:root.dark [data-signo="editar"] {
+  --color-teal-50: var(--color-blue-50);
+  --color-teal-100: var(--color-blue-100);
+  --color-teal-200: var(--color-blue-200);
+  --color-teal-300: var(--color-blue-300);
+  --color-teal-400: var(--color-blue-400);
+  --color-teal-500: var(--color-blue-500);
+  --color-teal-600: var(--color-blue-600);
+  --color-teal-700: var(--color-blue-700);
+  --color-teal-800: var(--color-blue-800);
+  --color-teal-900: var(--color-blue-900);
+  --background-color-teal-500: var(--background-color-blue-500);
+  --background-color-teal-600: var(--background-color-blue-600);
+  --background-color-teal-700: var(--background-color-blue-700);
+  --color-marca-970: var(--color-blue-50);
+  --color-marca-971: var(--color-blue-50);
+  --color-marca-958: var(--color-blue-100);
+  --color-marca-941: var(--color-blue-200);
+  --color-marca-908: var(--color-blue-200);
+  --color-marca-535: var(--color-blue-700);
+  --color-marca-511: var(--color-blue-700);
+}
+/* Un importe que sólo informa: del color del texto. */
+:root.dark [data-signo="dato"],
+:root.dark .cash-metric.is-main strong:not(.cash-difference) {
+  color: var(--color-slate-900);
+}
+
 /* El menú: cada ícono con su color; donde estoy, un tinte de ese color. */
 :root.dark .workspace-navigation [data-matiz] [data-icono-imagen],
 :root.dark .workspace-navigation [data-matiz] svg:first-child {
@@ -333,7 +475,12 @@
 }
 :root.dark .workspace-navigation button:focus-visible {
   outline: 2px solid color-mix(in oklab, var(--matiz) 60%, transparent);
-  outline-offset: 1px;
+  outline-offset: -2px;
+}
+/* Donde estoy ya tiene borde y barra: el foco lo aviva, sin otro marco. */
+:root.dark .workspace-navigation [aria-current="page"]:focus-visible {
+  border-color: color-mix(in oklab, var(--matiz) 78%, transparent);
+  outline: none;
 }
 :root.dark .workspace-sales-title :is(svg, [data-icono-imagen]) {
   color: var(--matiz);
@@ -404,7 +551,7 @@
    filas pasan por detrás. */
 :root.dark
   :is(.workspace-content, dialog)
-  :is(thead, .sales-cart-titulos):not(.tema-claro *) {
+  :is(thead, .titulos-de-lista):not(.tema-claro *) {
   --titulo: var(--luz-color, var(--matiz));
   --titulo-linea: inset 0 -1px 0
     color-mix(in oklab, var(--titulo) 46%, var(--color-white));
@@ -412,7 +559,7 @@
 }
 :root.dark
   :is(.workspace-content, dialog)
-  :is(thead[class*="bg-"], .cash-workspace thead, .sales-cart-titulos):not(
+  :is(thead[class*="bg-"], .cash-workspace thead, .titulos-de-lista):not(
     .tema-claro *
   ) {
   background: color-mix(in oklab, var(--titulo) 17%, var(--color-white));
@@ -425,7 +572,7 @@
   color: inherit;
   box-shadow: var(--titulo-linea);
 }
-:root.dark .workspace-content .sales-cart-titulos {
+:root.dark .workspace-content .titulos-de-lista {
   border-color: transparent;
   box-shadow: var(--titulo-linea);
 }
@@ -507,6 +654,11 @@
     [type="radio"],
     .tema-claro *
   ) {
+  background-color: var(--hundido);
+}
+/* El campo para escanear: hundido como los demás; con el color de una empresa roja
+   parecía un error. */
+:root.dark .inventory-scan-field {
   background-color: var(--hundido);
 }
 /* Botones de apoyo: elevados. */

@@ -466,6 +466,7 @@ export function ReportCustomersContent({
                     label: "Estado",
                     render: (row) => (
                       <span
+                        data-signo="bien"
                         className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${segmentInfo[row.segment].tone}`}
                       >
                         {segmentInfo[row.segment].label}

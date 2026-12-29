@@ -209,6 +209,7 @@ export function TarjetaDeLaFarmacia({
             return (
               <li
                 key={clave}
+                data-signo="bien"
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
                   activo
                     ? "border-marca-908 bg-marca-970 text-marca-535"

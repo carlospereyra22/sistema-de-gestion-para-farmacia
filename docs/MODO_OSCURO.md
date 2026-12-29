@@ -64,12 +64,29 @@ tinte del color de su módulo y una barra de acento; al pasar el mouse se ve un 
 
 La esquina del **logo y el nombre** lleva el color de la empresa, oscurecido con negro
 (no con azul, que le cambiaría el tono) y con letra blanca. Los **encabezados de tabla**
-(`thead` con fondo, y `.sales-cart-titulos` del carrito) toman solos una franja y una línea
+(`thead` con fondo, y `.titulos-de-lista` en las listas hechas con `div`) toman solos una franja y una línea
 del color del módulo, con letra blanca: en una tabla nueva alcanza con `<thead className="bg-…">`.
 
 Los campos quedan **hundidos** (`--hundido`, más oscuros que la tarjeta) y los botones
 de apoyo **elevados** (`--elevado`, más claros). `src/tema.css` lo hace solo, cambiando
 `--color-white` dentro del control: no hay que poner nada en la pantalla.
+
+La cabecera de color de una ventana (Ofertas) lleva `cabecera-de-marca`: el mismo tono
+profundo que el logo.
+
+### Signos: lo que significa algo no usa el color de la empresa
+
+Con una empresa roja, un ingreso se leía como un egreso y «Coincide» como un error.
+Lo que dice cómo está algo lleva `data-signo`, que en oscuro cambia la familia de marca
+adentro de ese elemento (las clases no se tocan; en claro no hace nada):
+
+- `bien`: verde. Dinero que entra, abierta, pagada, habilitado, recibido, con stock.
+- `editar`: azul. El lápiz de una fila, para que no parezca el tacho.
+- `dato`: el importe principal, con el color del texto.
+- `neutro`: un cuadro o etiqueta que sólo informa, gris.
+
+Los fondos suaves de marca (`bg-teal-50` a `300`) se calculan en `:root.dark body` a partir
+del color de la empresa: sobre el azul, los de una paleta roja daban marrón.
 
 ### Matices: un color para cada cosa (SISTEMA-224)
 

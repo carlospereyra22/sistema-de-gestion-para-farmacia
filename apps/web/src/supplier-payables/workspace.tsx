@@ -73,6 +73,7 @@ const dueFilters = [
 function DueBadge({ status }: { status: string }) {
   return (
     <span
+      data-signo="bien"
       className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-sm font-medium ${status === "OVERDUE" ? "bg-rose-50 text-rose-700" : status === "TODAY" ? "bg-amber-50 text-amber-700" : status === "SOON" ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-500"}`}
     >
       {dueLabels[status] ?? status}
@@ -322,7 +323,10 @@ export function SupplierPayablesWorkspace({
         <header className="flex min-h-[57px] shrink-0 flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3">
           <p className="text-sm text-slate-500">
             Saldo del listado{" "}
-            <strong className="ml-1 text-lg tabular-nums text-teal-800">
+            <strong
+              data-signo="dato"
+              className="ml-1 text-lg tabular-nums text-teal-800"
+            >
               {data ? ars(data.totalMinor) : "—"}
             </strong>
             {data && BigInt(data.overdueMinor) > 0n && (
@@ -514,7 +518,10 @@ export function SupplierPayablesWorkspace({
                       </p>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-5 py-2.5 font-medium text-teal-800 @max-[62rem]:px-3 @max-[46rem]:py-1.5 @max-[46rem]:text-right">
+                  <td
+                    data-signo="dato"
+                    className="whitespace-nowrap px-5 py-2.5 font-medium text-teal-800 @max-[62rem]:px-3 @max-[46rem]:py-1.5 @max-[46rem]:text-right"
+                  >
                     {ars(invoice.balanceMinor)}
                     {invoice.paidMinor !== "0" && (
                       <p className="mt-1 whitespace-normal text-sm font-normal text-slate-400">

@@ -929,6 +929,7 @@ export function CustomerAccounts({
                         </div>
                       </div>
                       <div
+                        data-signo="bien"
                         className={`flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5 ${enabled ? "border-teal-100 bg-teal-50/60" : "border-slate-200 bg-slate-50/60"}`}
                       >
                         <div className="flex items-center gap-3">
@@ -1196,7 +1197,10 @@ export function CustomerAccounts({
                                     ? money(movement.amountMinor)
                                     : "—"}
                                 </td>
-                                <td className="px-3 py-2 text-right text-teal-700">
+                                <td
+                                  data-signo="bien"
+                                  className="px-3 py-2 text-right text-teal-700"
+                                >
                                   {movement.type === "CREDIT"
                                     ? money(movement.amountMinor)
                                     : "—"}

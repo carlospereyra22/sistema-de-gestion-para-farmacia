@@ -196,6 +196,7 @@ export function CashTimeline({
                   <td>{row.label}</td>
                   <td>{row.actor}</td>
                   <td
+                    data-signo="bien"
                     className={`whitespace-nowrap text-right font-semibold ${row.out ? "text-rose-600" : "text-teal-700"}`}
                   >
                     {row.out ? "− " : "+ "}

@@ -641,6 +641,7 @@ export function SaleCheckoutDialog({
                       <Coins
                         size={16}
                         aria-hidden="true"
+                        data-signo="bien"
                         className={
                           shortMinor > 0
                             ? "text-amber-600"
@@ -652,6 +653,7 @@ export function SaleCheckoutDialog({
                       {shortMinor > 0 || !cashEntry ? "Faltan" : "Vuelto"}
                     </p>
                     <p
+                      data-signo="bien"
                       className={`mt-0.5 truncate text-[28px] font-bold leading-9 tabular-nums transition-colors ${shortMinor > 0 ? "text-amber-700" : cashEntry && deliveredChange > 0 ? "text-teal-700" : "text-slate-300"}`}
                     >
                       {money(

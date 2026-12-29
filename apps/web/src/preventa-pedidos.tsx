@@ -463,7 +463,10 @@ export function PreventaPedidos({
                       : ""}
                   </span>
                   <span className="mt-0.5 flex items-center gap-2">
-                    <span className="text-base font-bold tabular-nums text-teal-700">
+                    <span
+                      data-signo="dato"
+                      className="text-base font-bold tabular-nums text-teal-700"
+                    >
                       {pesos(pedido.totalMinor)}
                     </span>
                     {pedido.status === "DELIVERED" &&

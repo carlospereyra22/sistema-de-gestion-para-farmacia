@@ -76,6 +76,7 @@ export function CashClosureContent({ detail }: { detail: ClosureDetail }) {
         ].map(([label, value]) => (
           <div
             key={label}
+            data-signo="neutro"
             className={`rounded-xl border p-4 ${label === "Diferencia" && value !== "0" ? "border-amber-100 bg-amber-50 text-amber-800" : "border-teal-100 bg-teal-50/50 text-teal-800"}`}
           >
             <p className="text-xs">{label}</p>
@@ -126,6 +127,7 @@ export function CashClosureContent({ detail }: { detail: ClosureDetail }) {
                 <td className="min-w-48 p-3">{entry.label}</td>
                 <td className="p-3 text-xs text-slate-500">{entry.actor}</td>
                 <td
+                  data-signo="bien"
                   className={`whitespace-nowrap p-3 text-right font-medium ${entry.out ? "text-amber-700" : "text-teal-700"}`}
                 >
                   {entry.out ? "− " : "+ "}

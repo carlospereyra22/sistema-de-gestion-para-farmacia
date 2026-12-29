@@ -943,6 +943,7 @@ export function CatalogOptionsManager({
                       aria-label={`Editar ${noun} ${item.name}`}
                       title="Editar nombre"
                       onClick={() => setAction({ ...item, type, mode: "edit" })}
+                      data-signo="editar"
                       className="rounded-lg bg-teal-50 p-2 text-teal-700 hover:bg-teal-100"
                     >
                       <Pencil size={16} />

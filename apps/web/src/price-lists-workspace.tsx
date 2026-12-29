@@ -1697,6 +1697,7 @@ export function PriceListsWorkspace({
                 </p>
                 {conAjuste ? (
                   <span
+                    data-signo="bien"
                     className={`rounded-md px-2 py-1 text-xs font-semibold ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
                   >
                     {preview!.cambian.toLocaleString("es-AR")} precios a{" "}

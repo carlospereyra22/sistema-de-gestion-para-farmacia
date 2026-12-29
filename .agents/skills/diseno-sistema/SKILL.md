@@ -23,6 +23,8 @@ menú) y la skill `selectores-web`.
 - `bg-white` es la tarjeta y se oscurece. Un blanco que no cambia (perilla, brillo
   sobre un botón de color) va con `bg-blanco` o `bg-blanco/15`. Ver
   `docs/MODO_OSCURO.md`.
+- Un estado (ingreso, abierta, pagada, habilitado) lleva `data-signo="bien"`, no sólo el
+  color de la empresa: con una paleta roja parece un error. Ver `docs/MODO_OSCURO.md`.
 - Modo oscuro: el color de la empresa es para acciones y lo elegido; cada módulo,
   indicador y gráfico lleva su **matiz** (`data-matiz`, prop `matiz` en Reportes,
   `src/lib/matices.ts`). Una vista nueva se agrega en `MATIZ_DE_VISTA`; una tarjeta

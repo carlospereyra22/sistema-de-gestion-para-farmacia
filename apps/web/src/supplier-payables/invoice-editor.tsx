@@ -561,6 +561,7 @@ export function InvoiceEditor({
                   Agregar vencimiento
                 </button>
                 <span
+                  data-signo="bien"
                   className={`text-sm ${entered && splitTotal === BigInt(entered) ? "text-teal-700" : "text-amber-700"}`}
                 >
                   Asignado {ars(splitTotal.toString())}

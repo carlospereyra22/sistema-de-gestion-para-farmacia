@@ -44,6 +44,7 @@ export function InventoryScanField({
       {status ? (
         <p
           title={status}
+          data-signo="bien"
           className={`absolute inset-x-0 top-full mt-0.5 truncate text-xs leading-4 ${error ? "text-rose-600" : "text-teal-700"}`}
         >
           {status}
