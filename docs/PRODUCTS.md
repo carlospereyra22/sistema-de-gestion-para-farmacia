@@ -314,6 +314,36 @@ principio activo del padrón manda sobre el cargado en el producto. Cada fila ma
 la farmacia ya tiene el producto (precio de "Precio general" y stock de la sucursal).
 Precio por unidad: "comp. x 20" → 20; "a. x 25 x 2 ml" → 25 ampollas; jarabes y cremas no se cuentan. Hasta 30 por grupo.
 
+### Medicamentos cargados sólo por el nombre (SISTEMA-221, 28/12/2026)
+
+Lo que se crea desde una factura sin coincidir con la base («DICLOFENAC 100 MG X 15 CAPS- VENT 3») quedaba como
+producto común, sin prospecto ni equivalencias. Ahora se lee del nombre (`medicamento-por-nombre.ts`):
+
+- **Al crearlo**, si nadie dijo qué es, entra como medicamento con droga, dosis, forma, categoría Medicamentos e IVA
+  de medicamento. Lo decide el servidor, así que vale en los tres caminos de Compras (varios juntos, a mano con precio y
+  «Nuevo producto»), aunque se guarde rápido o sin conexión: la ficha manda si es medicamento sólo cuando se eligió. Si
+  ya viene marcado y falta la droga, se completa.
+- **En la ficha**, al cargarlo a mano o al editarlo (`GET catalog/medicine-references/por-nombre`), se marca y se
+  completa lo vacío. No se guarda hasta tocar Guardar. Si alguien lo desmarcó antes, no se lo vuelve a marcar.
+- **Prospecto y equivalencias** usan la droga del nombre si el producto no la tiene.
+
+Se lee de dos maneras, en este orden:
+
+1. **Por la droga** (`medicamento-por-nombre.ts`): empieza por una droga de la base y trae la dosis con su unidad.
+2. **Contra la base** (`medicamento-de-la-base.ts`): por la marca («TAFIROL 500 X 30 COMP»), sin la unidad («ENALAPRIL
+   10 X 30»), sin la dosis («LORATADINA JARABE»), con la droga cortada («LEVOTIROX 100»), muy cortada si la dosis lo confirma
+   («AMOXI 500», «DICLO 100 MG»), con dos drogas, con el laboratorio o la forma adelante, o con el laboratorio cortado
+   al final («-SAVA»). Todo lo que coincide tiene que ser la misma droga, y no puede sobrar ninguna palabra
+   que no sea el laboratorio o la presentación.
+
+La base también trae leches, cosméticos, suplementos y accesorios: sólo cuenta lo que por su condición de venta y su
+acción terapéutica es un remedio. Un nombre solo, sin dosis, cantidad ni forma, no alcanza. Una marca con receta que la
+base trae sin droga, o una variante de una marca que es toda de remedios («ACTRON PLUS 600»), se marca como medicamento
+con la droga vacía. Medido el 28/12/2026: de unos 13.100 nombres de medicamentos escritos de cuatro formas reconoció más
+del 99 %, con la droga equivocada en menos de 10; de los 1.017 productos sin marcar de
+test y producción marcó los 2 que eran medicamentos. Al editar, el IVA guardado no cambia. En un comercio sin
+Medicamentos no hace nada.
+
 ### Medicamentos cargados a mano (SISTEMA-128)
 
 Un genérico cargado sin código de la base (por ejemplo "Ketorolac" de Microsules

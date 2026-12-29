@@ -31,7 +31,7 @@ it("pagina con la versión integrada de la tarjeta", () => {
 
 it("la vista previa del ajuste no se vacía con cada tecla", () => {
   const alCalcular = source
-    .split('if (!active || modal !== "increase" || !alcance) return;')[1]!
+    .split('if (!active || modal !== "increase" || !alcanceFinal) return;')[1]!
     .split("vistaPreviaDelAjuste(")[0]!;
   expect(alCalcular).toContain("setPreviewLoading(true)");
   expect(alCalcular).not.toContain("setPreview(null)");

@@ -4,8 +4,10 @@ import {
   conAlcance,
   filtrosDeLaLista,
   filtrosQueSiguen,
+  sinLosSacados,
   sonSueltos,
   TOPE_ELEGIDOS,
+  vistaSinElProducto,
 } from "./ajuste-masivo";
 
 describe("alcance del ajuste masivo (SISTEMA-175)", () => {
@@ -90,5 +92,48 @@ describe("elegir a qué productos va el ajuste (SISTEMA-209)", () => {
     expect(sonSueltos({ categoryId: "cat" })).toBe(false);
     expect(sonSueltos({ soloIds: ["a"] })).toBe(true);
     expect(sonSueltos({ excluirIds: ["a"] })).toBe(true);
+  });
+});
+
+describe("sacar productos con la cruz (SISTEMA-221)", () => {
+  it("los saca del filtro, de los elegidos y de los que ya estaban afuera", () => {
+    expect(sinLosSacados({ q: "ibu" }, [])).toEqual({ q: "ibu" });
+    expect(sinLosSacados({ q: "ibu" }, ["a"])).toEqual({
+      q: "ibu",
+      excluirIds: ["a"],
+    });
+    expect(sinLosSacados({ excluirIds: ["a"] }, ["a", "b"])).toEqual({
+      excluirIds: ["a", "b"],
+    });
+    // Aunque se saquen todos los elegidos nunca queda «todo el catálogo».
+    expect(sinLosSacados({ soloIds: ["a"] }, ["a"])).toEqual({
+      soloIds: ["a"],
+      excluirIds: ["a"],
+    });
+  });
+
+  it("descuenta el renglón enseguida", () => {
+    const vista = {
+      cantidad: 3,
+      cambian: 2,
+      pasanAMano: 0,
+      fueraDeRango: 0,
+      problema: null,
+      listaActualizada: "",
+      ejemplos: [
+        { productId: "a", name: "A", expectedMinor: "100", amountMinor: "110" },
+        { productId: "b", name: "B", expectedMinor: "0", amountMinor: "0" },
+      ],
+    };
+    expect(vistaSinElProducto(vista, "a")).toMatchObject({
+      cantidad: 2,
+      cambian: 1,
+      ejemplos: [{ productId: "b" }],
+    });
+    expect(vistaSinElProducto(vista, "b")).toMatchObject({
+      cantidad: 2,
+      cambian: 2,
+    });
+    expect(vistaSinElProducto(vista, "z")).toBe(vista);
   });
 });

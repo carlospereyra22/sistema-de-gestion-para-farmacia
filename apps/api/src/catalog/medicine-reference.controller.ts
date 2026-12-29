@@ -16,6 +16,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   Min,
@@ -67,6 +68,12 @@ class FichaTerapeuticaQueryDto {
   @IsOptional() @IsString() @MaxLength(120) forma?: string;
 
   @IsOptional() @IsString() @MaxLength(120) presentacion?: string;
+}
+
+class PorNombreQueryDto {
+  @IsString() @MinLength(2) @MaxLength(200) q!: string;
+  /** Producto que se está editando. */
+  @IsOptional() @IsUUID() productoId?: string;
 }
 
 class MedicinePackDto {
@@ -236,6 +243,23 @@ export class MedicineReferenceController {
     });
   }
 
+  /** Si el nombre dice que es un medicamento, qué droga, dosis y forma (SISTEMA-221). */
+  @Get("por-nombre")
+  async porNombre(
+    @Req() request: AuthenticatedRequest,
+    @Param("organizationId") organizationId: string,
+    @Query() query: PorNombreQueryDto,
+  ) {
+    return {
+      medicamento: await this.catalog.medicamentoPorNombre(
+        request.auth!.sub,
+        organizationId,
+        query.q,
+        query.productoId,
+      ),
+    };
+  }
+
   // Acción terapéutica y vía del padrón oficial (SISTEMA-108).
   @Get("ficha")
   async ficha(
@@ -265,6 +289,23 @@ export class MedicineReferenceController {
       producto,
     );
     if (guia || monografia) return { guia, ficha: null, monografia };
+    // Cargado sólo con el nombre, desde una factura (SISTEMA-221).
+    const leido = query.principioActivo?.trim()
+      ? null
+      : await this.catalog.leerNombre(query.q);
+    if (leido?.activeIngredient) {
+      const guiaDelNombre = await this.medicineCatalog.guiaDe(
+        leido.activeIngredient,
+        [],
+        query.q,
+        {
+          forma: query.forma || leido.pharmaceuticalForm || undefined,
+          presentacion: query.presentacion,
+        },
+      );
+      if (guiaDelNombre)
+        return { guia: guiaDelNombre, ficha: null, monografia: null };
+    }
     const ficha = await this.references.fichaTerapeutica(query.q, codigos);
     const guiaPadron = ficha
       ? await this.medicineCatalog.guiaDe(ficha.principioActivo, [], "", {

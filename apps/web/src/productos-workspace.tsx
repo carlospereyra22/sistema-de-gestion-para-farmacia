@@ -47,6 +47,11 @@ import {
 } from "./lib/medicine-reference-barcode";
 import { findMedicationCategory } from "./lib/medication-category";
 import {
+  convieneLeerElNombre,
+  leerMedicamentoDelNombre,
+  nadieDijoSiEsMedicamento,
+} from "./lib/medicamento-por-nombre";
+import {
   barcodeKindOf,
   equivalentBarcodes,
   productoPorCodigoEn,
@@ -622,6 +627,10 @@ export function Products({
   const externalImage = useRef<string | null>(null);
   // Descarta el complemento de un producto que ya no es el del formulario.
   const pedidoDeComplemento = useRef(0);
+  // «Es medicamento» tocado a mano en esta ficha: no se lo contradice.
+  const [medicamentoAMano, setMedicamentoAMano] = useState(false);
+  /** Nombre ya consultado: si borran la droga no se vuelve a poner. */
+  const nombreLeido = useRef("");
   const [imageBusy, setImageBusy] = useState(false);
   const [options, setOptions] = useState<CatalogOptions | undefined>(
     () => memoria?.opciones,
@@ -1112,6 +1121,15 @@ export function Products({
               reglas: reglasDelNuevo,
             })
           : undefined;
+        // Nadie dijo si es un medicamento: lo decide el servidor por el nombre,
+        // también si se guarda rápido o sin conexión (SISTEMA-221).
+        const loDiceElNombre = nadieDijoSiEsMedicamento({
+          conMedicamentos,
+          esMedicamento: isMedication,
+          elegidoAMano: medicamentoAMano || medicationMode !== "auto",
+          sinLote,
+          sinVencimiento,
+        });
         ({ id: savedId } = await createCatalogProduct(
           token,
           organizationId,
@@ -1122,7 +1140,7 @@ export function Products({
               ? { productId: codigoPropuesto.productId }
               : {}),
             brand: brand || undefined,
-            isMedication,
+            isMedication: loDiceElNombre ? undefined : isMedication,
             ...(isMedication && isGeneric ? { isGeneric: true } : {}),
             ...(!isMedication && sinLote ? { sinLote: true } : {}),
             ...(!isMedication && sinVencimiento
@@ -1134,7 +1152,7 @@ export function Products({
             ...(canSeeCosts && manualCostMinor !== null
               ? { manualCostMinor }
               : {}),
-            vatRate: ivaElegido,
+            vatRate: vatRate || (loDiceElNombre ? undefined : ivaElegido),
             imageDataUrl: fotoPrincipal,
             name,
             priceMinor: fractionEnabled
@@ -1449,6 +1467,8 @@ export function Products({
     setBrand("");
     externalBrand.current = null;
     setIsMedication(false);
+    setMedicamentoAMano(false);
+    nombreLeido.current = "";
     setIsGeneric(false);
     setSinLote(false);
     setSinVencimiento(false);
@@ -1785,6 +1805,8 @@ export function Products({
         ? "medicine"
         : "other",
     );
+    setMedicamentoAMano(false);
+    nombreLeido.current = "";
     externalBrand.current = null;
     setBrand(product.brand ?? "");
     setIsMedication(
@@ -1961,6 +1983,63 @@ export function Products({
       : undefined;
     if (categoria) setCategoryId(categoria.id);
   }, [initialNewProduct, options]);
+  // Un medicamento cargado sólo con el nombre, desde una factura o a mano: se
+  // completan la droga, la dosis y la forma que dice (SISTEMA-221). Lo ya
+  // escrito no se pisa y nada se guarda hasta tocar Guardar.
+  const productoEditado = editingProduct?.id;
+  const leerElNombre =
+    formOpen &&
+    conMedicamentos &&
+    conBase &&
+    !productSaving &&
+    convieneLeerElNombre({
+      nombre: name,
+      esMedicamento: isMedication,
+      droga: activeIngredient,
+      elegidoAMano:
+        medicamentoAMano || (!productoEditado && medicationMode !== "auto"),
+      vinculado: Boolean(
+        selectedReference || editingProduct?.externalReferenceSource,
+      ),
+    });
+  useEffect(() => {
+    if (!leerElNombre) return;
+    const consulta = `${productoEditado ?? ""}|${isMedication}|${name.trim()}`;
+    if (nombreLeido.current === consulta) return;
+    const control = new AbortController();
+    const espera = window.setTimeout(
+      () => {
+        void leerMedicamentoDelNombre(
+          token,
+          organizationId,
+          name,
+          // Ya marcado, sólo falta la droga: no importa quién lo marcó.
+          isMedication ? undefined : productoEditado,
+          control.signal,
+        ).then((leido) => {
+          if (control.signal.aborted) return;
+          nombreLeido.current = consulta;
+          if (!leido) return;
+          setActiveIngredient((actual) => actual || leido.activeIngredient);
+          setConcentration((actual) => actual || leido.concentration);
+          setPharmaceuticalForm((actual) => actual || leido.pharmaceuticalForm);
+          if (isMedication) return;
+          setMedicationMode("medicine");
+          setIsMedication(true);
+          if (!productoEditado && !saleUnitEdited.current)
+            setSaleUnit(unidadDeLaBase);
+          const categoria = findMedicationCategory(options?.categories);
+          if (categoria) setCategoryId((actual) => actual || categoria.id);
+        });
+      },
+      // Al abrir una ficha guardada, enseguida; al escribir, en la pausa.
+      productoEditado && name === editingProduct?.name ? 0 : 500,
+    );
+    return () => {
+      window.clearTimeout(espera);
+      control.abort();
+    };
+  }, [leerElNombre, name, productoEditado, isMedication]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleProductActive = (product: CatalogProduct) => {
     setLifecycle({ product, status: product.active ? "ARCHIVED" : "ACTIVE" });
   };
@@ -3207,6 +3286,7 @@ export function Products({
                         className="peer sr-only"
                         onChange={(event) => {
                           const checked = event.target.checked;
+                          setMedicamentoAMano(true);
                           setMedicationMode(checked ? "medicine" : "other");
                           setIsMedication(checked);
                           if (!editingProduct && !saleUnitEdited.current)
@@ -3494,6 +3574,7 @@ export function Products({
                         searchInput={productSearchInput}
                         medicationMode={conBase ? medicationMode : "other"}
                         onKindConfirmed={(value) => {
+                          setMedicamentoAMano(true);
                           setMedicationMode(value ? "medicine" : "other");
                           setIsMedication(value);
                           if (!editingProduct && !saleUnitEdited.current)
