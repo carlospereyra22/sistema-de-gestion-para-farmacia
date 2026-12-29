@@ -64,8 +64,8 @@ tinte del color de su módulo y una barra de acento; al pasar el mouse se ve un 
 
 La esquina del **logo y el nombre** lleva el color de la empresa, oscurecido con negro
 (no con azul, que le cambiaría el tono) y con letra blanca. Los **encabezados de tabla**
-(`thead` con fondo, y `.sales-cart-titulos` del carrito) toman solos una franja, una línea
-y la letra del color del módulo: en una tabla nueva alcanza con `<thead className="bg-…">`.
+(`thead` con fondo, y `.sales-cart-titulos` del carrito) toman solos una franja y una línea
+del color del módulo, con letra blanca: en una tabla nueva alcanza con `<thead className="bg-…">`.
 
 Los campos quedan **hundidos** (`--hundido`, más oscuros que la tarjeta) y los botones
 de apoyo **elevados** (`--elevado`, más claros). `src/tema.css` lo hace solo, cambiando

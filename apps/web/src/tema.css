@@ -213,12 +213,12 @@
   :root.dark .workspace-header-brand {
     --marca-clara: color-mix(
       in oklab,
-      var(--background-color-teal-700) 88%,
+      var(--background-color-teal-700) 72%,
       black
     );
     --marca-honda: color-mix(
       in oklab,
-      var(--background-color-teal-700) 70%,
+      var(--background-color-teal-700) 56%,
       black
     );
     border-color: var(--marca-clara);
@@ -400,7 +400,7 @@
 }
 
 /* Encabezado de una tabla (y el del carrito): una franja con el color del módulo,
-   su línea abajo y la letra clara. Opaca: en las listas largas queda fija y las
+   su línea abajo y la letra blanca. Opaca: en las listas largas queda fija y las
    filas pasan por detrás. */
 :root.dark
   :is(.workspace-content, dialog)
@@ -408,7 +408,7 @@
   --titulo: var(--luz-color, var(--matiz));
   --titulo-linea: inset 0 -1px 0
     color-mix(in oklab, var(--titulo) 46%, var(--color-white));
-  color: color-mix(in oklab, var(--titulo) 30%, var(--color-slate-800));
+  color: white;
 }
 :root.dark
   :is(.workspace-content, dialog)
