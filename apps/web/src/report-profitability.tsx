@@ -298,6 +298,7 @@ export function ReportProfitabilityContent({
           animar={animar}
           orden={0}
           label="Ganancia bruta estimada"
+          matiz="esmeralda"
           icon={<TrendingUp size={18} aria-hidden />}
           kpi={kpis.grossProfit}
           help="Ventas netas con costo menos el costo de los lotes vendidos. No descuenta gastos fijos ni impuestos: no es ganancia neta."
@@ -306,6 +307,7 @@ export function ReportProfitabilityContent({
           animar={animar}
           orden={1}
           label="Margen bruto"
+          matiz="violeta"
           icon={<Percent size={18} aria-hidden />}
           kpi={kpis.marginPct}
           help="Ganancia / ventas con costo × 100, ponderado por importe. La variación es en puntos porcentuales. Margen no es recargo: un recargo del 25 % sobre el costo es un margen del 20 %."
@@ -314,6 +316,7 @@ export function ReportProfitabilityContent({
           animar={animar}
           orden={2}
           label="Costo de ventas"
+          matiz="naranja"
           icon={<ReceiptText size={18} aria-hidden />}
           kpi={kpis.costOfSales}
           higherIsBetter={false}
@@ -323,6 +326,7 @@ export function ReportProfitabilityContent({
           animar={animar}
           orden={3}
           label="Ganancia por ticket"
+          matiz="azul"
           icon={<BadgeDollarSign size={18} aria-hidden />}
           kpi={kpis.profitPerTicket}
           help="Ganancia bruta estimada dividida la cantidad de tickets."
@@ -336,6 +340,7 @@ export function ReportProfitabilityContent({
       <ReportPanel
         animar={animar}
         title="Lectura rápida"
+        matiz="ambar"
         icon={<Coins size={16} aria-hidden />}
         hint="Dónde se gana y dónde se pierde margen."
       >
@@ -345,6 +350,7 @@ export function ReportProfitabilityContent({
       <ReportPanel
         animar={animar}
         title="De la venta a la ganancia"
+        matiz="esmeralda"
         icon={<Coins size={16} aria-hidden />}
         hint="La cuenta del período: lo que vendiste menos lo que te costó la mercadería es lo que ganaste."
       >
@@ -362,6 +368,7 @@ export function ReportProfitabilityContent({
           animar={animar}
           orden={0}
           title="Ganancia y margen"
+          matiz="esmeralda"
           icon={<TrendingUp size={16} aria-hidden />}
           hint="Columnas: ganancia bruta. Línea: margen % (eje derecho)."
           action={
@@ -383,6 +390,7 @@ export function ReportProfitabilityContent({
           animar={animar}
           orden={1}
           title="Productos más rentables"
+          matiz="esmeralda"
           icon={<Trophy size={16} aria-hidden />}
           hint={
             ranking === "margin"
@@ -418,6 +426,7 @@ export function ReportProfitabilityContent({
         <ReportPanel
           animar={animar}
           title="¿Dónde se ganó y dónde se perdió?"
+          matiz="esmeralda"
           icon={<TrendingDown size={16} aria-hidden />}
           hint="Productos cuya ganancia más cambió contra el período comparado. En rojo, los que dejaron de ganar: revisar precio, costo o faltantes."
         >
@@ -437,6 +446,7 @@ export function ReportProfitabilityContent({
           animar={animar}
           orden={0}
           title="Margen por categoría"
+          matiz="violeta"
           icon={<Tags size={16} aria-hidden />}
           hint="Ponderado por importe: pesa más lo que más se vende."
         >
@@ -455,6 +465,7 @@ export function ReportProfitabilityContent({
             animar={animar}
             orden={1}
             title="Ganancia por sucursal"
+            matiz="esmeralda"
             icon={<Store size={16} aria-hidden />}
             hint="Participación de cada sucursal en la ganancia."
           >
@@ -472,6 +483,7 @@ export function ReportProfitabilityContent({
         <ReportPanel
           animar={animar}
           title="Ingresos, costo y ganancia por sucursal"
+          matiz="indigo"
           icon={<Store size={16} aria-hidden />}
           hint="La variación de margen es en puntos porcentuales contra el período comparado."
         >
@@ -526,6 +538,7 @@ export function ReportProfitabilityContent({
       <ReportPanel
         animar={animar}
         title={`Productos con margen bajo (menos de ${tables.marginTargetPct} %)`}
+        matiz="rosa"
         icon={<AlertTriangle size={16} aria-hidden />}
         hint="Vendieron 2 o más unidades. Revisá su precio de venta o el costo de compra: el sistema no cambia precios solo."
       >

@@ -351,6 +351,7 @@ export function ReportProductsContent({
           animar={animar}
           orden={3}
           label="Stock bajo"
+          matiz="ambar"
           icon={<Boxes size={18} aria-hidden />}
           kpi={kpis.lowStock}
           higherIsBetter={false}
@@ -361,6 +362,7 @@ export function ReportProductsContent({
       <ReportPanel
         animar={animar}
         title="Lectura rápida"
+        matiz="ambar"
         icon={<Crosshair size={16} aria-hidden />}
         hint="Qué cuidar y qué está ocupando plata."
       >
@@ -371,6 +373,7 @@ export function ReportProductsContent({
         <ReportPanel
           animar={animar}
           title="¿Qué productos sostienen el negocio?"
+          matiz="azul"
           icon={<Target size={16} aria-hidden />}
           hint="Cada barra es un producto, de mayor a menor venta. La línea suma: dónde cruza el 80 % terminan los imprescindibles."
         >
@@ -432,6 +435,7 @@ export function ReportProductsContent({
           animar={animar}
           orden={0}
           title="Productos más vendidos"
+          matiz="azul"
           icon={<Trophy size={16} aria-hidden />}
           hint="Netos de devoluciones."
           action={
@@ -464,6 +468,7 @@ export function ReportProductsContent({
           animar={animar}
           orden={1}
           title="Participación por categoría"
+          matiz="violeta"
           icon={<PieChart size={16} aria-hidden />}
           hint="Ventas netas de cada categoría."
         >
@@ -484,6 +489,7 @@ export function ReportProductsContent({
         <ReportPanel
           animar={animar}
           title="Productos en alza y en caída"
+          matiz="cian"
           icon={<TrendingUp size={16} aria-hidden />}
           hint="Unidades vendidas contra el período comparado. Los que suben: reponer de más. Los que caen: ver si falta stock, si subió el precio o si dejó de pedirse."
         >
@@ -499,6 +505,7 @@ export function ReportProductsContent({
       <ReportPanel
         animar={animar}
         title={hasProfit ? "Rotación contra margen" : "Rotación contra ventas"}
+        matiz="cian"
         icon={<Tags size={16} aria-hidden />}
         hint={
           hasProfit
@@ -521,6 +528,7 @@ export function ReportProductsContent({
       <ReportPanel
         animar={animar}
         title={`Productos parados (sin ventas en ${tables.staleDays} días)`}
+        matiz="naranja"
         icon={<Hourglass size={16} aria-hidden />}
         hint="Los que más tiempo llevan sin venderse primero. Candidatos a oferta, devolución al proveedor o traspaso a otra sucursal."
       >

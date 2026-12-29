@@ -1,10 +1,13 @@
 import { expect, it } from "vitest";
 import {
   adaptarOpcionAlTema,
+  conProfundidad,
   LETRA_DE_GRAFICOS,
+  opcionConMatiz,
   reportChartTheme,
   reportChartThemeOscuro,
   reportPalette,
+  seriesDeMatiz,
 } from "./report-chart-theme";
 
 it("en modo claro deja la opción del gráfico tal cual", () => {
@@ -49,4 +52,53 @@ it("los gráficos miden y dibujan con la misma letra: Inter escrita entera, no i
   expect(reportChartThemeOscuro.textStyle.fontFamily).toBe(LETRA_DE_GRAFICOS);
   expect(LETRA_DE_GRAFICOS).toContain("Inter Variable");
   expect(LETRA_DE_GRAFICOS).not.toContain("inherit");
+});
+
+it("en claro ni el matiz ni la profundidad tocan el gráfico (SISTEMA-224)", () => {
+  const opcion = { series: [{ type: "bar", data: [1] }] };
+  expect(opcionConMatiz(opcion, "violeta", "claro")).toBe(opcion);
+  expect(conProfundidad(opcion, "claro")).toBe(opcion);
+});
+
+it("en oscuro las series toman el matiz del panel y cada dato puede tener el suyo", () => {
+  const opcion = {
+    series: [
+      {
+        type: "bar",
+        itemStyle: { color: reportPalette[1] },
+        data: [
+          { name: "Efectivo", value: 3, matiz: "esmeralda" },
+          { value: 2 },
+        ],
+      },
+    ],
+  };
+  const oscura = opcionConMatiz(opcion, "azul", "oscuro");
+  expect(oscura.series[0]?.itemStyle.color).toBe(seriesDeMatiz("azul")[1]);
+  expect(oscura.series[0]?.data[0]).toMatchObject({
+    name: "Efectivo",
+    value: 3,
+    itemStyle: { color: seriesDeMatiz("esmeralda")[1] },
+  });
+  expect(oscura.series[0]?.data[1]).toEqual({ value: 2 });
+  expect(opcion.series[0]?.itemStyle.color).toBe(reportPalette[1]);
+});
+
+it("la profundidad cambia el color, no los datos ni los colores con nombre", () => {
+  const oscura = conProfundidad(
+    {
+      yAxis: { type: "category" },
+      series: [
+        { type: "bar", itemStyle: { color: "#5cc09c" }, data: [4, 5] },
+        { type: "line", areaStyle: { opacity: 0.12 }, data: [1, 2] },
+        { type: "line", data: [1, 2] },
+      ],
+    },
+    "oscuro",
+  );
+  const [barra, area, linea] = oscura.series;
+  expect(barra?.itemStyle?.color).toMatchObject({ type: "linear", x2: 1 });
+  expect(barra?.data).toEqual([4, 5]);
+  expect(area?.areaStyle).toMatchObject({ color: { type: "linear" } });
+  expect(linea).toEqual({ type: "line", data: [1, 2] });
 });

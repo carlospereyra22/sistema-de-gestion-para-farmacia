@@ -125,8 +125,14 @@
   /* Marco de la aplicación (menú, barra de arriba): un paso más oscuro que el
      fondo, así lo que se trabaja queda adelante. Es neutro con cualquier paleta:
      el color de la farmacia va en los acentos, no en las superficies. */
-  --marco: oklch(18.4% 0.021 252);
-  --marco-borde: oklch(29% 0.022 252);
+  --marco: oklch(15.8% 0.03 266);
+  --marco-borde: oklch(27.5% 0.034 265);
+  /* Campos y listas para elegir: un paso más hondos que la tarjeta. */
+  --hundido: oklch(19.6% 0.03 265);
+  /* Botones de apoyo: un paso más altos que la tarjeta. */
+  --elevado: oklch(28.6% 0.035 265);
+  /* Color de acento del módulo, el indicador o el gráfico: ver «Matices». */
+  --matiz: var(--color-marca-535);
   /* Los degradés de marca llevan letra blanca: usan los rellenos. */
   --color-degrade-1: var(--background-color-teal-700);
   --color-degrade-2: var(--background-color-teal-800);
@@ -148,12 +154,221 @@
   background-color: var(--marco);
   border-color: var(--marco-borde);
 }
-/* Donde estoy: un tinte de la marca con su barra; el resto del menú, en gris. */
+/*
+ * Matices (SISTEMA-224): cada módulo, indicador y gráfico tiene su color de
+ * acento. `data-matiz` lo elige (src/lib/matices.ts) y lo de adentro lo usa con
+ * `--matiz`; lo más cercano manda. El color de la empresa queda para las
+ * acciones y lo elegido. En claro no hace nada.
+ */
+:root.dark [data-matiz="marca"] {
+  --matiz: var(--color-marca-535);
+}
+:root.dark [data-matiz="cielo"] {
+  --matiz: var(--color-sky-600);
+}
+:root.dark [data-matiz="cian"] {
+  --matiz: var(--color-cyan-600);
+}
+:root.dark [data-matiz="azul"] {
+  --matiz: var(--color-blue-600);
+}
+:root.dark [data-matiz="indigo"] {
+  --matiz: var(--color-indigo-600);
+}
+:root.dark [data-matiz="violeta"] {
+  --matiz: var(--color-violet-600);
+}
+:root.dark [data-matiz="fucsia"] {
+  --matiz: var(--color-fuchsia-600);
+}
+:root.dark [data-matiz="rosa"] {
+  --matiz: var(--color-rose-600);
+}
+:root.dark [data-matiz="naranja"] {
+  --matiz: var(--color-orange-600);
+}
+:root.dark [data-matiz="ambar"] {
+  --matiz: var(--color-amber-600);
+}
+:root.dark [data-matiz="esmeralda"] {
+  --matiz: var(--color-emerald-600);
+}
+
+/* El menú: cada ícono con su color; donde estoy, un tinte de ese color. */
+:root.dark .workspace-navigation [data-matiz] [data-icono-imagen],
+:root.dark .workspace-navigation [data-matiz] svg:first-child {
+  color: color-mix(in oklab, var(--matiz) 82%, var(--color-slate-500));
+}
 :root.dark .workspace-navigation [aria-current="page"] {
-  border-color: transparent;
-  background: var(--color-marca-970);
-  color: var(--color-marca-422);
-  box-shadow: inset 3px 0 0 var(--color-marca-600);
+  border-color: color-mix(in oklab, var(--matiz) 26%, transparent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--matiz) 24%, var(--marco)),
+    color-mix(in oklab, var(--matiz) 9%, var(--marco))
+  );
+  color: var(--color-slate-900);
+  box-shadow: inset 3px 0 0 var(--matiz);
+}
+:root.dark .workspace-navigation [aria-current="page"] > span:first-child {
+  background: transparent;
+  box-shadow: none;
+}
+:root.dark .workspace-navigation [aria-current="page"] [data-icono-imagen] {
+  color: var(--matiz);
+}
+:root.dark .workspace-navigation button:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--matiz) 60%, transparent);
+  outline-offset: 1px;
+}
+:root.dark .workspace-sales-title :is(svg, [data-icono-imagen]) {
+  color: var(--matiz);
+}
+
+/* El ícono (o las iniciales) en su recuadro: el matiz en versión profunda. Los
+   chicos de adentro de un botón siguen con la marca, salvo que pidan el suyo con
+   `icono-matiz`. */
+:root.dark .icono-matiz,
+:root.dark .cash-icon:not([class*="bg-"]),
+:root.dark
+  :is(.workspace-content, dialog)
+  :is(
+    [class~="place-items-center"],
+    [class~="justify-center"],
+    svg[class*="rounded"]
+  ):is(
+    [class~="bg-marca-970"],
+    [class~="bg-teal-50"],
+    [class~="bg-teal-100"]
+  ):is(span, div, svg):is(
+    :not(button *),
+    [class~="size-9"],
+    [class~="size-10"],
+    [class~="size-11"],
+    [class~="size-12"]
+  ):not(.tema-claro *) {
+  background-color: color-mix(in oklab, var(--matiz) 20%, var(--color-white));
+  color: var(--matiz);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--matiz) 20%, transparent);
+}
+/* Un dato en su recuadro suave, con su color. */
+:root.dark .recuadro-matiz {
+  background-color: color-mix(in oklab, var(--matiz) 11%, var(--color-white));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--matiz) 18%, transparent);
+}
+:root.dark .recuadro-matiz > :first-child {
+  color: var(--matiz);
+}
+/* El ícono suelto de un filtro o un título de panel. */
+:root.dark .icono-suelto {
+  color: var(--matiz);
+}
+
+/* Tarjeta de un indicador: una luz de su color en la esquina del ícono. */
+:root.dark .tarjeta-matiz {
+  border-color: color-mix(in oklab, var(--matiz) 24%, var(--color-slate-200));
+  background-image: radial-gradient(
+    120% 150% at 0% 0%,
+    color-mix(in oklab, var(--matiz) 17%, transparent),
+    transparent 62%
+  );
+}
+
+/* Un texto con su color, apagado para que no compita con el dato principal. */
+:root.dark .texto-matiz {
+  color: color-mix(in oklab, var(--matiz) 72%, var(--color-slate-600));
+}
+/* Los íconos de adentro de un campo o un título, con el matiz de la pantalla. */
+:root.dark
+  .workspace-content
+  svg[class~="text-teal-600"]:not(button *, [role="option"] *, .tema-claro *) {
+  color: var(--matiz);
+}
+
+/* La caja abierta y el cierre: la misma luz de los indicadores, sin degradé. */
+:root.dark .cash-bar,
+:root.dark .cash-close {
+  --matiz: var(--color-marca-535);
+  border-color: color-mix(in oklab, var(--matiz) 24%, var(--color-slate-200));
+  background:
+    radial-gradient(
+        110% 180% at 0% 0%,
+        color-mix(in oklab, var(--matiz) 17%, transparent),
+        transparent 62%
+      )
+      no-repeat,
+    var(--color-white);
+}
+:root.dark .cash-close {
+  --matiz: var(--color-amber-600);
+}
+:root.dark .cash-metric.is-main {
+  background-color: var(--color-white);
+}
+
+/* El asistente con IA: violeta, como su botón. */
+:root.dark .asistente-encabezado {
+  background: linear-gradient(
+    120deg,
+    var(--background-color-violet-600),
+    var(--background-color-indigo-700)
+  );
+}
+/* Letra chica blanca sobre un relleno: más firme que en claro. */
+:root.dark .cash-movement-toggle button[aria-pressed="true"]:first-child {
+  background: var(--background-color-marca-535);
+}
+:root.dark :is([class~="text-white/80"], [class~="text-white/85"]) {
+  color: rgb(255 255 255 / 96%);
+}
+
+/* Barras de filtros: lisas, sin el final verdoso. */
+:root.dark [class~="to-teal-50/30"] {
+  background-image: none;
+  background-color: var(--color-white);
+}
+
+/* Contadores de Productos y Compras: la luz baja desde su raya de color. */
+:root.dark
+  :is(.catalog-summary-metric, .purchase-receive-metric):not(
+    :hover,
+    [aria-pressed="true"]
+  ) {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--metric-accent) 13%, transparent),
+    transparent 80%
+  );
+}
+
+/* Campos y listas: hundidos. Cambia el blanco de ese control, no la clase: al
+   pasar el mouse siguen valiendo sus colores. El campo que trae su propio fondo
+   (un error, uno apagado) lo conserva. */
+:root.dark
+  :is(
+    [role="combobox"],
+    .selector-fecha > button,
+    input,
+    textarea
+  )[class~="bg-white"]:not(.tema-claro *) {
+  --color-white: var(--hundido);
+}
+:root.dark
+  :is(input, textarea)[class~="border"]:not(
+    [class*="bg-"],
+    [type="checkbox"],
+    [type="radio"],
+    .tema-claro *
+  ) {
+  background-color: var(--hundido);
+}
+/* Botones de apoyo: elevados. */
+:root.dark
+  button[class~="border"][class~="bg-white"][class~="shadow-sm"]:not(
+    [role="combobox"],
+    .selector-fecha > button,
+    .tema-claro *
+  ) {
+  --color-white: var(--elevado);
 }
 
 /* Un borde sin color toma el de la letra, que en oscuro es casi blanco. En la

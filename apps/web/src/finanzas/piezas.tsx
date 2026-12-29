@@ -332,7 +332,12 @@ export function TarjetaDato({
     salida: "bg-rose-50 text-rose-700",
   }[tono];
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <article
+      data-matiz={
+        { neutro: "azul", entrada: "esmeralda", salida: "rosa" }[tono]
+      }
+      className="tarjeta-matiz rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+    >
       <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
         <span className={`grid size-6 place-items-center rounded-md ${color}`}>
           {icono}

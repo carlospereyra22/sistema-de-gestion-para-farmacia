@@ -63,6 +63,7 @@ export function PanelFamilias({
     <ReportPanel
       animar={animar}
       title="Ventas por familia"
+      matiz="violeta"
       icon={<Layers size={16} aria-hidden />}
       hint="Cada categoría principal con sus subcategorías. «Llevan algo más»: de los tickets con esa familia, cuántos suman otra. Las que más arrastran conviene tenerlas siempre y a la vista."
     >
@@ -152,6 +153,7 @@ export function PanelTallesYColores({
     <ReportPanel
       animar={animar}
       title="Qué talles y colores se venden"
+      matiz="cian"
       icon={<Palette size={16} aria-hidden />}
       hint="Unidades netas de devoluciones, para armar el próximo pedido. El talle de un pañal sale del nombre del producto («… XG x 48»); si el nombre no lo dice, no entra."
       action={selector}
@@ -227,6 +229,7 @@ export function PanelMargenDeTienda({
     <ReportPanel
       animar={animar}
       title="Margen por familia, talle y color"
+      matiz="esmeralda"
       icon={<Percent size={16} aria-hidden />}
       hint={`Ganancia estimada con el costo del lote. En rojo, debajo del objetivo de ${target} %. Una familia que deja poco puede convenir igual si trae otras compras: miralo en Ventas.`}
       action={selector}

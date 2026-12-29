@@ -1,3 +1,4 @@
+import { matizDeLista } from "./lib/matices";
 import {
   Fragment,
   useCallback,
@@ -243,12 +244,20 @@ function PanelVerificado({
       .catch(() => {})
       .finally(onLogout);
   };
+  /** Cada sección con su color (modo oscuro). */
+  const matizDe = (seccion: SeccionDelPanel) =>
+    matizDeLista(
+      grupos
+        .flatMap(({ secciones }) => secciones)
+        .findIndex(({ valor }) => valor === seccion),
+    );
   const actual = grupos
     .flatMap(({ secciones }) => secciones)
     .find(({ valor }) => valor === section)!;
   const IconoActual = actual.icono;
   return (
     <main
+      data-matiz={matizDe(section)}
       ref={sidebar.shell}
       className="workspace-shell min-h-screen bg-fondo text-slate-900"
     >
@@ -359,6 +368,7 @@ function PanelVerificado({
                     return (
                       <button
                         key={valor}
+                        data-matiz={matizDe(valor)}
                         type="button"
                         aria-label={nombre}
                         aria-current={activa ? "page" : undefined}

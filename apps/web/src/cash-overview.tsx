@@ -88,19 +88,23 @@ export function CashMetrics({ session }: { session: CashSession }) {
           value: session.expectedAmountMinor,
           note: detail,
           main: true,
+          matiz: "marca",
         },
         {
           label: "Efectivo cobrado",
+          matiz: "esmeralda",
           value: collectedMinor,
           note: "Ventas y cobros, sin vuelto",
         },
         {
           label: "Tarjeta",
+          matiz: "azul",
           value: session.cardMinor,
           note: "No entra al efectivo",
         },
         {
           label: "Transferencia",
+          matiz: "violeta",
           value: session.transferMinor,
           note: "No entra al efectivo",
         },
@@ -108,13 +112,18 @@ export function CashMetrics({ session }: { session: CashSession }) {
           ? [
               {
                 label: "Mercado Pago",
+                matiz: "cielo",
                 value: session.mercadoPagoMinor!,
                 note: "No entra al efectivo",
               },
             ]
           : []),
-      ].map(({ label, value, note, main }) => (
-        <div key={label} className={`cash-metric ${main ? "is-main" : ""}`}>
+      ].map(({ label, value, note, main, matiz }) => (
+        <div
+          key={label}
+          data-matiz={matiz}
+          className={`cash-metric tarjeta-matiz ${main ? "is-main" : ""}`}
+        >
           <p className="cash-metric-label">{label}</p>
           <strong>{cashMoney(value)}</strong>
           <p className="cash-metric-note">{note}</p>

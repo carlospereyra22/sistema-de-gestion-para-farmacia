@@ -23,6 +23,11 @@ menú) y la skill `selectores-web`.
 - `bg-white` es la tarjeta y se oscurece. Un blanco que no cambia (perilla, brillo
   sobre un botón de color) va con `bg-blanco` o `bg-blanco/15`. Ver
   `docs/MODO_OSCURO.md`.
+- Modo oscuro: el color de la empresa es para acciones y lo elegido; cada módulo,
+  indicador y gráfico lleva su **matiz** (`data-matiz`, prop `matiz` en Reportes,
+  `src/lib/matices.ts`). Una vista nueva se agrega en `MATIZ_DE_VISTA`; una tarjeta
+  de indicador usa `tarjeta-matiz` y su ícono `recuadro-matiz`. En claro no cambian
+  nada.
 - Acción y marca: `teal-700` (botón principal), `teal-600` (íconos),
   `marca-535` (texto activo), `marca-970` (fondo activo), `marca-908` (borde
   activo). Fondo del menú: `niebla-996`.

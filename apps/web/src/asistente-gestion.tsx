@@ -882,7 +882,7 @@ export function AsistenteGestion({
             }
             className="flex h-[min(36rem,calc(100dvh-8rem))] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_20px_50px_-20px_rgb(15_23_42/0.45)] md:max-w-[calc(100vw-7rem)]"
           >
-            <header className="flex items-center gap-3 bg-teal-700 px-4 py-3 text-white">
+            <header className="asistente-encabezado flex items-center gap-3 bg-teal-700 px-4 py-3 text-white">
               <span className="grid size-9 place-items-center rounded-full bg-blanco/15">
                 <Bot size={20} aria-hidden />
               </span>
@@ -1230,7 +1230,7 @@ export function AsistenteGestion({
             // En style: la regla global de los botones pisa la clase.
             style={movible.agarrado ? { cursor: "grabbing" } : undefined}
             // Redondo, en degradé y con borde blanco, igual que el del catálogo.
-            className={`relative flex size-15 shrink-0 touch-none items-center justify-center rounded-full bg-linear-to-br from-teal-600 via-teal-700 to-teal-800 text-white shadow-[0_12px_28px_-8px_rgb(15_23_42/0.5)] ring-[3px] ring-white transition select-none ${movible.moviendo ? "scale-105 shadow-[0_20px_40px_-8px_rgb(15_23_42/0.6)]" : "hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-8px_rgb(15_23_42/0.55)] active:scale-95"}`}
+            className={`relative flex size-15 shrink-0 touch-none items-center justify-center rounded-full bg-linear-to-br from-teal-600 via-teal-700 to-teal-800 dark:from-violet-500 dark:via-violet-600 dark:to-indigo-700 text-white shadow-[0_12px_28px_-8px_rgb(15_23_42/0.5)] ring-[3px] ring-white transition select-none ${movible.moviendo ? "scale-105 shadow-[0_20px_40px_-8px_rgb(15_23_42/0.6)]" : "hover:-translate-y-0.5 hover:shadow-[0_16px_32px_-8px_rgb(15_23_42/0.55)] active:scale-95"}`}
           >
             {abierto ? (
               <X size={26} aria-hidden />
@@ -1304,6 +1304,7 @@ export function AsistenteGestion({
   return (
     <>
       <BotonEncabezado
+        matiz="violeta"
         onClick={alternar}
         aria-expanded={abierto}
         aria-label={abierto ? "Cerrar el asistente" : "Abrir el asistente"}

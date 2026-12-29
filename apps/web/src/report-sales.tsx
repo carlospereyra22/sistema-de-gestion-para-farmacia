@@ -244,6 +244,7 @@ export function ReportSalesContent({
           animar={animar}
           orden={1}
           label="Tickets"
+          matiz="violeta"
           icon={<ShoppingBasket size={18} aria-hidden />}
           kpi={kpis.tickets}
           help="Cantidad de ventas confirmadas. Una venta devuelta entera sigue contando."
@@ -252,6 +253,7 @@ export function ReportSalesContent({
           animar={animar}
           orden={2}
           label="Ticket promedio"
+          matiz="azul"
           icon={<Wallet size={18} aria-hidden />}
           kpi={kpis.averageTicket}
           help="Total facturado dividido la cantidad de tickets."
@@ -260,6 +262,7 @@ export function ReportSalesContent({
           animar={animar}
           orden={3}
           label="Unidades vendidas"
+          matiz="ambar"
           icon={<Package size={18} aria-hidden />}
           kpi={kpis.unitsSold}
           help="Unidades de venta de productos (caja, blíster o unidad según el producto), menos las devueltas."
@@ -272,6 +275,7 @@ export function ReportSalesContent({
         animar={animar}
         orden={0}
         title="Lectura rápida"
+        matiz="ambar"
         icon={<Flame size={16} aria-hidden />}
         hint="Lo que más conviene mirar del período, en una línea."
       >
@@ -322,6 +326,7 @@ export function ReportSalesContent({
           animar={animar}
           orden={1}
           title="Productos más vendidos"
+          matiz="azul"
           icon={<Trophy size={16} aria-hidden />}
           hint={
             productMetric === "units"
@@ -356,6 +361,7 @@ export function ReportSalesContent({
       <ReportPanel
         animar={animar}
         title="¿Cuándo se vende?"
+        matiz="cian"
         icon={<CalendarDays size={16} aria-hidden />}
         hint="Facturado por día de la semana y hora. Para armar turnos, reponer antes del pico y elegir cuándo lanzar una oferta."
       >
@@ -386,6 +392,7 @@ export function ReportSalesContent({
           animar={animar}
           orden={0}
           title="¿Cuánto se gasta por compra?"
+          matiz="cian"
           icon={<Wallet size={16} aria-hidden />}
           hint="Cantidad de tickets por importe. Sirve para armar combos y ofertas que suban el ticket."
         >
@@ -399,6 +406,7 @@ export function ReportSalesContent({
           animar={animar}
           orden={1}
           title="Venta promedio por día de la semana"
+          matiz="azul"
           icon={<CalendarDays size={16} aria-hidden />}
           hint="Lo facturado cada día dividido las veces que ese día cayó en el período. Para organizar turnos y pedidos."
         >
@@ -415,6 +423,7 @@ export function ReportSalesContent({
           animar={animar}
           orden={0}
           title="Categorías más vendidas"
+          matiz="violeta"
           icon={<Tags size={16} aria-hidden />}
           hint={
             categoryMetric === "units"
@@ -451,6 +460,7 @@ export function ReportSalesContent({
           animar={animar}
           orden={1}
           title="Medios de pago"
+          matiz="violeta"
           icon={<CreditCard size={16} aria-hidden />}
           hint="Sobre lo facturado; los pagos mixtos se reparten y el vuelto sale del efectivo."
         >
@@ -525,6 +535,7 @@ export function ReportSalesContent({
         <ReportPanel
           animar={animar}
           title="Detalle por sucursal"
+          matiz="indigo"
           icon={<Store size={16} aria-hidden />}
           hint={
             comparisonLabel

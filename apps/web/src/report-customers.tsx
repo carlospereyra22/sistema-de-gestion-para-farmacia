@@ -326,6 +326,7 @@ export function ReportCustomersContent({
           animar={animar}
           orden={0}
           label="Clientes con compras"
+          matiz="cielo"
           icon={<Users size={18} aria-hidden />}
           kpi={kpis.activeCustomers}
           help="Clientes identificados en al menos una venta confirmada del período."
@@ -363,6 +364,7 @@ export function ReportCustomersContent({
       <ReportPanel
         animar={animar}
         title="Lectura rápida"
+        matiz="ambar"
         icon={<HeartHandshake size={16} aria-hidden />}
         hint="Si el cliente vuelve, cada cuánto y a quién conviene llamar."
       >
@@ -374,6 +376,7 @@ export function ReportCustomersContent({
           <ReportPanel
             animar={animar}
             title="Clientes por estado"
+            matiz="azul"
             icon={<Users size={16} aria-hidden />}
             hint="Cada cliente según su última compra y su propio ritmo: el que viene cada semana se marca en riesgo antes que el que viene cada dos meses."
           >
@@ -395,6 +398,7 @@ export function ReportCustomersContent({
               animar={animar}
               orden={0}
               title="Nuevos y los que vuelven"
+              matiz="azul"
               icon={<Repeat size={16} aria-hidden />}
               hint="Clientes distintos por tramo. Que crezca la parte de los que vuelven es buena señal."
               action={
@@ -416,6 +420,7 @@ export function ReportCustomersContent({
               animar={animar}
               orden={1}
               title="Cada cuánto compran"
+              matiz="cian"
               icon={<CalendarRange size={16} aria-hidden />}
               hint="Promedio de días entre visitas de cada cliente."
             >
@@ -432,6 +437,7 @@ export function ReportCustomersContent({
               animar={animar}
               orden={0}
               title="¿Vuelven los que llegan?"
+              matiz="violeta"
               icon={<Users size={16} aria-hidden />}
               hint="Cada fila, los clientes que compraron por primera vez ese mes. Cada columna, qué parte volvió a comprar en los meses siguientes."
             >
@@ -445,6 +451,7 @@ export function ReportCustomersContent({
               animar={animar}
               orden={1}
               title="Clientes para recuperar"
+              matiz="naranja"
               icon={<UserRoundSearch size={16} aria-hidden />}
               hint="Los que más compraban y dejaron de venir, primero. Un llamado o una oferta a tiempo."
             >
@@ -491,6 +498,7 @@ export function ReportCustomersContent({
           <ReportPanel
             animar={animar}
             title="Mejores clientes"
+            matiz="azul"
             icon={<Crown size={16} aria-hidden />}
             hint="Facturado en el período y su parte del total de estos clientes."
           >

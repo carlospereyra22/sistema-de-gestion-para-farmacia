@@ -1,14 +1,14 @@
 // Genera src/tema-oscuro.css: la paleta del modo oscuro (SISTEMA-105, rehecha
-// en SISTEMA-223).
+// en SISTEMA-223 y con más color en SISTEMA-224).
 //
 // El modo oscuro no reescribe pantallas: redefine las variables de color
 // (`--color-slate-200`, `--color-marca-535`, `--color-white`...) cuando <html>
 // tiene la clase `dark`. Un mismo color claro se usa para cosas distintas, y en
 // oscuro cada una necesita lo suyo:
-//   - superficies y bordes (grises claros): grafito azulado, cada vez más claro
+//   - superficies y bordes (grises claros): azul noche, cada vez más claro
 //     cuanto más arriba está la pieza;
-//   - tintes (teal-50, amber-100...): la tarjeta apenas aclarada y con un poco del
-//     color, no un color oscuro puro, que se ve sucio (verde bosque, marrón);
+//   - tintes (teal-50, amber-100...): el color en versión profunda, que se
+//     reconoce de lejos (petróleo, vino, ciruela) sin competir con el texto;
 //   - textos, íconos y bordes de color: claros;
 //   - rellenos (`bg-teal-700`, `from-rose-600`): vivos, con letra blanca. Tailwind
 //     los busca primero en `--background-color-*`, así no pisan a los textos.
@@ -29,20 +29,20 @@ const temaTailwind = readFileSync(
 );
 const temaPropio = readFileSync(join(src, "tema.css"), "utf8");
 
-/** Tono de todas las superficies: grafito apenas azulado. */
-const SUPERFICIE = { C: 0.022, H: 252 };
+/** Tono de todas las superficies: azul noche. */
+const SUPERFICIE = { C: 0.038, H: 266 };
 const superficie = (L) => ({ L, ...SUPERFICIE });
 
 /** Tarjetas, menús y diálogos (en claro, blanco). Los tintes parten de ella. */
-const TARJETA = superficie(0.25);
+const TARJETA = superficie(0.24);
 
 /** Valores elegidos a mano: superficies y velo de diálogos. */
 const fijos = {
   white: TARJETA,
   // Fondo de la aplicación, más oscuro que las tarjetas para que se despeguen.
-  fondo: superficie(0.205),
+  fondo: superficie(0.185),
   // Velo detrás de los diálogos: siempre oscuro.
-  velo: { L: 0.08, C: 0.012, H: 252 },
+  velo: { L: 0.09, C: 0.02, H: 265 },
   // Blanco de verdad: perillas y brillos sobre un relleno.
   blanco: { L: 1, C: 0, H: 0 },
 };
@@ -71,9 +71,9 @@ const GRISES = [
   [0.7, 0.655],
   [0.78, 0.5],
   [0.87, 0.41],
-  [0.93, 0.335],
+  [0.93, 0.345],
   [0.968, 0.3],
-  [0.985, 0.277],
+  [0.985, 0.27],
   [1, TARJETA.L],
 ];
 /** Tintes (tonos 0 a 300): luminosidad y qué parte de la saturación llevan. */
@@ -85,11 +85,11 @@ const TINTES = [
   [300, 0.47],
 ];
 const COLOR_DE_LOS_TINTES = [
-  [0, 0.14],
-  [50, 0.26],
-  [100, 0.34],
-  [200, 0.45],
-  [300, 0.6],
+  [0, 0.2],
+  [50, 0.42],
+  [100, 0.5],
+  [200, 0.58],
+  [300, 0.66],
 ];
 /** Textos, íconos y bordes de color (tonos 400 a 950): luminosidad. */
 const TEXTOS = [
@@ -191,7 +191,10 @@ const tonoVivo = (familia, H) =>
   familia === "amber" || familia === "ambar" ? 76 : H;
 /** Un fondo verde azulado muy oscuro se lee verde bosque: va más hacia el azul. */
 const tonoDeTinte = (familia, H) =>
-  ["teal", "marca"].includes(familia) ? Math.max(H, 193) : H;
+  ["teal", "marca"].includes(familia) ? Math.max(H, 200) : H;
+/** El verde de los tintes es el de «elegido»: más sobrio que los de estado. */
+const cromaDeTinte = (familia) =>
+  ["teal", "marca", "petroleo"].includes(familia) ? 0.72 : 1;
 /** El verde de la marca, algo más sereno: en letra grande se veía neón. */
 const cromaMaxima = (familia) =>
   ["teal", "marca", "petroleo"].includes(familia) ? 0.112 : 0.14;
@@ -199,15 +202,15 @@ const cromaMaxima = (familia) =>
 function oscuro({ L, C, H }, familia, tono) {
   if (neutras.has(familia)) {
     const L2 = segun(GRISES, L);
-    // Superficies y bordes: el grafito. Textos: casi blancos, apenas fríos.
-    return L2 < 0.5 ? superficie(L2) : { L: L2, C: Math.min(C, 0.022), H: 252 };
+    // Superficies y bordes: el azul noche. Textos: casi blancos, apenas fríos.
+    return L2 < 0.5 ? superficie(L2) : { L: L2, C: Math.min(C, 0.024), H: 262 };
   }
   const croma = Math.min(CROMA.get(familia) ?? C, cromaMaxima(familia));
   const tonoFinal = tonoVivo(familia, H);
   if (tono <= 300)
     return {
       L: segun(TINTES, tono),
-      C: croma * segun(COLOR_DE_LOS_TINTES, tono),
+      C: croma * cromaDeTinte(familia) * segun(COLOR_DE_LOS_TINTES, tono),
       H: tonoDeTinte(familia, tonoFinal),
     };
   const L2 = segun(TEXTOS, tono);

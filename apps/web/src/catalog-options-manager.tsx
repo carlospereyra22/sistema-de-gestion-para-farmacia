@@ -193,6 +193,8 @@ export function CategorySymbol({
   return (
     <span
       aria-hidden="true"
+      // Su color lo elige el usuario: no toma el del módulo en modo oscuro.
+      data-matiz="marca"
       className={`grid size-11 shrink-0 place-items-center rounded-2xl ${tone}`}
     >
       <Icon size={23} />
