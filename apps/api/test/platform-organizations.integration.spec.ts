@@ -371,11 +371,15 @@ describe("farmacias desde el panel por HTTP (esquema aislado)", () => {
         "juegosEnabled",
         // Cobro con QR en Ventas (SISTEMA-136).
         "mercadoPagoEnabled",
+        // Cobro con MODO en la tienda (SISTEMA-225).
+        "modoEnabled",
         // Módulos de la gestión apagados y rubro (SISTEMA-178).
         "modulosApagados",
         "name",
         // Colores de la farmacia (SISTEMA-124): los elige el superadmin.
         "paleta",
+        // Cuenta de Payway (SISTEMA-225).
+        "paywayEnabled",
         // Puntos de clientes (SISTEMA-129).
         "pointsEnabled",
         "preventaEnabled",
@@ -386,6 +390,37 @@ describe("farmacias desde el panel por HTTP (esquema aislado)", () => {
       ]);
       expect(text).toContain(email);
       expect(text).not.toContain("passwordHash");
+    });
+
+    it("MODO y Payway arrancan apagados y se habilitan por separado (SISTEMA-225)", async () => {
+      const { id } = await created();
+      const ver = async () =>
+        (await (
+          await http.request(`/platform/organizations/${id}`, admin)
+        ).json()) as { modoEnabled: boolean; paywayEnabled: boolean };
+      expect(await ver()).toMatchObject({
+        modoEnabled: false,
+        paywayEnabled: false,
+      });
+
+      const response = await http.request(
+        `/platform/organizations/${id}/modules`,
+        admin,
+        { modoEnabled: true },
+        "PATCH",
+      );
+
+      expect(response.status).toBe(200);
+      expect(await ver()).toMatchObject({
+        modoEnabled: true,
+        paywayEnabled: false,
+      });
+      const auditoria = await http.db.platformAuditLog.findMany({
+        where: { organizationId: id, action: { startsWith: "PLATFORM_MODO" } },
+      });
+      expect(auditoria.map(({ action }) => action)).toEqual([
+        "PLATFORM_MODO_ENABLED",
+      ]);
     });
 
     it("una farmacia inexistente da 404", async () => {

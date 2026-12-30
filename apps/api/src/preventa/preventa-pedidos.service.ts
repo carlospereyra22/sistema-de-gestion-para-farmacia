@@ -6,13 +6,14 @@ import {
   NotFoundException,
   Optional,
 } from "@nestjs/common";
-import { Prisma, type PaymentMethod } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { FacturaDelPedido } from "@gestion/contracts";
 
 import { AccountsService } from "../accounts/accounts.service";
 import { avisoDeDeudaVencida } from "../accounts/deuda-vencida";
 import { repartirEntrega } from "../catalogo-online/catalogo-reglas";
 import { PrismaService } from "../prisma/prisma.service";
+import type { MetodoDeVenta } from "../sales/metodos-de-venta";
 import { SalesService } from "../sales/sales.service";
 import { armarCarrito, guardarOfertasDelPedido } from "./preventa-carrito";
 import {
@@ -75,7 +76,7 @@ export type EntregaPreventa = {
   factura?: FacturaDelPedido;
 };
 
-const MEDIOS: readonly PaymentMethod[] = ["CASH", "TRANSFER", "CARD"];
+const MEDIOS: readonly MetodoDeVenta[] = ["CASH", "TRANSFER", "CARD"];
 const CAMBIO_EN_CURSO =
   "El pedido cambió mientras lo mirabas. Actualizá y volvé a intentarlo.";
 
@@ -630,7 +631,7 @@ export class PreventaPedidosService {
     if (!/^\d{1,15}$/.test(datos.collectedMinor))
       throw new BadRequestException("Revisá el importe cobrado.");
     const cobradoPedido = BigInt(datos.collectedMinor);
-    const method: PaymentMethod = datos.method ?? "CASH";
+    const method: MetodoDeVenta = datos.method ?? "CASH";
     if (!MEDIOS.includes(method))
       throw new BadRequestException("Elegí efectivo, transferencia o tarjeta.");
     const previo = await this.buscar(organizationId, orderId);
@@ -773,7 +774,7 @@ export class PreventaPedidosService {
     actorId: string,
     pedido: PedidoCompleto,
     cobradoPedido: bigint,
-    method: PaymentMethod,
+    method: MetodoDeVenta,
     factura?: FacturaDelPedido,
   ) {
     const listas = await listasDelCliente(

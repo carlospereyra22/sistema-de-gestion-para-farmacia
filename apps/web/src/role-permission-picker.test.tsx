@@ -86,8 +86,21 @@ describe("permisos por módulo", () => {
     );
     expect(html).toContain("Tienda online");
     expect(html).not.toContain("Preventa");
-    expect(html).not.toContain("Mercado Pago");
+    expect(html).not.toContain("Medios de cobro");
     expect(html).toContain("Hacer descuentos");
+  });
+
+  it("los medios de cobro aparecen con cualquiera de sus módulos (SISTEMA-225)", () => {
+    for (const modulo of ["mercadoPago", "modo", "payway"])
+      expect(
+        renderToStaticMarkup(
+          <RolePermissionPicker
+            value={[]}
+            onChange={() => undefined}
+            modulos={{ [modulo]: true }}
+          />,
+        ),
+      ).toContain("Medios de cobro");
   });
 
   it("sincroniza los controles que representan un mismo permiso", () => {

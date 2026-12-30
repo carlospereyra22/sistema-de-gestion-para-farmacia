@@ -267,6 +267,8 @@ Facturas A y B (27/12/2026, SISTEMA-207): migración `20261227170000_facturas_a_
 
 Aditiva. Ver `FISCAL_BILLING.md`.
 
+`20261230200000_modo_en_las_formas_de_pago` y `20261230200100_cobros_con_payway_y_modo` (SISTEMA-225): `PaymentMethod` suma `MODO`, que sólo usan los pedidos de la tienda (la venta queda como `CARD`). `Organization.modoEnabled` y `paywayEnabled` (módulos) y `CatalogSettings.modoEnabled` (forma de pago), apagados. `CobroConexion` (clave organización + proveedor): cuenta de MODO o de Payway de la empresa, con entorno, claves y permiso cifrados, estado y `catalogEnabled` (cobra en la tienda). `CatalogPayment` acepta el proveedor y el tipo `MODO`. Aditivas; van en dos porque PostgreSQL no deja usar un valor de enum en la migración que lo agrega.
+
 `20261228063000_catalogo_en_el_menu_de_la_cuenta` (SISTEMA-216): sólo datos. En los diseños Tienda que dejaron el menú de la cuenta como venía (`enMenuCuenta` = Productos y Juegos) suma Catálogo; lo que eligió cada empresa no se toca.
 
 `20261228060000_usuario_del_catalogo_eliminado` (SISTEMA-216): `CatalogPortalUser.deletedAt` (nulo = existe). Al eliminarlo la fila queda sin correo, contraseña ni Google, por sus pedidos y mensajes. Aditiva.

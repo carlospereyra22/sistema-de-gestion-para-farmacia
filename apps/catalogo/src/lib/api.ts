@@ -27,9 +27,12 @@ const base = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 export type EstadoPedido =
   "RECEIVED" | "CONFIRMED" | "REJECTED" | "DELIVERED" | "CANCELLED";
 export type Entrega = "PICKUP" | "DELIVERY";
-/** Cómo paga el pedido (SISTEMA-129); tarjeta y Mercado Pago, online (SISTEMA-179). */
+/**
+ * Cómo paga el pedido (SISTEMA-129). Online: tarjeta y Mercado Pago
+ * (SISTEMA-179) y MODO (SISTEMA-225).
+ */
 export type FormaDePago =
-  "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO";
+  "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO" | "MODO";
 
 /** Estado del cobro online del pedido (SISTEMA-179), aparte del estado del pedido. */
 export type EstadoDelPago =
@@ -64,7 +67,7 @@ export type PagoOnline = {
   detalle: string | null;
   /** Validación del banco (3DS) que hay que mostrar. */
   validarEn: string | null;
-  /** Página de pago de la billetera. */
+  /** Página de pago de la billetera o de MODO. */
   pagarEn: string | null;
   pagadoAt: string | null;
 };
@@ -97,7 +100,7 @@ export type BeneficioDePago = {
 };
 
 /** Formas de pago que la farmacia puede prender (SISTEMA-179). */
-export type FormaDelCatalogo = "CASH" | "TRANSFER" | "CARD" | "MERCADO_PAGO";
+export type FormaDelCatalogo = Exclude<FormaDePago, "ACCOUNT">;
 
 /** A dónde transferir (SISTEMA-179). */
 export type DatosDeTransferencia = {
@@ -854,15 +857,15 @@ export const pagarConTarjeta = (
     { method: "POST", body: JSON.stringify(datos) },
   );
 
-/** Pagar con la billetera de Mercado Pago: devuelve a dónde ir. */
-export const pagarConBilletera = (
+/** Pagar en la página de Mercado Pago o de MODO: devuelve a dónde ir. */
+export const pagarEnSuPagina = (
   slug: string,
   id: string,
   importeEsperadoMinor?: string,
 ) =>
   pedirPublico<EstadoDelCobro>(
     publico(slug, `/pedidos/${id}/pagar-billetera`),
-    "No se pudo abrir Mercado Pago.",
+    "No se pudo abrir la página de pago.",
     { method: "POST", body: JSON.stringify({ importeEsperadoMinor }) },
   );
 

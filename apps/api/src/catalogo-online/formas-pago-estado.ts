@@ -1,8 +1,10 @@
 import type { Prisma } from "@prisma/client";
 
+import { estadoDeModo } from "../cobros-online/modo-estado";
 import type { PrismaService } from "../prisma/prisma.service";
 import {
   formasDisponibles,
+  type CuentasDeCobro,
   type DatosDeTransferencia,
   type EstadoMercadoPago,
 } from "./catalogo-formas-pago";
@@ -18,6 +20,7 @@ export const COLUMNAS_DE_PAGO = {
   transferEnabled: true,
   cardEnabled: true,
   mercadoPagoEnabled: true,
+  modoEnabled: true,
 } as const;
 
 export type InterruptoresDePago = {
@@ -27,6 +30,7 @@ export type InterruptoresDePago = {
   transferEnabled: boolean;
   cardEnabled: boolean;
   mercadoPagoEnabled: boolean;
+  modoEnabled: boolean;
 };
 
 /** Las cuentas para transferir de la farmacia, en el orden que eligió. */
@@ -74,20 +78,32 @@ export async function estadoMercadoPago(
   };
 }
 
+/** Las cuentas con las que la empresa puede cobrar online. */
+export async function cuentasDeCobro(
+  db: Db,
+  organizationId: string,
+): Promise<CuentasDeCobro> {
+  const [mercadoPago, modo] = await Promise.all([
+    estadoMercadoPago(db, organizationId),
+    estadoDeModo(db, organizationId),
+  ]);
+  return { mercadoPago, modo };
+}
+
 /** Las formas de pago que hoy se pueden usar en el catálogo de la farmacia. */
 export async function formasDelCatalogo(
   db: Db,
   organizationId: string,
   interruptores: InterruptoresDePago,
 ) {
-  const [cuentas, mercadoPago] = await Promise.all([
+  const [cuentas, deCobro] = await Promise.all([
     interruptores.transferEnabled
       ? db.catalogTransferAccount.count({ where: { organizationId } })
       : Promise.resolve(0),
-    estadoMercadoPago(db, organizationId),
+    cuentasDeCobro(db, organizationId),
   ]);
   return formasDisponibles(
     { ...interruptores, cuentasDeTransferencia: cuentas },
-    mercadoPago,
+    deCobro,
   );
 }

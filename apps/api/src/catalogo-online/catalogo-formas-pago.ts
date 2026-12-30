@@ -5,7 +5,7 @@ import { archivoDelChat } from "./catalogo-chat-archivos";
 /**
  * Formas de pago del catálogo online (SISTEMA-179). Cada farmacia elige qué
  * acepta: efectivo (para farmacias con reparto propio), transferencia (con sus
- * datos), tarjeta y Mercado Pago. Todas arrancan apagadas. La cuenta corriente
+ * datos), tarjeta, Mercado Pago y MODO. Todas arrancan apagadas. La cuenta corriente
  * no se configura acá: depende de cada cliente.
  *
  * Reglas puras, sin base: las usan la configuración de la gestión, la portada
@@ -18,13 +18,15 @@ export const FORMAS_CONFIGURABLES = [
   "TRANSFER",
   "CARD",
   "MERCADO_PAGO",
+  "MODO",
 ] as const;
 export type FormaConfigurable = (typeof FORMAS_CONFIGURABLES)[number];
 
 /** Todo lo que puede elegir el cliente en el carrito. */
-export type FormaDePagoDelPedido = FormaConfigurable | "ACCOUNT";
+export const FORMAS_DEL_PEDIDO = [...FORMAS_CONFIGURABLES, "ACCOUNT"] as const;
+export type FormaDePagoDelPedido = (typeof FORMAS_DEL_PEDIDO)[number];
 
-/** Quién cobra con tarjeta. Hoy sólo Mercado Pago; Payway, MODO o Nave, después. */
+/** Quién cobra con tarjeta. Hoy sólo Mercado Pago; Payway, después. */
 export const PROVEEDORES_DE_TARJETA = ["MERCADO_PAGO"] as const;
 export type ProveedorDeTarjeta = (typeof PROVEEDORES_DE_TARJETA)[number];
 
@@ -48,6 +50,7 @@ export type AjustesDePago = {
   transferEnabled: boolean;
   cardEnabled: boolean;
   mercadoPagoEnabled: boolean;
+  modoEnabled: boolean;
   /** Cuántas cuentas para transferir tiene cargadas (todas válidas). */
   cuentasDeTransferencia: number;
 };
@@ -93,6 +96,16 @@ export type EstadoMercadoPago = {
   conClavePublica: boolean;
   /** La cuenta está habilitada para el catálogo (aparte del QR). */
   enCatalogo: boolean;
+};
+
+/** Las cuentas de la empresa con las que se cobra online. */
+export type CuentasDeCobro = {
+  mercadoPago: EstadoMercadoPago;
+  /**
+   * La de MODO (SISTEMA-225): si la plataforma la habilitó para la empresa y
+   * qué falta para cobrar (null si ya se puede).
+   */
+  modo: { habilitado: boolean; motivo: string | null };
 };
 
 const PESOS_CBU_BLOQUE_1 = [7, 1, 3, 9, 7, 1, 3];
@@ -231,7 +244,7 @@ export function cuentasNuevas(
 export function motivoNoDisponible(
   forma: FormaConfigurable,
   ajustes: AjustesDePago,
-  mercadoPago: EstadoMercadoPago,
+  { mercadoPago, modo }: CuentasDeCobro,
   listo = COBRO_ONLINE_LISTO,
 ): string | null {
   switch (forma) {
@@ -248,36 +261,36 @@ export function motivoNoDisponible(
       if (!mercadoPago.habilitado)
         return "Mercado Pago no está habilitado para la empresa.";
       if (!mercadoPago.conectada)
-        return "Conectá la cuenta de Mercado Pago en Organización → Mercado Pago.";
+        return "Conectá la cuenta de Mercado Pago en Organización → Medios de cobro.";
       if (forma === "CARD" && !mercadoPago.conClavePublica)
         return "Volvé a conectar la cuenta de Mercado Pago para cobrar con tarjeta.";
       if (!mercadoPago.enCatalogo)
-        return "Habilitá la cuenta para la tienda en Organización → Mercado Pago.";
+        return "Habilitá la cuenta para la tienda en Organización → Medios de cobro.";
       return null;
     }
+    case "MODO":
+      return modo.motivo;
   }
 }
 
-const PRENDIDA: Record<
-  FormaConfigurable,
-  "cashEnabled" | "transferEnabled" | "cardEnabled" | "mercadoPagoEnabled"
-> = {
+export const PRENDIDA = {
   CASH: "cashEnabled",
   TRANSFER: "transferEnabled",
   CARD: "cardEnabled",
   MERCADO_PAGO: "mercadoPagoEnabled",
-};
+  MODO: "modoEnabled",
+} as const satisfies Record<FormaConfigurable, keyof AjustesDePago>;
 
 /** Las formas que la farmacia prendió y que de verdad se pueden usar hoy. */
 export function formasDisponibles(
   ajustes: AjustesDePago,
-  mercadoPago: EstadoMercadoPago,
+  cuentas: CuentasDeCobro,
   listo = COBRO_ONLINE_LISTO,
 ): FormaConfigurable[] {
   return FORMAS_CONFIGURABLES.filter(
     (forma) =>
       ajustes[PRENDIDA[forma]] &&
-      motivoNoDisponible(forma, ajustes, mercadoPago, listo) === null,
+      motivoNoDisponible(forma, ajustes, cuentas, listo) === null,
   );
 }
 
@@ -374,6 +387,7 @@ export const NOMBRE_DE_FORMA: Record<FormaDePagoDelPedido, string> = {
   TRANSFER: "transferencia",
   CARD: "tarjeta",
   MERCADO_PAGO: "Mercado Pago",
+  MODO: "MODO",
   ACCOUNT: "cuenta corriente",
 };
 

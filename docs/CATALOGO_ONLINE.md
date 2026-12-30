@@ -713,7 +713,7 @@ farmacia después edita sus cuentas:
 
 Tarjeta (formulario seguro de Mercado Pago dentro del catálogo) y Mercado Pago (pagar
 con la cuenta) se cobran online con la cuenta conectada de la empresa, habilitada para el
-catálogo en Organización → Mercado Pago. Se pagan al enviar el pedido (o, con algo bajo
+catálogo en Organización → Medios de cobro. Se pagan al enviar el pedido (o, con algo bajo
 receta o sin stock, cuando el local lo confirma); si el local lo rechaza o el cliente lo
 cancela, la plata vuelve sola. Cuotas, convenios y el detalle por proveedor: ver
 `PAGOS_ONLINE.md` (SISTEMA-179, etapa 2).

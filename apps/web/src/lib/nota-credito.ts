@@ -63,14 +63,53 @@ export function renglonesPedido(
   });
 }
 
-export const METODOS_DEVOLUCION = [
+const METODOS_DEVOLUCION = [
   { value: "CASH", label: "Efectivo" },
   { value: "CARD", label: "Tarjeta" },
   { value: "TRANSFER", label: "Transferencia" },
   { value: "MERCADO_PAGO", label: "Mercado Pago" },
 ] as const;
 
-export function metodoDevolucion(method: NotaCredito["refundMethod"]) {
+/** Quién cobró online y puede devolver solo la plata, o null (SISTEMA-225). */
+export function vuelvePor(
+  datos: Pick<NotasCreditoVenta, "vuelvePor" | "mercadoPagoMinor">,
+): NonNullable<NotasCreditoVenta["vuelvePor"]> | null {
+  if (datos.vuelvePor !== undefined) return datos.vuelvePor;
+  // Una API anterior sólo informa Mercado Pago.
+  return BigInt(datos.mercadoPagoMinor ?? "0") > 0n
+    ? {
+        proveedor: "MERCADO_PAGO",
+        nombre: "Mercado Pago",
+        disponibleMinor: datos.mercadoPagoMinor!,
+      }
+    : null;
+}
+
+/** En qué se puede devolver la plata de esta venta. */
+export function opcionesDeDevolucion(
+  datos: Pick<
+    NotasCreditoVenta,
+    "vuelvePor" | "mercadoPagoMinor" | "tieneCliente"
+  >,
+): { value: string; label: string }[] {
+  const cobro = vuelvePor(datos);
+  return [
+    ...METODOS_DEVOLUCION.filter(({ value }) => value !== "MERCADO_PAGO"),
+    // Por donde se cobró, sólo si queda algo para devolver.
+    ...(cobro ? [{ value: cobro.proveedor, label: cobro.nombre }] : []),
+    // Sólo con un cliente registrado en la venta.
+    ...(datos.tieneCliente
+      ? [{ value: "SALDO_A_FAVOR", label: "Saldo a favor" }]
+      : []),
+  ];
+}
+
+/** Cómo volvió la plata: quien la cobró online o el medio elegido. */
+export function metodoDevolucion(
+  nota: Pick<NotaCredito, "refundMethod" | "devueltoPor">,
+) {
+  if (nota.devueltoPor) return nota.devueltoPor;
+  const method = nota.refundMethod;
   return (
     METODOS_DEVOLUCION.find((metodo) => metodo.value === method)?.label ??
     "Sin devolución en plata"
@@ -185,9 +224,7 @@ export function estadoNota(nota: NotaCredito): {
 /** Cómo se devolvió: plata, cuenta corriente o las dos. */
 export function resumenDevolucion(nota: NotaCredito) {
   const partes = [
-    ...(BigInt(nota.refundMinor) > 0n
-      ? [metodoDevolucion(nota.refundMethod)]
-      : []),
+    ...(BigInt(nota.refundMinor) > 0n ? [metodoDevolucion(nota)] : []),
     ...(BigInt(nota.accountMinor) > 0n ? ["Cuenta corriente"] : []),
   ];
   return partes.join(" + ") || "—";

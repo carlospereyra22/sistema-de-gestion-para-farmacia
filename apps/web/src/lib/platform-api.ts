@@ -174,6 +174,9 @@ export type PlatformOrganizationDetail = {
   /** IA del asistente de la gestión (SISTEMA-135). */
   iaGestionEnabled?: boolean;
   mercadoPagoEnabled?: boolean;
+  /** Cuentas de MODO y de Payway (SISTEMA-225). */
+  modoEnabled?: boolean;
+  paywayEnabled?: boolean;
   /** Colores de la farmacia (SISTEMA-124); null = los de siempre. */
   paleta?: unknown;
   billing: PlatformBilling;
@@ -510,6 +513,8 @@ export const updatePlatformModules = (
     iaCatalogoEnabled?: boolean;
     iaGestionEnabled?: boolean;
     mercadoPagoEnabled?: boolean;
+    modoEnabled?: boolean;
+    paywayEnabled?: boolean;
   },
 ) =>
   platformRequest<{
@@ -520,6 +525,8 @@ export const updatePlatformModules = (
     iaCatalogoEnabled: boolean;
     iaGestionEnabled: boolean;
     mercadoPagoEnabled: boolean;
+    modoEnabled: boolean;
+    paywayEnabled: boolean;
   }>(token, `/organizations/${organizationId}/modules`, input, "PATCH");
 
 /** Guarda la paleta de la farmacia (SISTEMA-124); null vuelve a los colores de siempre. */

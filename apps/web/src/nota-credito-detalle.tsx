@@ -227,7 +227,7 @@ export function DetalleDeNota({
           }
         >
           {enPlata
-            ? `${pesos(nota.refundMinor)} · ${metodoDevolucion(nota.refundMethod)}`
+            ? `${pesos(nota.refundMinor)} · ${metodoDevolucion(nota)}`
             : pesos(nota.accountMinor)}
         </Dato>
         <Dato

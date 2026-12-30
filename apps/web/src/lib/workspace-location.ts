@@ -34,8 +34,22 @@ export type OrganizationTab =
   | "tickets"
   | "fiscal"
   | "mercadopago"
+  | "modo"
+  | "payway"
   | "stock"
   | "redondeo";
+
+/** Pestañas de Organización con dirección propia («general» no la lleva). */
+const PESTANAS_DE_ORGANIZACION: readonly (string | null | undefined)[] = [
+  "branches",
+  "tickets",
+  "fiscal",
+  "mercadopago",
+  "modo",
+  "payway",
+  "stock",
+  "redondeo",
+] satisfies OrganizationTab[];
 
 export function readWorkspaceLocation(params: URLSearchParams) {
   const page = params.get("pagina");
@@ -49,12 +63,7 @@ export function readWorkspaceLocation(params: URLSearchParams) {
       ? tab
       : "users") as AdministrationTab,
     organizationTab: (view === "Organización" &&
-    (tab === "branches" ||
-      tab === "tickets" ||
-      tab === "fiscal" ||
-      tab === "mercadopago" ||
-      tab === "stock" ||
-      tab === "redondeo")
+    PESTANAS_DE_ORGANIZACION.includes(tab)
       ? tab
       : "general") as OrganizationTab,
     salesScreen: (view === "Ventas" && tab === "history"
@@ -95,15 +104,10 @@ export function workspaceLocation(
   // Los filtros de Reportes no se arrastran a otras pantallas.
   for (const key of reportSearchKeys) next.delete(key);
   if (
-    (view === "Administración" && tab === "roles") ||
-    (view === "Organización" &&
-      (tab === "branches" ||
-        tab === "tickets" ||
-        tab === "fiscal" ||
-        tab === "mercadopago" ||
-        tab === "stock" ||
-        tab === "redondeo")) ||
-    (view === "Ventas" && tab === "history")
+    tab &&
+    ((view === "Administración" && tab === "roles") ||
+      (view === "Organización" && PESTANAS_DE_ORGANIZACION.includes(tab)) ||
+      (view === "Ventas" && tab === "history"))
   )
     next.set("seccion", tab);
   return next;

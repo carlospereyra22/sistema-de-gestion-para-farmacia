@@ -71,13 +71,13 @@ export class ProveedorMercadoPago implements ProveedorDeCobros {
     const motivo = !organizacion?.mercadoPagoEnabled
       ? "Mercado Pago no está habilitado para la empresa."
       : !conexion || conexion.estado === "DESCONECTADA"
-        ? "Conectá la cuenta de Mercado Pago en Organización → Mercado Pago."
+        ? "Conectá la cuenta de Mercado Pago en Organización → Medios de cobro."
         : conexion.estado === "REVINCULAR"
           ? "Mercado Pago pide volver a conectar la cuenta."
           : !conexion.publicKey
             ? "Volvé a conectar la cuenta de Mercado Pago para que envíe la clave pública."
             : !conexion.catalogEnabled
-              ? "Habilitá la cuenta para la tienda en Organización → Mercado Pago."
+              ? "Habilitá la cuenta para la tienda en Organización → Medios de cobro."
               : null;
     return {
       proveedor: this.nombre,
@@ -91,7 +91,7 @@ export class ProveedorMercadoPago implements ProveedorDeCobros {
       motivo,
       capacidades: {
         tarjeta: true,
-        billetera: true,
+        paginaPropia: true,
         validacionDelBanco: true,
         consultaDeCuotas: true,
         devolucionParcial: true,
@@ -171,7 +171,7 @@ export class ProveedorMercadoPago implements ProveedorDeCobros {
 
   async cobrarTarjeta(
     intento: IntentoParaProveedor,
-    datos: Parameters<ProveedorDeCobros["cobrarTarjeta"]>[1],
+    datos: Parameters<NonNullable<ProveedorDeCobros["cobrarTarjeta"]>>[1],
   ): Promise<Respuesta> {
     const orden = await this.conLaCuenta(intento, (token) =>
       this.cliente.crearOrdenOnline(token, {
@@ -188,9 +188,10 @@ export class ProveedorMercadoPago implements ProveedorDeCobros {
     return this.respuestaDeOrden(intento, orden);
   }
 
-  async iniciarBilletera(
-    intento: Parameters<ProveedorDeCobros["iniciarBilletera"]>[0],
-    datos: Parameters<ProveedorDeCobros["iniciarBilletera"]>[1],
+  /** La billetera: Checkout Pro. */
+  async iniciarEnPagina(
+    intento: IntentoParaProveedor & { expiresAt: Date },
+    datos: { titulo: string; vuelta: string },
   ): Promise<Respuesta> {
     const preferencia = await this.conLaCuenta(intento, (token) =>
       this.cliente.crearPreferencia(token, {
@@ -198,7 +199,7 @@ export class ProveedorMercadoPago implements ProveedorDeCobros {
         amountMinor: intento.amountMinor,
         titulo: datos.titulo,
         vuelta: datos.vuelta,
-        avisos: datos.avisos,
+        avisos: process.env.MP_AVISOS_URL?.trim() || undefined,
         venceAt: intento.expiresAt,
       }),
     );

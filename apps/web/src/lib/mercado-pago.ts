@@ -173,13 +173,17 @@ export function faltaEnUbicacion(
 
 /** Qué pasó con una devolución, en palabras. */
 export function textoDevolucion(
-  devolucion: Pick<DevolucionMp, "estado" | "detalle">,
+  devolucion: Pick<DevolucionMp, "estado" | "detalle"> & {
+    /** Quién la devuelve: MODO, Payway… (SISTEMA-225). */
+    por?: string | null;
+  },
 ) {
+  const quien = devolucion.por ?? "Mercado Pago";
   if (devolucion.estado === "HECHA")
-    return "La plata se devolvió por Mercado Pago.";
+    return `La plata se devolvió por ${quien}.`;
   if (devolucion.estado === "PENDIENTE")
-    return "Mercado Pago todavía no confirmó la devolución. Se reintenta sola.";
-  return `Mercado Pago no aceptó la devolución${devolucion.detalle ? `: ${devolucion.detalle}` : "."}`;
+    return `${quien} todavía no confirmó la devolución. Se reintenta sola.`;
+  return `${quien} no aceptó la devolución${devolucion.detalle ? `: ${devolucion.detalle}` : "."}`;
 }
 
 export type PasoMp = {

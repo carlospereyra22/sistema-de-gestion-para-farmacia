@@ -680,7 +680,7 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "asistente con ia",
     ],
     texto: [
-      "Organización (menú lateral), por pestañas: «Datos generales», «Facturación», «Mercado Pago», «Sucursales», «Tickets y comprobantes», «Stock mínimo» y «Redondeo».",
+      "Organización (menú lateral), por pestañas: «Datos generales», «Facturación», «Medios de cobro» (donde se conectan Mercado Pago, MODO y Payway), «Sucursales», «Tickets y comprobantes», «Stock mínimo» y «Redondeo».",
       "Otra sucursal: en «Sucursales», «Nueva sucursal». El «Asistente con IA» se prende y se le enseñan respuestas en Datos generales.",
     ].join("\n"),
   },
@@ -694,8 +694,21 @@ export const GUIA_DEL_SISTEMA: readonly SeccionDeLaGuia[] = [
       "qr",
     ],
     texto: [
-      "Mercado Pago (si está habilitado para la empresa): Organización → «Mercado Pago» → «Conectar con Mercado Pago» con la cuenta del dueño → «Activar cobro con QR» en cada sucursal.",
+      "Mercado Pago (si está habilitado para la empresa): Organización → «Medios de cobro» → Mercado Pago → «Conectar con Mercado Pago» con la cuenta del dueño → «Activar cobro con QR» en cada sucursal.",
       "Después, en Ventas se elige «Mercado Pago» como medio de pago y el cliente escanea el QR. Para cobrar pedidos de la tienda: «Habilitar en la tienda».",
+    ].join("\n"),
+  },
+  {
+    pantalla: "MODO",
+    claves: [
+      "conectar modo",
+      "cobrar con modo",
+      "pagar con modo",
+      "apps bancarias",
+    ],
+    texto: [
+      "MODO (si está habilitado para la empresa) cobra los pedidos de la tienda online, en un pago: Organización → «Medios de cobro» → MODO → cargar el usuario, la contraseña y el código de procesador que manda MODO → prender «Cobrar en la tienda online».",
+      "Después se prende «MODO» en Tienda online → «Configuración» → «Cobros». Esas claves las pide la empresa en la página de MODO para comercios, y antes tiene que estar dada de alta en Payway, Fiserv o Getnet. En el mostrador todavía no se cobra con MODO.",
     ].join("\n"),
   },
   {

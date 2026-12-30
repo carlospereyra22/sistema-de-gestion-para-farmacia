@@ -82,6 +82,14 @@ const FUNCIONES = [
     falta: "Crear la aplicación en Mercado Pago: docs/MERCADO_PAGO.md.",
   },
   {
+    id: "modo-y-payway",
+    nombre: "Cobrar en la tienda con MODO y Payway",
+    necesita: [],
+    opcional: ["COBROS_ONLINE_REALES"],
+    falta:
+      "Poner COBROS_ONLINE_REALES=on en el servidor de producción: docs/PAGOS_ONLINE.md.",
+  },
+  {
     id: "sitio-del-catalogo",
     nombre: "Links del catálogo (correos y vuelta del pago)",
     necesita: ["CATALOGO_ORIGIN"],
@@ -252,6 +260,20 @@ const COMPROBAR = {
       return falla("la dirección de vuelta no es la de este ambiente");
     const r = await pedir("https://api.mercadopago.com/sites");
     return r.status === 200 ? bien("") : falla("Mercado Pago no responde");
+  },
+  // Las cuentas las conecta cada empresa: acá sólo se mira que el servidor
+  // acepte las que corresponden, reales en producción y de prueba en test.
+  "modo-y-payway": async ({ entorno, ambiente, pedir }) => {
+    const reales = entorno.COBROS_ONLINE_REALES?.trim() === "on";
+    if (ambiente === "test" && reales)
+      return falla("TEST está aceptando cuentas reales");
+    if (ambiente === "produccion" && !reales)
+      return falta("sólo acepta cuentas de prueba");
+    const r = await pedir(
+      `https://merchants.${reales ? "" : "preprod."}playdigital.com.ar/v2/payment-requests/.well-known/jwks.json`,
+    ).catch(() => ({ status: 0 }));
+    // Que MODO esté caído no frena una publicación.
+    return bien(r.status === 200 ? "" : "sin comprobar: MODO no contestó");
   },
   "sitio-del-catalogo": async ({ entorno, ambiente }) =>
     entorno.CATALOGO_ORIGIN.replace(/\/+$/, "") === SITIOS[ambiente].catalogo

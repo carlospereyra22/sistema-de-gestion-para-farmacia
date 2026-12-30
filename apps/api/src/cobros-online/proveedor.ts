@@ -1,21 +1,19 @@
-import type { TarjetaParaMp } from "../mercado-pago/mercado-pago-cliente";
-import type { ItemParaMp, PagadorParaMp } from "../mercado-pago/reglas";
 import type { DatosDelPago, EstadoIntento, MarcaVerificada } from "./reglas";
 
 /**
  * Lo que tiene que saber hacer un proveedor de cobros online del catálogo
- * (SISTEMA-179). Hoy lo implementa Mercado Pago; Payway, MODO, Getnet o Nave
- * se suman con otro adaptador sin tocar el carrito ni los pedidos. Cada uno
- * declara qué puede hacer de verdad: lo que no puede, no se ofrece.
+ * (SISTEMA-179). Hoy lo implementan Mercado Pago y MODO (SISTEMA-225); Payway,
+ * Getnet o Nave se suman con otro adaptador sin tocar el carrito ni los
+ * pedidos. Cada uno declara qué puede hacer de verdad: lo que no, no se ofrece.
  */
-export const PROVEEDORES = ["MERCADO_PAGO", "PAYWAY"] as const;
+export const PROVEEDORES = ["MERCADO_PAGO", "PAYWAY", "MODO"] as const;
 export type Proveedor = (typeof PROVEEDORES)[number];
 
 export type Capacidades = {
   /** Formulario de tarjeta dentro del catálogo (token del proveedor). */
   tarjeta: boolean;
-  /** Pago con la billetera del proveedor (sale a su página y vuelve). */
-  billetera: boolean;
+  /** Se paga en la página del proveedor: el cliente sale de la tienda y vuelve. */
+  paginaPropia: boolean;
   /** El banco puede pedir validar la tarjeta (3DS) dentro del catálogo. */
   validacionDelBanco: boolean;
   /** Se pueden consultar las cuotas vigentes de la cuenta. */
@@ -40,12 +38,34 @@ export type EstadoDelProveedor = {
 /** Datos que necesita el formulario del navegador (nunca un secreto). */
 export type ConfigPublica = { proveedor: Proveedor; clavePublica: string };
 
+/** Lo que manda el formulario de tarjeta (sin número ni código: sólo el token). */
+export type TarjetaTokenizada = {
+  token: string;
+  metodo: string;
+  tipo: string;
+  cuotas: number;
+};
+
+/** Quién paga, para que el proveedor lo reconozca (SISTEMA-182). */
+export type PagadorDelCobro = {
+  nombre?: string | null;
+  documento?: { tipo: string; numero: string } | null;
+};
+
+export type ItemDelCobro = {
+  titulo: string;
+  cantidad: number;
+  totalMinor: bigint;
+};
+
 /** Lo que el proveedor dijo de un intento. */
 export type Respuesta = DatosDelPago & {
   /** Null = no cambió (por ejemplo, un rechazo en la billetera, que se puede reintentar). */
   estado: EstadoIntento | null;
   externalOrderId?: string;
   checkoutUrl?: string;
+  /** Hasta cuándo se puede pagar en su página, si lo decide el proveedor. */
+  venceAt?: Date;
   detalle?: string;
   /** La operación pagada es de este intento: referencia, importe, moneda y cuenta. */
   coincide: boolean;
@@ -81,21 +101,23 @@ export class ProveedorError extends Error {
 export interface ProveedorDeCobros {
   readonly nombre: Proveedor;
   estado(organizationId: string): Promise<EstadoDelProveedor>;
-  configPublica(organizationId: string): Promise<ConfigPublica | null>;
-  cobrarTarjeta(
+  /** Sólo los que tienen formulario de tarjeta dentro de la tienda. */
+  configPublica?(organizationId: string): Promise<ConfigPublica | null>;
+  cobrarTarjeta?(
     intento: IntentoParaProveedor,
     datos: {
-      tarjeta: TarjetaParaMp;
+      tarjeta: TarjetaTokenizada;
       email: string;
       descripcion: string;
       /** Nombre y documento, y lo que se compra (SISTEMA-182): ayudan a aprobar. */
-      pagador?: PagadorParaMp;
-      items?: ItemParaMp[];
+      pagador?: PagadorDelCobro;
+      items?: ItemDelCobro[];
     },
   ): Promise<Respuesta>;
-  iniciarBilletera(
+  /** Abre el pago en la página del proveedor (billetera, MODO). */
+  iniciarEnPagina?(
     intento: IntentoParaProveedor & { expiresAt: Date },
-    datos: { titulo: string; vuelta: string; avisos?: string },
+    datos: { titulo: string; vuelta: string },
   ): Promise<Respuesta>;
   /** Estado real. Null si no hay nada que mirar todavía. */
   consultar(intento: IntentoParaProveedor): Promise<Respuesta | null>;
@@ -105,8 +127,10 @@ export interface ProveedorDeCobros {
       id: string;
       amountMinor: bigint;
       intentos: number;
+      /** Ids e importes de las que ya se hicieron, para no confundirlas. */
       conocidas: string[];
+      hechas: bigint[];
     },
   ): Promise<ResultadoDevolucion>;
-  verificarCuotas(organizationId: string): Promise<MarcaVerificada[]>;
+  verificarCuotas?(organizationId: string): Promise<MarcaVerificada[]>;
 }

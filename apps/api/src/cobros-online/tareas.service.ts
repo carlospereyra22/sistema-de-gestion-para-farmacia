@@ -40,6 +40,7 @@ export class CobrosOnlineTareasService
   async vuelta() {
     const pasos: [string, () => Promise<number>][] = [
       ["conciliar cobros online", () => this.cobros.conciliar()],
+      ["repasar pagos vencidos", () => this.cobros.repasarVencidos()],
       ["vencer pedidos sin pagar", () => this.cobros.vencerPedidos()],
       [
         "procesar devoluciones online",

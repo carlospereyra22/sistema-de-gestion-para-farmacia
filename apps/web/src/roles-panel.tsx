@@ -72,6 +72,8 @@ const NOMBRES_DE_MODULOS: [
   ["points", "Puntos de clientes"],
   ["juegos", "Juegos"],
   ["mercadoPago", "Mercado Pago"],
+  ["modo", "MODO"],
+  ["payway", "Payway"],
   ["iaGestion", "Asistente con IA"],
 ];
 

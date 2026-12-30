@@ -33,7 +33,14 @@ type PermissionOption = { code: string; label: string };
 
 /** Módulos que la plataforma prende por farmacia (SISTEMA-152). */
 export type ModuloDeFarmacia =
-  "catalog" | "preventa" | "points" | "juegos" | "mercadoPago" | "iaGestion";
+  | "catalog"
+  | "preventa"
+  | "points"
+  | "juegos"
+  | "mercadoPago"
+  | "modo"
+  | "payway"
+  | "iaGestion";
 export type ModulosDeLaFarmacia = Partial<Record<ModuloDeFarmacia, boolean>>;
 
 type PermissionModule = {
@@ -41,8 +48,8 @@ type PermissionModule = {
   icon: ComponentType<{ className?: string; size?: number }>;
   permissions: readonly PermissionOption[];
   description?: string;
-  /** Sólo aparece si la farmacia tiene este módulo. */
-  modulo?: ModuloDeFarmacia;
+  /** Sólo aparece si la farmacia tiene este módulo (o alguno de estos). */
+  modulo?: ModuloDeFarmacia | readonly ModuloDeFarmacia[];
 };
 
 /**
@@ -179,14 +186,15 @@ const permissionModules: readonly PermissionModule[] = [
     ],
   },
   {
-    title: "Mercado Pago",
+    title: "Medios de cobro",
     icon: QrCode,
-    modulo: "mercadoPago",
+    modulo: ["mercadoPago", "modo", "payway"],
+    description: "Las cuentas de Mercado Pago, MODO y Payway de la empresa.",
     permissions: [
-      { code: "SALE_MANAGE", label: "Cobrar con QR" },
+      { code: "SALE_MANAGE", label: "Cobrar con QR de Mercado Pago" },
       {
         code: "MERCADO_PAGO_MANAGE",
-        label: "Conectar la cuenta de la empresa",
+        label: "Conectar las cuentas de la empresa",
       },
     ],
   },
@@ -340,7 +348,8 @@ export function seccionesDisponibles(
 ): readonly PermissionModule[] {
   if (!modulos) return permissionModules;
   return permissionModules.filter(
-    ({ modulo }) => !modulo || modulos[modulo] === true,
+    ({ modulo }) =>
+      !modulo || [modulo].flat().some((uno) => modulos[uno] === true),
   );
 }
 

@@ -7,7 +7,9 @@ import {
   importeRenglon,
   tituloTipo,
   mercaderiaNota,
+  metodoDevolucion,
   opcionesClientes,
+  opcionesDeDevolucion,
   resumenDevolucion,
   renglonesPedido,
   ticketNotaInterna,
@@ -191,6 +193,46 @@ describe("textos del listado de notas", () => {
     expect(comprobanteNota(nota).texto).toBe("NC A · sin número");
     expect(estadoNota(nota)).toEqual({ texto: "En revisión", tono: "error" });
     expect(estadoFiscal(nota.fiscal!).texto).toBe("En revisión del encargado");
+  });
+});
+
+describe("en qué se devuelve la plata", () => {
+  const valores = (datos: Parameters<typeof opcionesDeDevolucion>[0]) =>
+    opcionesDeDevolucion(datos).map(({ value }) => value);
+
+  it("ofrece a quien cobró online sólo si queda algo para devolver", () => {
+    expect(
+      opcionesDeDevolucion({
+        tieneCliente: false,
+        vuelvePor: {
+          proveedor: "MODO",
+          nombre: "MODO",
+          disponibleMinor: "150000",
+        },
+      }),
+    ).toContainEqual({ value: "MODO", label: "MODO" });
+    expect(valores({ tieneCliente: true, vuelvePor: null })).toEqual([
+      "CASH",
+      "CARD",
+      "TRANSFER",
+      "SALDO_A_FAVOR",
+    ]);
+  });
+
+  it("con una API anterior sigue ofreciendo Mercado Pago", () => {
+    expect(valores({ tieneCliente: false, mercadoPagoMinor: "100" })).toContain(
+      "MERCADO_PAGO",
+    );
+    expect(
+      valores({ tieneCliente: false, mercadoPagoMinor: "0" }),
+    ).not.toContain("MERCADO_PAGO");
+  });
+
+  it("en el historial dice quién la devolvió", () => {
+    expect(
+      metodoDevolucion({ refundMethod: "CARD", devueltoPor: "MODO" }),
+    ).toBe("MODO");
+    expect(metodoDevolucion({ refundMethod: "CARD" })).toBe("Tarjeta");
   });
 });
 

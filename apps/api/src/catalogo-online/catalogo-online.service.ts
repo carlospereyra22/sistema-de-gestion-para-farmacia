@@ -1847,8 +1847,8 @@ export class CatalogoOnlineService {
         payments: [
           cobroOnline
             ? {
-                // En caja entra por donde está la plata: Mercado Pago (o
-                // tarjeta, con otro procesador).
+                // En caja entra por donde está la plata: Mercado Pago o, con
+                // otro procesador (MODO), tarjetas a acreditar.
                 method:
                   cobroOnline.provider === "MERCADO_PAGO"
                     ? PaymentMethod.MERCADO_PAGO
@@ -1856,7 +1856,11 @@ export class CatalogoOnlineService {
                 amountMinor: Number(cobroOnline.amountMinor),
                 catalogPaymentId: cobroOnline.id,
               }
-            : { method: metodo, amountMinor: Number(subtotal - descuento) },
+            : {
+                // MODO siempre trae su cobro: no llega acá.
+                method: metodo === "MODO" ? PaymentMethod.CARD : metodo,
+                amountMinor: Number(subtotal - descuento),
+              },
         ],
         catalogOrderId: pedido.id,
         ...(puntos ? { pointsToRedeem: puntos } : {}),

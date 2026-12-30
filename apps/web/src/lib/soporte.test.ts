@@ -38,6 +38,7 @@ describe("sesión de soporte", () => {
         pedidosUnificados: false,
         puntosHabilitados: false,
         juegosHabilitados: false,
+        cobrosHabilitados: [],
       },
       paleta: null,
     });
@@ -67,6 +68,7 @@ describe("sesión de soporte", () => {
             unifiedOrders: true,
             pointsEnabled: true,
             juegosEnabled: true,
+            modoEnabled: true,
           },
         },
       ],
@@ -77,6 +79,7 @@ describe("sesión de soporte", () => {
       pedidosUnificados: true,
       puntosHabilitados: true,
       juegosHabilitados: true,
+      cobrosHabilitados: ["MODO"],
     });
   });
 

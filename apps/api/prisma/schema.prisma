@@ -161,6 +161,11 @@ model Organization {
   /// Cobro con Mercado Pago en Ventas (SISTEMA-136): lo habilita el panel de plataforma.
   mercadoPagoEnabled Boolean @default(false)
   mercadoPagoConexion MercadoPagoConexion?
+  /// Payway y MODO en la tienda online (SISTEMA-225): los habilita el panel de
+  /// plataforma, cada uno por separado. La empresa conecta su propia cuenta.
+  paywayEnabled Boolean @default(false)
+  modoEnabled Boolean @default(false)
+  cobroConexiones CobroConexion[]
   paymentBenefits PaymentBenefit[]
   mercadoPagoAutorizaciones MercadoPagoAutorizacion[]
   pointsSettings  PointsSettings?
@@ -1297,6 +1302,10 @@ enum PaymentMethod {
   OTHER
   /// Cobro con QR verificado contra Mercado Pago (SISTEMA-136).
   MERCADO_PAGO
+  /// MODO y apps bancarias (SISTEMA-225): sólo la forma de pago de un pedido
+  /// de la tienda. Su venta se registra como CARD: la plata llega con la
+  /// liquidación del procesador, igual que la de una tarjeta.
+  MODO
 }
 
 enum CustomerAccountMovementType {
@@ -2557,6 +2566,43 @@ model MercadoPagoConexion {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 }
 
+/// Cuenta de Payway o de MODO de la empresa (SISTEMA-225), para cobrar en la
+/// tienda online. Una fila por empresa y proveedor. Las claves van cifradas con
+/// la bóveda de credenciales; nunca salen de la API.
+model CobroConexion {
+  organizationId String @db.Uuid
+  /// PAYWAY o MODO.
+  provider String @db.VarChar(20)
+  /// PRUEBA o PRODUCCION: lo decide el servidor, no quien conecta.
+  entorno String @db.VarChar(20)
+  /// Quién cobra: el Site ID de Payway o el usuario de MODO. Es la cuenta que
+  /// se anota en cada cobro; las devoluciones salen sólo de ésa.
+  cuenta String @db.VarChar(60)
+  /// Código de procesador de MODO (processor_code). Null en Payway.
+  procesador String? @db.VarChar(40)
+  /// Clave pública de Payway: la usa su página de pago y no es secreta.
+  publicKey String? @db.VarChar(120)
+  /// La clave privada de Payway o la contraseña de MODO. Null al desconectar.
+  encryptedCredentials String?
+  /// Permiso de MODO: dura 7 días y MODO limita cuántos se piden.
+  encryptedToken String?
+  tokenExpiresAt DateTime? @db.Timestamptz(6)
+  /// Reserva para pedir el permiso: dos procesos no lo piden a la vez.
+  renovandoHasta DateTime? @db.Timestamptz(6)
+  /// ACTIVA, REVINCULAR (el proveedor rechazó las claves) o DESCONECTADA.
+  estado String @default("ACTIVA") @db.VarChar(20)
+  /// Última vez que el proveedor aceptó las claves.
+  verificadaAt DateTime? @db.Timestamptz(6)
+  /// La empresa habilitó esta cuenta para cobrar en su tienda online.
+  catalogEnabled Boolean @default(false)
+  conectadaPorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@id([organizationId, provider])
+}
+
 /// Pedido de permiso a Mercado Pago en curso: un solo uso y vence a los minutos.
 model MercadoPagoAutorizacion {
   id String @id @default(uuid()) @db.Uuid
@@ -3067,6 +3113,8 @@ model CatalogSettings {
   transferEnabled Boolean @default(false)
   cardEnabled Boolean @default(false)
   mercadoPagoEnabled Boolean @default(false)
+  /// MODO y apps bancarias, con la cuenta de MODO de la empresa (SISTEMA-225).
+  modoEnabled Boolean @default(false)
   /// Quién cobra con tarjeta: hoy sólo MERCADO_PAGO (la cuenta conectada de
   /// la farmacia). Payway, MODO o Nave se suman después.
   cardProvider String @default("MERCADO_PAGO") @db.VarChar(20)
@@ -3458,7 +3506,7 @@ model CatalogPayment {
   organizationId String @db.Uuid
   branchId String @db.Uuid
   orderId String @db.Uuid
-  /// MERCADO_PAGO (después PAYWAY).
+  /// MERCADO_PAGO, MODO o PAYWAY.
   provider String @db.VarChar(20)
   /// Cuenta que cobra: las devoluciones salen sólo de ésa.
   providerAccount String @db.VarChar(60)
@@ -3488,7 +3536,7 @@ model CatalogPayment {
   externalPaymentId String? @db.VarChar(64)
   /// Validación del banco (3DS), mientras está VALIDANDO.
   challengeUrl String? @db.VarChar(1000)
-  /// Página de pago de la billetera, mientras está PENDIENTE.
+  /// Página del proveedor donde paga el cliente, mientras está PENDIENTE.
   checkoutUrl String? @db.VarChar(1000)
   detail String? @db.VarChar(300)
   expiresAt DateTime @db.Timestamptz(6)

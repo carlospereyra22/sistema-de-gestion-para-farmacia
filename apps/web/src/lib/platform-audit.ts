@@ -57,6 +57,8 @@ const modulos: Record<string, string> = {
   PLATFORM_IA_CATALOGO: "IA de la tienda",
   PLATFORM_IA_GESTION: "IA de la gestión",
   PLATFORM_MERCADO_PAGO: "Mercado Pago",
+  PLATFORM_MODO: "MODO",
+  PLATFORM_PAYWAY: "Payway",
 };
 
 export function platformActionLabel(action: string): string {

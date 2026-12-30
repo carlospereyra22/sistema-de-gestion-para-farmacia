@@ -5,6 +5,7 @@ import {
   type Rubro,
 } from "@gestion/contracts";
 import type { CurrentUserProfile } from "./api";
+import type { ProveedorDeCobros } from "./cobros-online-api";
 import type { WorkspaceView } from "./workspace-location";
 
 /**
@@ -76,7 +77,19 @@ export const modulosAparte = (membresia: Membresia | undefined) => ({
   pedidosUnificados: Boolean(membresia?.organization?.unifiedOrders),
   puntosHabilitados: Boolean(membresia?.organization?.pointsEnabled),
   juegosHabilitados: Boolean(membresia?.organization?.juegosEnabled),
+  cobrosHabilitados: cobrosHabilitados(membresia),
 });
+
+/** Con quiénes puede conectar su cuenta para cobrar (SISTEMA-225). */
+function cobrosHabilitados(
+  membresia: Membresia | undefined,
+): ProveedorDeCobros[] {
+  const empresa = membresia?.organization;
+  return [
+    ...(empresa?.modoEnabled ? (["MODO"] as const) : []),
+    ...(empresa?.paywayEnabled ? (["PAYWAY"] as const) : []),
+  ];
+}
 
 /** Permisos que no tienen sentido con su módulo apagado. */
 const PERMISOS_DEL_MODULO: Partial<Record<ModuloDeGestion, readonly string[]>> =

@@ -13,6 +13,8 @@ import { AuditService } from "../audit/audit.service";
 import { SALDO_A_FAVOR } from "../accounts/item-allocations";
 import { lockCashSession } from "../cash/lock-cash-session";
 import { reopenForHistoricStock } from "../catalog/branch-product-lifecycle";
+import { cobroOnlineDeVenta } from "../cobros-online/cobro-en-pedido";
+import { nombreDelProcesador } from "../cobros-online/reglas";
 import { obj, list, str } from "../fiscal/arca-soap";
 import { EmisionFiscalService } from "../fiscal/emision-fiscal.service";
 import {
@@ -39,17 +41,39 @@ import {
 } from "./nota-credito";
 import { SalesService } from "./sales.service";
 
+/**
+ * Cómo se devuelve lo que no baja de la deuda de esta venta. MERCADO_PAGO, MODO
+ * y PAYWAY: vuelve por donde se cobró, sin que nadie pase la tarjeta.
+ * SALDO_A_FAVOR: queda en la cuenta corriente del cliente (baja lo que debe y,
+ * si sobra, se descuenta de su próxima compra a cuenta).
+ */
+export const DEVOLUCIONES_DE_NOTA = [
+  "CASH",
+  "CARD",
+  "TRANSFER",
+  "MERCADO_PAGO",
+  "MODO",
+  "PAYWAY",
+  "SALDO_A_FAVOR",
+] as const;
+export type DevolucionDeNota = (typeof DEVOLUCIONES_DE_NOTA)[number];
+
+/** Las que hace sola quien cobró, y con qué medio quedan en la caja. */
+const VUELVE_POR_QUIEN_COBRO = {
+  MERCADO_PAGO: "MERCADO_PAGO",
+  MODO: "CARD",
+  PAYWAY: "CARD",
+} as const;
+const vuelveSola = (
+  metodo: DevolucionDeNota | undefined,
+): metodo is keyof typeof VUELVE_POR_QUIEN_COBRO =>
+  metodo !== undefined && metodo in VUELVE_POR_QUIEN_COBRO;
+
 export type NotaCreditoInput = {
   requestId: string;
   reason: string;
   items: PedidoNota[];
-  /**
-   * Cómo se devuelve lo que no baja de la deuda de esta venta. SALDO_A_FAVOR:
-   * queda en la cuenta corriente del cliente (baja lo que debe y, si sobra,
-   * se descuenta de su próxima compra a cuenta).
-   */
-  refundMethod?:
-    "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "SALDO_A_FAVOR";
+  refundMethod?: DevolucionDeNota;
   cashSessionId?: string;
   /** Factura real: confirma que se emite un comprobante productivo. */
   confirmProduction?: boolean;
@@ -179,7 +203,7 @@ export class NotasCreditoService {
       include: { items: { orderBy: { createdAt: "asc" } }, payments: true },
     });
     if (!sale) throw new NotFoundException("No encontramos esa venta.");
-    const [{ tipo, motivo }, devuelto, nombre, notas, cobroMp] =
+    const [{ tipo, motivo }, devuelto, nombre, notas, cobroMp, cobroOnline] =
       await Promise.all([
         this.tipo(this.prisma, org, sale),
         this.devuelto(this.prisma, org, saleId),
@@ -193,11 +217,21 @@ export class NotasCreditoService {
           where: { saleId },
           include: { devoluciones: true },
         }),
+        cobroOnlineDeVenta(this.prisma, org, saleId),
       ]);
     const efectivo = sale.payments.some((p) => p.method === "CASH");
-    const mercadoPagoMinor = cobroMp
-      ? disponibleParaDevolver(cobroMp.amountMinor, cobroMp.devoluciones)
-      : 0n;
+    // Con QR en el mostrador o pagado online en la tienda: nunca los dos.
+    const vuelve = cobroMp
+      ? {
+          proveedor: "MERCADO_PAGO",
+          nombre: "Mercado Pago",
+          disponibleMinor: disponibleParaDevolver(
+            cobroMp.amountMinor,
+            cobroMp.devoluciones,
+          ),
+        }
+      : cobroOnline;
+    const vuelveMinor = vuelve?.disponibleMinor ?? 0n;
     return {
       tipo,
       motivo: motivo ?? null,
@@ -207,13 +241,23 @@ export class NotasCreditoService {
         sale.customerId && sale.payments.some((p) => p.method === "ACCOUNT"),
       ),
       /** Lo que todavía se puede devolver por Mercado Pago (SISTEMA-136). */
-      mercadoPagoMinor: mercadoPagoMinor.toString(),
-      metodoSugerido: mercadoPagoMinor
-        ? "MERCADO_PAGO"
-        : efectivo
-          ? "CASH"
-          : (sale.payments.find((p) => ["CARD", "TRANSFER"].includes(p.method))
-              ?.method ?? "CASH"),
+      mercadoPagoMinor: (vuelve?.proveedor === "MERCADO_PAGO"
+        ? vuelveMinor
+        : 0n
+      ).toString(),
+      /** Quién cobró y cuánto puede devolver todavía (SISTEMA-225). */
+      vuelvePor:
+        vuelve && vuelveMinor > 0n
+          ? { ...vuelve, disponibleMinor: vuelveMinor.toString() }
+          : null,
+      metodoSugerido:
+        vuelve && vuelveMinor > 0n
+          ? vuelve.proveedor
+          : efectivo
+            ? "CASH"
+            : (sale.payments.find((p) =>
+                ["CARD", "TRANSFER"].includes(p.method),
+              )?.method ?? "CASH"),
       items: sale.items.map((item) => ({
         id: item.id,
         name: nombre(item),
@@ -306,10 +350,17 @@ export class NotasCreditoService {
     }>[],
   ) {
     const ids = notas.map((nota) => nota.id);
-    const [comprobantes, nombre] = await Promise.all([
+    const [comprobantes, porOnline, nombre] = await Promise.all([
       // Los dos ambientes: cada nota muestra el comprobante que tenga.
       this.prisma.fiscalDocument.findMany({
         where: { organizationId: org, customerReturnId: { in: ids } },
+      }),
+      this.prisma.catalogPaymentRefund.findMany({
+        where: { organizationId: org, customerReturnId: { in: ids } },
+        select: {
+          customerReturnId: true,
+          payment: { select: { provider: true } },
+        },
       }),
       this.nombres(
         this.prisma,
@@ -331,6 +382,11 @@ export class NotasCreditoService {
         accountMinor: String(nota.accountMinor ?? 0n),
         refundMinor: String(nota.refundMinor ?? 0n),
         refundMethod: nota.refundMethod,
+        /** Si la devolvió quien la cobró online: MODO, Mercado Pago… */
+        devueltoPor: nombreDelProcesador(
+          porOnline.find((d) => d.customerReturnId === nota.id)?.payment
+            .provider,
+        ),
         items: nota.items.map((linea) => ({
           saleItemId: linea.saleItemId,
           name: nombre(linea.saleItem),
@@ -376,6 +432,7 @@ export class NotasCreditoService {
             notaId: repetida.id,
             fiscalId: null,
             devolucionId: undefined,
+            devueltoPor: null,
           };
         }
         const sale = await tx.sale.findFirst({
@@ -427,9 +484,24 @@ export class NotasCreditoService {
           input.refundMethod === "SALDO_A_FAVOR" ? reparto.refundMinor : 0n;
         const aCuenta = reparto.accountMinor + saldoAFavor;
         const enPlata = reparto.refundMinor - saldoAFavor;
+        // Por quien cobró: tiene que ser el mismo, no el que se elija.
+        const porQuienCobro = vuelveSola(input.refundMethod)
+          ? input.refundMethod
+          : null;
+        if (enPlata > 0n && porQuienCobro && porQuienCobro !== "MERCADO_PAGO") {
+          const cobro = await cobroOnlineDeVenta(tx, org, saleId);
+          if (cobro?.proveedor !== porQuienCobro)
+            throw new BadRequestException(
+              `Esta venta no se cobró con ${nombreDelProcesador(porQuienCobro)}: elegí otra forma de devolver la plata.`,
+            );
+        }
         const metodo =
-          enPlata > 0n && input.refundMethod !== "SALDO_A_FAVOR"
-            ? input.refundMethod!
+          enPlata > 0n &&
+          input.refundMethod &&
+          input.refundMethod !== "SALDO_A_FAVOR"
+            ? vuelveSola(input.refundMethod)
+              ? VUELVE_POR_QUIEN_COBRO[input.refundMethod]
+              : input.refundMethod
             : null;
         let cashSessionId: string | null = null;
         if (metodo === "CASH") {
@@ -483,7 +555,7 @@ export class NotasCreditoService {
         });
         const numero = nota.id.slice(0, 8).toUpperCase();
         const devolucionId =
-          metodo === "MERCADO_PAGO"
+          metodo && porQuienCobro
             ? await anotarDevolucion(tx, {
                 organizationId: org,
                 branchId: branch,
@@ -675,12 +747,18 @@ export class NotasCreditoService {
             })),
           },
         });
-        return { notaId: nota.id, fiscalId, devolucionId };
+        return {
+          notaId: nota.id,
+          fiscalId,
+          devolucionId,
+          devueltoPor: nombreDelProcesador(porQuienCobro),
+        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
-    // La plata por Mercado Pago también va afuera: si no contesta, queda
-    // pendiente y la reintenta el worker.
+    // La plata que vuelve por quien la cobró también va afuera: si no contesta,
+    // queda pendiente y la reintenta el worker, que además es quien devuelve lo
+    // cobrado online.
     const devolucion = resultado.devolucionId
       ? await this.mercadoPago?.procesarSinFallar(resultado.devolucionId)
       : undefined;
@@ -696,6 +774,7 @@ export class NotasCreditoService {
       ...(resultado.devolucionId
         ? {
             devolucionMercadoPago: {
+              por: resultado.devueltoPor,
               estado: devolucion?.estado ?? "PENDIENTE",
               detalle: devolucion?.detalle ?? null,
             },

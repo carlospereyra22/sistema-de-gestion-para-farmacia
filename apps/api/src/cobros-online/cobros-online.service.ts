@@ -9,8 +9,6 @@ import {
 import { Prisma, type CatalogPayment } from "@prisma/client";
 
 import { AuditService } from "../audit/audit.service";
-import type { TarjetaParaMp } from "../mercado-pago/mercado-pago-cliente";
-import type { ItemParaMp, PagadorParaMp } from "../mercado-pago/reglas";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   beneficiosDeLaCompra,
@@ -21,25 +19,36 @@ import {
 } from "./beneficios";
 import { anotarDevolucionOnline } from "./cobro-en-pedido";
 import { ProveedorMercadoPago } from "./proveedor-mercado-pago";
+import { ProveedorModo } from "./proveedor-modo";
 import { MercadoPagoLiquidacionesService } from "../mercado-pago/liquidaciones.service";
 import {
   ProveedorError,
   type EstadoDelProveedor,
   type IntentoParaProveedor,
+  type ItemDelCobro,
+  type PagadorDelCobro,
   type Proveedor,
   type ProveedorDeCobros,
   type Respuesta,
+  type TarjetaTokenizada,
 } from "./proveedor";
 import {
   esFormaOnline,
+  HORAS_DE_PAGO_TARDIO,
   INTENTO_ABIERTO,
   INTENTO_VIVO,
   MINUTOS_DEL_INTENTO,
+  MINUTOS_ENTRE_REPASOS,
   motivoParaElCliente,
+  NOMBRE_DE_PROCESADOR,
+  SEGUNDOS_PARA_ABRIR,
   sinInteres,
+  TIPO_DE_INTENTO,
   venceElPago,
   type EstadoIntento,
   type EstadoPagoPedido,
+  type FormaEnPagina,
+  type FormaOnline,
 } from "./reglas";
 
 type Tx = Prisma.TransactionClient;
@@ -49,6 +58,16 @@ const esperaDeDevolucionMs = (intentos: number) =>
 
 /** Un intento abierto que nadie resolvió en un día: lo mira una persona. */
 const HORAS_PARA_REVISAR = 24;
+
+const nombreDe = (proveedor: string) =>
+  NOMBRE_DE_PROCESADOR[proveedor] ?? "El procesador de pagos";
+
+/** Lo que lee el cliente si el pedido no lleva esa forma de pago. */
+const NO_SE_PAGA_ASI: Record<FormaOnline, string> = {
+  CARD: "Este pedido no se paga con tarjeta.",
+  MERCADO_PAGO: "Este pedido no se paga con Mercado Pago.",
+  MODO: "Este pedido no se paga con MODO.",
+};
 
 /**
  * Lo que se cobra, calculado en el servidor por el catálogo: el total del
@@ -86,8 +105,8 @@ type PedidoParaCobrar = {
 
 /**
  * Cobros online de los pedidos del catálogo (SISTEMA-179): tarjeta dentro del
- * catálogo y billetera, con el proveedor que eligió la farmacia (hoy Mercado
- * Pago). Reglas que no se rompen:
+ * catálogo, o en la página del proveedor (la billetera de Mercado Pago y, desde
+ * SISTEMA-225, MODO). Reglas que no se rompen:
  *
  * - El intento se guarda antes de llamar al proveedor y su id es la clave de
  *   idempotencia: si la respuesta se pierde se consulta o se repite, nunca se
@@ -111,10 +130,15 @@ export class CobrosOnlineService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     mercadoPago: ProveedorMercadoPago,
+    modo: ProveedorModo,
     private readonly liquidaciones: MercadoPagoLiquidacionesService,
   ) {
-    // Payway se suma acá cuando haya credenciales (etapa F).
-    this.proveedores = { MERCADO_PAGO: mercadoPago, PAYWAY: undefined };
+    // Payway se suma acá cuando estén sus claves de prueba (SISTEMA-225).
+    this.proveedores = {
+      MERCADO_PAGO: mercadoPago,
+      PAYWAY: undefined,
+      MODO: modo,
+    };
   }
 
   private proveedor(nombre: string): ProveedorDeCobros {
@@ -138,7 +162,7 @@ export class CobrosOnlineService {
   /** Lo que necesita el formulario de tarjeta del catálogo (o null si no se ofrece). */
   async formularioDeTarjeta(organizationId: string, proveedor: string) {
     const config =
-      await this.proveedores[proveedor as Proveedor]?.configPublica(
+      await this.proveedores[proveedor as Proveedor]?.configPublica?.(
         organizationId,
       );
     return config ?? null;
@@ -152,7 +176,7 @@ export class CobrosOnlineService {
     organizationId: string,
     orderId: string,
     portalUserId: string,
-    forma: "CARD" | "MERCADO_PAGO",
+    forma: FormaOnline,
   ): Promise<PedidoParaCobrar> {
     await tx.$queryRaw`SELECT id FROM "CatalogOrder" WHERE id = ${orderId}::uuid FOR UPDATE`;
     const pedido = await tx.catalogOrder.findFirst({
@@ -160,11 +184,7 @@ export class CobrosOnlineService {
     });
     if (!pedido) throw new NotFoundException("No encontramos ese pedido.");
     if (pedido.paymentMethod !== forma)
-      throw new BadRequestException(
-        forma === "CARD"
-          ? "Este pedido no se paga con tarjeta."
-          : "Este pedido no se paga con Mercado Pago.",
-      );
+      throw new BadRequestException(NO_SE_PAGA_ASI[forma]);
     if (pedido.status === "CANCELLED" || pedido.status === "REJECTED")
       throw new ConflictException(
         "El pedido está cancelado: ya no se puede pagar.",
@@ -195,10 +215,32 @@ export class CobrosOnlineService {
     });
     if (!vivo || !INTENTO_ABIERTO.includes(vivo.status as EstadoIntento))
       return vivo;
-    const actualizado = await this.actualizar(vivo).catch(() => vivo);
-    return INTENTO_VIVO.includes(actualizado.status as EstadoIntento)
-      ? actualizado
+    const actual = await this.preguntarYCerrar(vivo, new Date()).catch(
+      () => vivo,
+    );
+    return INTENTO_VIVO.includes(actual.status as EstadoIntento)
+      ? actual
       : null;
+  }
+
+  /**
+   * Se empezó a abrir una página de pago y quedó a medias (por ejemplo, se
+   * reinició el servidor). El cliente nunca recibió la dirección, así que nadie
+   * la puede pagar: se cierra y se abre otra.
+   */
+  private async cerrarSiQuedoAMedias(vivo: CatalogPayment) {
+    if (
+      vivo.status !== "CREANDO" ||
+      vivo.kind === "TARJETA" ||
+      Date.now() - vivo.createdAt.getTime() < SEGUNDOS_PARA_ABRIR * 1000
+    )
+      return vivo;
+    await this.aplicar(vivo, {
+      estado: "CANCELADO",
+      detalle: `No se pudo abrir el pago con ${nombreDe(vivo.provider)}.`,
+      coincide: false,
+    });
+    return null;
   }
 
   /**
@@ -213,7 +255,7 @@ export class CobrosOnlineService {
     organizationId: string,
     orderId: string,
     portalUserId: string,
-    forma: "CARD" | "MERCADO_PAGO",
+    forma: FormaOnline,
     proveedorElegido: string,
     importe: ImporteACobrar,
     alAbrir?: AlAbrirCobro,
@@ -222,7 +264,8 @@ export class CobrosOnlineService {
       throw new BadRequestException(
         "Con los descuentos, este pedido no tiene nada para cobrar online. Consultá con el local.",
       );
-    const vivo = await this.intentoVivo(orderId);
+    const encontrado = await this.intentoVivo(orderId);
+    const vivo = encontrado && (await this.cerrarSiQuedoAMedias(encontrado));
     if (vivo) {
       if (vivo.status === "PAGADO" || vivo.status === "REVISAR")
         return { intento: vivo, nuevo: false };
@@ -244,7 +287,12 @@ export class CobrosOnlineService {
     }
     const proveedor = this.proveedor(proveedorElegido);
     const estado = await proveedor.estado(organizationId);
+    const sabeCobrarAsi =
+      forma === "CARD"
+        ? estado.capacidades.tarjeta
+        : estado.capacidades.paginaPropia;
     if (
+      !sabeCobrarAsi ||
       !estado.conectada ||
       !estado.verificada ||
       !estado.habilitada ||
@@ -285,7 +333,7 @@ export class CobrosOnlineService {
             orderId: pedido.id,
             provider: proveedor.nombre,
             providerAccount: estado.cuenta!,
-            kind: forma === "CARD" ? "TARJETA" : "BILLETERA",
+            kind: TIPO_DE_INTENTO[forma],
             amountMinor: importe.amountMinor,
             pointsDiscountMinor: importe.pointsDiscountMinor,
             benefitDiscountMinor: importe.benefitDiscountMinor,
@@ -323,11 +371,11 @@ export class CobrosOnlineService {
     portalUserId: string,
     datos: {
       proveedor: string;
-      tarjeta: TarjetaParaMp;
+      tarjeta: TarjetaTokenizada;
       email: string;
       descripcion: string;
-      pagador?: PagadorParaMp;
-      items?: ItemParaMp[];
+      pagador?: PagadorDelCobro;
+      items?: ItemDelCobro[];
       importe: ImporteACobrar;
       alAbrir?: AlAbrirCobro;
     },
@@ -344,7 +392,7 @@ export class CobrosOnlineService {
     if (!nuevo) return this.presentarPorPedido(organizationId, orderId);
     let respuesta: Respuesta;
     try {
-      respuesta = await this.proveedor(intento.provider).cobrarTarjeta(
+      respuesta = await this.proveedor(intento.provider).cobrarTarjeta!(
         this.paraProveedor(intento),
         {
           tarjeta: datos.tarjeta,
@@ -377,13 +425,16 @@ export class CobrosOnlineService {
     return this.presentarPorPedido(organizationId, orderId);
   }
 
-  /** Pagar con la billetera: devuelve la página de pago del proveedor. */
-  async pagarConBilletera(
+  /**
+   * Pagar en la página del proveedor (la billetera de Mercado Pago o MODO):
+   * devuelve la dirección adonde tiene que ir el cliente.
+   */
+  async pagarEnPagina(
     organizationId: string,
     orderId: string,
     portalUserId: string,
     datos: {
-      proveedor: string;
+      forma: FormaEnPagina;
       titulo: string;
       vuelta: string;
       importe: ImporteACobrar;
@@ -394,52 +445,47 @@ export class CobrosOnlineService {
       organizationId,
       orderId,
       portalUserId,
-      "MERCADO_PAGO",
-      datos.proveedor,
+      datos.forma,
+      // Cada una de estas formas la cobra el proveedor que le da el nombre.
+      datos.forma,
       datos.importe,
       datos.alAbrir,
     );
-    if (
-      nuevo ||
-      (intento.status === "PENDIENTE" &&
-        intento.kind === "BILLETERA" &&
-        !intento.checkoutUrl)
-    ) {
+    if (nuevo) {
+      const nombre = nombreDe(intento.provider);
       try {
-        const respuesta = await this.proveedor(
-          intento.provider,
-        ).iniciarBilletera(
+        const respuesta = await this.proveedor(intento.provider)
+          .iniciarEnPagina!(
           { ...this.paraProveedor(intento), expiresAt: intento.expiresAt },
-          {
-            titulo: datos.titulo,
-            vuelta: datos.vuelta,
-            avisos: process.env.MP_AVISOS_URL?.trim() || undefined,
-          },
+          { titulo: datos.titulo, vuelta: datos.vuelta },
         );
         await this.prisma.catalogPayment.updateMany({
           where: { id: intento.id, status: { in: ["CREANDO", "PENDIENTE"] } },
           data: {
             status: "PENDIENTE",
             checkoutUrl: respuesta.checkoutUrl ?? null,
+            ...(respuesta.externalOrderId
+              ? { externalOrderId: respuesta.externalOrderId }
+              : {}),
+            ...(respuesta.venceAt ? { expiresAt: respuesta.venceAt } : {}),
           },
         });
       } catch (causa) {
+        // Haya respondido o no, el cliente nunca recibió la página: nadie la
+        // puede pagar. Se cierra y el próximo intento abre otra.
         const error = causa instanceof ProveedorError ? causa : null;
-        if (error && !error.incierto) {
-          this.logger.warn(
-            `Pago con billetera rechazado (${intento.id}): ${error.message}`,
-          );
-          await this.aplicar(intento, {
-            estado: "RECHAZADO",
-            detalle: motivoParaElCliente(
-              error.message,
-              "No pudimos abrir el pago con Mercado Pago. Probá de nuevo o elegí otra forma de pago.",
-            ),
-            coincide: false,
-          });
-        } else
+        const sinRespuesta = !error || error.incierto;
+        this.logger.warn(
+          `No se abrió la página de pago (${intento.id}): ${error?.message ?? "error interno"}`,
+        );
+        await this.aplicar(intento, {
+          estado: sinRespuesta ? "CANCELADO" : "RECHAZADO",
+          detalle: `No pudimos abrir el pago con ${nombre}. Probá de nuevo o elegí otra forma de pago.`,
+          coincide: false,
+        });
+        if (sinRespuesta)
           throw new ServiceUnavailableException(
-            "Mercado Pago no está respondiendo. Esperá un momento y volvé a intentarlo.",
+            `${nombre} no está respondiendo. Esperá un momento y volvé a intentarlo.`,
           );
       }
     }
@@ -501,26 +547,76 @@ export class CobrosOnlineService {
     };
   }
 
-  /** Trae el estado real del proveedor. Sin respuesta, deja el que había. */
-  async actualizar(intento: CatalogPayment): Promise<CatalogPayment> {
-    if (
-      !["CREANDO", "PENDIENTE", "VALIDANDO", "PAGADO"].includes(intento.status)
-    )
-      return intento;
+  /**
+   * Trae el estado real del proveedor. Sin respuesta deja el que había, y
+   * `contesto` lo dice: no saber no es lo mismo que no haberse pagado.
+   */
+  private async preguntar(
+    intento: CatalogPayment,
+  ): Promise<{ intento: CatalogPayment; contesto: boolean }> {
     let respuesta: Respuesta | null;
     try {
       respuesta = await this.proveedor(intento.provider).consultar(
         this.paraProveedor(intento),
       );
     } catch (causa) {
-      if (causa instanceof ProveedorError && !causa.incierto)
+      const incierto = !(causa instanceof ProveedorError) || causa.incierto;
+      if (!incierto)
         this.logger.warn(
           `No se pudo consultar el intento ${intento.id}: ${causa.message}`,
         );
-      return intento;
+      return { intento, contesto: !incierto };
     }
-    if (!respuesta) return intento;
-    return this.aplicar(intento, respuesta);
+    return {
+      intento: respuesta ? await this.aplicar(intento, respuesta) : intento,
+      contesto: true,
+    };
+  }
+
+  /** Lo mismo, sólo para un intento que todavía puede cambiar. */
+  async actualizar(intento: CatalogPayment): Promise<CatalogPayment> {
+    return ["CREANDO", "PENDIENTE", "VALIDANDO", "PAGADO"].includes(
+      intento.status,
+    )
+      ? (await this.preguntar(intento)).intento
+      : intento;
+  }
+
+  /**
+   * Pregunta por un intento abierto y, si pasó su hora sin pagarse, lo cierra.
+   * Si el proveedor no contestó no se cierra: puede estar pagado.
+   */
+  private async preguntarYCerrar(
+    abierto: CatalogPayment,
+    ahora: Date,
+  ): Promise<CatalogPayment> {
+    const { intento, contesto } = await this.preguntar(abierto);
+    if (
+      !INTENTO_ABIERTO.includes(intento.status as EstadoIntento) ||
+      intento.expiresAt > ahora
+    )
+      return intento;
+    // CREANDO vencido: el proveedor no tiene nada (si lo tuviera, la consulta
+    // lo habría traído). Una página de pago que nadie pagó, igual.
+    if (
+      contesto &&
+      (intento.status === "CREANDO" ||
+        (intento.kind !== "TARJETA" &&
+          intento.status === "PENDIENTE" &&
+          !intento.externalPaymentId))
+    )
+      return this.aplicar(intento, { estado: "VENCIDO", coincide: false });
+    const viejo =
+      ahora.getTime() - intento.createdAt.getTime() >
+      HORAS_PARA_REVISAR * 3_600_000;
+    return viejo
+      ? this.aplicar(intento, {
+          estado: "REVISAR",
+          detalle:
+            "El proveedor no terminó este pago en un día. Revisalo en la cuenta.",
+          coincide: false,
+        })
+      : intento;
   }
 
   /**
@@ -549,6 +645,7 @@ export class CobrosOnlineService {
           : {}),
         ...(respuesta.cardBrand ? { cardBrand: respuesta.cardBrand } : {}),
         ...(respuesta.cardType ? { cardType: respuesta.cardType } : {}),
+        ...(respuesta.issuerName ? { issuerName: respuesta.issuerName } : {}),
         ...(respuesta.checkoutUrl
           ? { checkoutUrl: respuesta.checkoutUrl }
           : {}),
@@ -940,43 +1037,55 @@ export class CobrosOnlineService {
         where: { id: intento.id, status: intento.status },
         data: { updatedAt: ahora },
       });
-      const actual = await this.actualizar(intento).catch(() => intento);
-      if (
-        !INTENTO_ABIERTO.includes(actual.status as EstadoIntento) ||
-        actual.expiresAt > ahora
-      )
-        continue;
-      const viejo =
-        ahora.getTime() - actual.createdAt.getTime() >
-        HORAS_PARA_REVISAR * 3_600_000;
-      // CREANDO vencido: el proveedor no tiene nada (si lo tuviera, la consulta
-      // por referencia lo habría traído). Una billetera sin pagos, igual.
-      if (
-        actual.status === "CREANDO" ||
-        (actual.kind === "BILLETERA" &&
-          actual.status === "PENDIENTE" &&
-          !actual.externalPaymentId)
-      )
-        await this.aplicar(actual, { estado: "VENCIDO", coincide: false });
-      else if (viejo)
-        await this.aplicar(actual, {
-          estado: "REVISAR",
-          detalle:
-            "El proveedor no terminó este pago en un día. Revisalo en la cuenta.",
-          coincide: false,
-        });
+      await this.preguntarYCerrar(intento, ahora).catch(() => intento);
     }
     return abiertos.length;
   }
 
-  /** Aviso firmado del proveedor: sólo dice qué consultar. */
+  /**
+   * Pagos que entraron tarde (SISTEMA-225): en la página del proveedor el
+   * cliente puede terminar justo cuando se cierra. Los vencidos se vuelven a
+   * mirar un rato: si aparece pagado, el pedido lo toma o la plata vuelve sola.
+   * Corre en el worker.
+   */
+  async repasarVencidos(ahora = new Date()): Promise<number> {
+    const antesDe = (ms: number) => new Date(ahora.getTime() - ms);
+    const vencidos = await this.prisma.catalogPayment.findMany({
+      where: {
+        status: "VENCIDO",
+        kind: { not: "TARJETA" },
+        expiresAt: { gt: antesDe(HORAS_DE_PAGO_TARDIO * 3_600_000) },
+        updatedAt: { lt: antesDe(MINUTOS_ENTRE_REPASOS * 60_000) },
+      },
+      orderBy: { updatedAt: "asc" },
+      take: 50,
+    });
+    for (const intento of vencidos) {
+      await this.prisma.catalogPayment.updateMany({
+        where: { id: intento.id, status: intento.status },
+        data: { updatedAt: ahora },
+      });
+      await this.preguntar(intento).catch(() => null);
+    }
+    return vencidos.length;
+  }
+
+  /**
+   * Aviso firmado del proveedor: sólo dice qué consultar. También mira un
+   * intento ya cerrado: si al final se pagó, no se puede perder.
+   */
   async avisar(referencia: { externalOrderId?: string; intentoId?: string }) {
     const intento = await this.prisma.catalogPayment.findFirst({
       where: referencia.externalOrderId
         ? { externalOrderId: referencia.externalOrderId }
         : { id: referencia.intentoId },
     });
-    if (intento) await this.actualizar(intento);
+    if (
+      intento &&
+      intento.status !== "DEVUELTO" &&
+      intento.status !== "REVISAR"
+    )
+      await this.preguntar(intento);
     return Boolean(intento);
   }
 
@@ -1052,6 +1161,9 @@ export class CobrosOnlineService {
         conocidas: actual.payment.refunds.flatMap((r) =>
           r.refundId ? [r.refundId] : [],
         ),
+        hechas: actual.payment.refunds
+          .filter((r) => r.status === "HECHA")
+          .map((r) => r.amountMinor),
       },
     );
     // Mercado Pago devuelve también su comisión: se vuelve a mirar la
@@ -1156,8 +1268,13 @@ export class CobrosOnlineService {
 
   /** «Verificar configuración»: lo que el proveedor tiene activo hoy. */
   async verificarCuotas(organizationId: string, proveedor: string) {
+    const elegido = this.proveedor(proveedor);
+    if (!elegido.verificarCuotas)
+      throw new ConflictException(
+        `${nombreDe(proveedor)} no informa las cuotas de la cuenta.`,
+      );
     try {
-      return await this.proveedor(proveedor).verificarCuotas(organizationId);
+      return await elegido.verificarCuotas(organizationId);
     } catch (causa) {
       if (causa instanceof ProveedorError)
         throw causa.incierto

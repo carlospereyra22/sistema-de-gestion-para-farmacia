@@ -68,6 +68,7 @@ const MEDIOS: Record<string, string> = {
   CARD: "Tarjeta",
   ACCOUNT: "Cuenta corriente",
   MERCADO_PAGO: "Mercado Pago",
+  MODO: "MODO",
   OTHER: "Otro",
 };
 

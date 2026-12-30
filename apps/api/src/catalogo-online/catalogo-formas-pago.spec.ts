@@ -15,7 +15,7 @@ import {
   motivoNoDisponible,
   problemaDelEfectivo,
   type AjustesDePago,
-  type EstadoMercadoPago,
+  type CuentasDeCobro,
 } from "./catalogo-formas-pago";
 
 const apagado: AjustesDePago = {
@@ -23,21 +23,34 @@ const apagado: AjustesDePago = {
   transferEnabled: false,
   cardEnabled: false,
   mercadoPagoEnabled: false,
+  modoEnabled: false,
   cuentasDeTransferencia: 0,
 };
 
-const sinMercadoPago: EstadoMercadoPago = {
+const sinModo = {
+  habilitado: false,
+  motivo: "MODO no está habilitado para la empresa.",
+};
+/** Sólo con Mercado Pago, como hasta SISTEMA-225. */
+const conMercadoPago = (
+  cambios: Partial<CuentasDeCobro["mercadoPago"]> = {},
+): CuentasDeCobro => ({
+  mercadoPago: {
+    habilitado: true,
+    conectada: true,
+    conClavePublica: true,
+    enCatalogo: true,
+    ...cambios,
+  },
+  modo: sinModo,
+});
+const mercadoPagoListo = conMercadoPago();
+const sinMercadoPago = conMercadoPago({
   habilitado: false,
   conectada: false,
   conClavePublica: false,
   enCatalogo: false,
-};
-const mercadoPagoListo: EstadoMercadoPago = {
-  habilitado: true,
-  conectada: true,
-  conClavePublica: true,
-  enCatalogo: true,
-};
+});
 const todoListo = { tarjeta: true, mercadoPago: true };
 
 const macro = {
@@ -189,12 +202,11 @@ describe("formasDisponibles", () => {
       motivoNoDisponible(
         "MERCADO_PAGO",
         prendidas,
-        {
-          habilitado: true,
+        conMercadoPago({
           conectada: false,
           conClavePublica: false,
           enCatalogo: false,
-        },
+        }),
         todoListo,
       ),
     ).toMatch(/Conectá la cuenta/);
@@ -202,12 +214,7 @@ describe("formasDisponibles", () => {
     expect(
       formasDisponibles(
         prendidas,
-        {
-          habilitado: true,
-          conectada: true,
-          conClavePublica: false,
-          enCatalogo: true,
-        },
+        conMercadoPago({ conClavePublica: false }),
         todoListo,
       ),
     ).toEqual(["MERCADO_PAGO"]);
@@ -215,7 +222,7 @@ describe("formasDisponibles", () => {
     expect(
       formasDisponibles(
         prendidas,
-        { ...mercadoPagoListo, enCatalogo: false },
+        conMercadoPago({ enCatalogo: false }),
         todoListo,
       ),
     ).toEqual([]);
@@ -223,7 +230,7 @@ describe("formasDisponibles", () => {
       motivoNoDisponible(
         "CARD",
         prendidas,
-        { ...mercadoPagoListo, enCatalogo: false },
+        conMercadoPago({ enCatalogo: false }),
         todoListo,
       ),
     ).toMatch(/Habilitá la cuenta para la tienda/);
@@ -231,6 +238,20 @@ describe("formasDisponibles", () => {
       "CARD",
       "MERCADO_PAGO",
     ]);
+  });
+
+  it("MODO va por su cuenta: no depende de Mercado Pago ni al revés", () => {
+    const prendida = { ...apagado, modoEnabled: true };
+    expect(formasDisponibles(prendida, mercadoPagoListo)).toEqual([]);
+    expect(motivoNoDisponible("MODO", prendida, mercadoPagoListo)).toBe(
+      sinModo.motivo,
+    );
+    const modoListo = {
+      ...sinMercadoPago,
+      modo: { habilitado: true, motivo: null },
+    };
+    expect(formasDisponibles(prendida, modoListo)).toEqual(["MODO"]);
+    expect(formasDisponibles(apagado, modoListo)).toEqual([]);
   });
 
   it("mientras el cobro online no está listo, tarjeta y Mercado Pago no se ofrecen", () => {

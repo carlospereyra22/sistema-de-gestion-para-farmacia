@@ -29,6 +29,8 @@ export type SubscriptionStatus = {
     points: boolean;
     juegos: boolean;
     mercadoPago: boolean;
+    modo?: boolean;
+    payway?: boolean;
     iaGestion: boolean;
   };
 };

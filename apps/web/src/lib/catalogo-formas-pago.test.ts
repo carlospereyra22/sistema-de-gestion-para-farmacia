@@ -6,6 +6,7 @@ import {
   cbuLegible,
   cbuValido,
   cuentasParaGuardar,
+  cuentasQueCobran,
   cuentaVacia,
   digitosCbu,
   firmaDeFormas,
@@ -13,7 +14,10 @@ import {
   problemaDeFormasDePago,
   resumenDeCuenta,
 } from "./catalogo-formas-pago";
-import type { FormasDePagoParaGuardar } from "./catalogo-online-api";
+import type {
+  FormaDelCatalogo,
+  FormasDePagoParaGuardar,
+} from "./catalogo-online-api";
 
 const apagadas: FormasDePagoParaGuardar = {
   cashEnabled: false,
@@ -188,6 +192,29 @@ describe("planes que ofrece el catálogo según el tope (SISTEMA-182)", () => {
     expect(apagado.sinInteres).toEqual([]);
     expect(apagado.conInteres).toEqual([]);
     expect(apagado.afuera).toBe(3);
+  });
+});
+
+describe("cuentas que cobran online (SISTEMA-225)", () => {
+  const forma = (nombre: FormaDelCatalogo) => ({
+    forma: nombre,
+    prendida: false,
+    disponible: false,
+    motivo: null,
+  });
+  it("MODO aparece sólo si el servidor la manda", () => {
+    expect(
+      cuentasQueCobran({
+        proveedorTarjeta: "MERCADO_PAGO",
+        formas: [forma("CARD"), forma("MODO")],
+      }),
+    ).toEqual(["MERCADO_PAGO", "MODO"]);
+    expect(
+      cuentasQueCobran({
+        proveedorTarjeta: "MERCADO_PAGO",
+        formas: [forma("CARD")],
+      }),
+    ).toEqual(["MERCADO_PAGO"]);
   });
 });
 

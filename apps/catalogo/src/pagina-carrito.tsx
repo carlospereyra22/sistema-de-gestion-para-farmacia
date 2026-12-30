@@ -11,6 +11,7 @@ import {
   Minus,
   Plus,
   ShoppingBag,
+  Smartphone,
   Sparkles,
   Store,
   Trash2,
@@ -42,6 +43,7 @@ import {
   formaInicial,
   NOMBRE_FORMA,
   opcionesDePago,
+  sePagaOnline,
 } from "./lib/formas-de-pago";
 import {
   avanceAlMinimo,
@@ -59,6 +61,7 @@ const nuevoId = () => crypto.randomUUID();
 const ICONO_FORMA: Record<FormaDePago, typeof Banknote> = {
   CARD: CreditCard,
   MERCADO_PAGO: WalletCards,
+  MODO: Smartphone,
   CASH: Banknote,
   TRANSFER: ArrowLeftRight,
   ACCOUNT: Wallet,
@@ -389,8 +392,8 @@ export function CatalogoPublicoCarrito({
       conUsuario={Boolean(portada.user)}
       habilitado={puedeConfirmar && !faltaMinimo && !enviando}
       enviando={enviando}
-      // Tarjeta y Mercado Pago (SISTEMA-179): el pedido se manda al pagar.
-      alPago={formaDePago === "CARD" || formaDePago === "MERCADO_PAGO"}
+      // Lo que se cobra online (SISTEMA-179): el pedido se manda al pagar.
+      alPago={sePagaOnline(formaDePago)}
       onConfirmar={() => void confirmar()}
     />
   );

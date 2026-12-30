@@ -17,13 +17,25 @@ const MARCA: Record<string, string> = {
   maestro: "Maestro",
   debcabal: "Cabal Débito",
   account_money: "Dinero en Mercado Pago",
+  // Como las nombra MODO.
+  mastercard: "Mastercard",
+  american_express: "American Express",
 };
 
-/** «Con Visa crédito, 3 cuotas sin interés» o «Con Mercado Pago». */
+/** Lo que pasa al tocar «Ir a pagar» con MODO (SISTEMA-225). */
+export const comoSePagaConModo = (enElCelular: boolean) =>
+  enElCelular
+    ? "Se abre MODO: elegís la app de MODO o la de tu banco, pagás y volvés acá."
+    : "Se abre MODO con un código QR: lo escaneás con la app de MODO o la de tu banco, pagás y volvés acá.";
+
+/** «Con Visa crédito, 3 cuotas sin interés», «Con Mercado Pago» o «Con MODO, Visa crédito, en un pago». */
 export function comoSePagoEnElCatalogo(pago: PagoOnline | null): string {
   if (!pago) return "Pagado online";
   if (pago.tipo === "BILLETERA" && !pago.marca) return "Con Mercado Pago";
-  const marca = pago.marca ? (MARCA[pago.marca] ?? pago.marca) : "tarjeta";
+  if (pago.tipo === "MODO" && !pago.marca) return "Con MODO";
+  const marca = pago.marca
+    ? (MARCA[pago.marca.toLowerCase().replace(/\s+/g, "_")] ?? pago.marca)
+    : "tarjeta";
   const tipo = marca.includes("Débito")
     ? ""
     : pago.tipoDeTarjeta === "debit_card"
@@ -35,7 +47,7 @@ export function comoSePagoEnElCatalogo(pago: PagoOnline | null): string {
     pago.cuotas && pago.cuotas > 1
       ? `, ${pago.cuotas} cuotas${pago.sinInteres ? " sin interés" : ""}`
       : ", en un pago";
-  return `Con ${marca}${tipo}${cuotas}`;
+  return `Con ${pago.tipo === "MODO" ? "MODO, " : ""}${marca}${tipo}${cuotas}`;
 }
 
 /** «25 minutos», «2 horas» o null si ya venció. */

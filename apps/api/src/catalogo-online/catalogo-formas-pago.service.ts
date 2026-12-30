@@ -9,14 +9,15 @@ import {
   FORMAS_CONFIGURABLES,
   formasDisponibles,
   motivoNoDisponible,
+  PRENDIDA,
   problemaDelEfectivo,
   type DatosDeTransferencia,
   type FormaConfigurable,
 } from "./catalogo-formas-pago";
 import {
   COLUMNAS_DE_PAGO,
+  cuentasDeCobro,
   cuentasDeTransferencia,
-  estadoMercadoPago,
 } from "./formas-pago-estado";
 
 type Db = Prisma.TransactionClient | PrismaService;
@@ -33,6 +34,8 @@ export type FormasDePagoNuevas = {
   transferEnabled: boolean;
   cardEnabled: boolean;
   mercadoPagoEnabled: boolean;
+  /** MODO (SISTEMA-225). Sin mandar, queda como estaba. */
+  modoEnabled?: boolean;
   /**
    * Cuotas y financiación (SISTEMA-179): tope de cuotas (null = las que
    * cotice el proveedor) y qué tarjetas se aceptan. Sin mandar, quedan igual.
@@ -100,6 +103,9 @@ export class CatalogoFormasPagoService {
       transferEnabled: datos.transferEnabled,
       cardEnabled: datos.cardEnabled,
       mercadoPagoEnabled: datos.mercadoPagoEnabled,
+      ...(datos.modoEnabled !== undefined
+        ? { modoEnabled: datos.modoEnabled }
+        : {}),
       ...(datos.cardMaxInstallments !== undefined
         ? { cardMaxInstallments: datos.cardMaxInstallments }
         : {}),
@@ -228,7 +234,7 @@ export class CatalogoFormasPagoService {
 
   /** Cada forma: si está prendida, si se ofrece y, si no, por qué. */
   private async detalle(db: Db, organizationId: string) {
-    const [ajustes, cuentas, mercadoPago, proveedores] = await Promise.all([
+    const [ajustes, cuentas, deCobro, proveedores] = await Promise.all([
       db.catalogSettings.findUnique({
         where: { organizationId },
         select: {
@@ -242,15 +248,22 @@ export class CatalogoFormasPagoService {
         },
       }),
       cuentasDeTransferencia(db, organizationId),
-      estadoMercadoPago(db, organizationId),
+      cuentasDeCobro(db, organizationId),
       this.cobros?.estados(organizationId) ?? Promise.resolve([]),
     ]);
+    const { mercadoPago } = deCobro;
+    // MODO aparece sólo si la plataforma la habilitó (o quedó prendida de
+    // antes): a las demás empresas no les suma una opción que no pueden usar.
+    const visibles = FORMAS_CONFIGURABLES.filter(
+      (forma) =>
+        forma !== "MODO" || deCobro.modo.habilitado || ajustes?.modoEnabled,
+    );
     const vacio: DatosDeTransferencia[] = [];
     if (!ajustes)
       return {
         configurado: false,
         publicado: false,
-        formas: FORMAS_CONFIGURABLES.map((forma) => ({
+        formas: visibles.map((forma) => ({
           forma,
           prendida: false,
           disponible: false,
@@ -270,22 +283,16 @@ export class CatalogoFormasPagoService {
         efectivo: { envio: true, retiro: true },
       };
     const reglas = { ...ajustes, cuentasDeTransferencia: cuentas.length };
-    const disponibles = formasDisponibles(reglas, mercadoPago);
-    const prendida: Record<FormaConfigurable, boolean> = {
-      CASH: ajustes.cashEnabled,
-      TRANSFER: ajustes.transferEnabled,
-      CARD: ajustes.cardEnabled,
-      MERCADO_PAGO: ajustes.mercadoPagoEnabled,
-    };
+    const disponibles = formasDisponibles(reglas, deCobro);
     return {
       configurado: true,
       publicado: ajustes.published,
-      formas: FORMAS_CONFIGURABLES.map((forma) => ({
+      formas: visibles.map((forma) => ({
         forma,
-        prendida: prendida[forma],
+        prendida: ajustes[PRENDIDA[forma]],
         disponible: disponibles.includes(forma),
-        motivo: prendida[forma]
-          ? motivoNoDisponible(forma, reglas, mercadoPago)
+        motivo: ajustes[PRENDIDA[forma]]
+          ? motivoNoDisponible(forma, reglas, deCobro)
           : null,
       })),
       disponibles,

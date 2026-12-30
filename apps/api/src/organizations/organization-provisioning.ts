@@ -58,7 +58,7 @@ export const organizationPermissions = [
     "Ver pedidos y mensajes de la tienda de todas las sucursales",
   ],
   ["POINTS_MANAGE", "Configurar y ajustar puntos de clientes"],
-  ["MERCADO_PAGO_MANAGE", "Conectar Mercado Pago"],
+  ["MERCADO_PAGO_MANAGE", "Conectar medios de cobro"],
   ["FISCAL_MANAGE", "Configurar la facturación con ARCA"],
   // Finanzas (SISTEMA-151).
   ["TREASURY_READ", "Ver Tesorería: cuentas, movimientos y cierres"],

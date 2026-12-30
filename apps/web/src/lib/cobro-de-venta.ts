@@ -38,3 +38,23 @@ export function cobroDeVenta(
     vueltoMinor: vuelto,
   };
 }
+
+/**
+ * Lo que se cobró online o con el QR de Mercado Pago y puede volver solo por
+ * quien lo cobró al anular; null si se pagó de otra forma (SISTEMA-225). MODO y
+ * Payway quedan como tarjeta en la venta: los nombra el servidor.
+ */
+export function vuelvePorQuienCobro(
+  sale: Pick<Sale, "payments" | "totalMinor" | "detallePago">,
+): { por: string; amountMinor: bigint } | null {
+  const { partes } = cobroDeVenta(sale);
+  const de = (medio: Medio) =>
+    partes.find(({ method }) => method === medio)?.amountMinor;
+  const conMercadoPago = de("MERCADO_PAGO");
+  if (conMercadoPago !== undefined)
+    return { por: "Mercado Pago", amountMinor: conMercadoPago };
+  const por = sale.detallePago?.cobradoPor;
+  return por
+    ? { por, amountMinor: de("CARD") ?? BigInt(sale.totalMinor) }
+    : null;
+}

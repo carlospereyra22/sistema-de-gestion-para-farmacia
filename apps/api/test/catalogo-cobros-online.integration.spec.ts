@@ -566,13 +566,13 @@ describe("cobros online del catálogo (esquema aislado)", () => {
   it("billetera: devuelve la página de pago y se acredita sólo por consulta", async () => {
     const e = await empresa();
     const pedido = await e.pedido("MERCADO_PAGO");
-    const inicio = await publico.pagarConBilletera(e.slug, e.cookie, pedido.id);
+    const inicio = await publico.pagarEnPagina(e.slug, e.cookie, pedido.id);
     expect(inicio.intento?.pagarEn).toMatch(
       /^https:\/\/www\.mercadopago\.com\.ar\/checkout/,
     );
     // Otro clic no crea otra preferencia ni otro intento.
     const preferencias = mp.preferencias;
-    await publico.pagarConBilletera(e.slug, e.cookie, pedido.id);
+    await publico.pagarEnPagina(e.slug, e.cookie, pedido.id);
     expect(mp.preferencias).toBe(preferencias);
     const intento = await http.db.catalogPayment.findFirstOrThrow({
       where: { orderId: pedido.id },
@@ -596,7 +596,7 @@ describe("cobros online del catálogo (esquema aislado)", () => {
   it("un pago de otra cuenta no acredita: queda para revisar", async () => {
     const e = await empresa();
     const pedido = await e.pedido("MERCADO_PAGO");
-    await publico.pagarConBilletera(e.slug, e.cookie, pedido.id);
+    await publico.pagarEnPagina(e.slug, e.cookie, pedido.id);
     const intento = await http.db.catalogPayment.findFirstOrThrow({
       where: { orderId: pedido.id },
     });

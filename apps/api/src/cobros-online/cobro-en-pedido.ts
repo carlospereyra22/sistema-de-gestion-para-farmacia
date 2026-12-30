@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
+import { nombreDelProcesador } from "./reglas";
+
 type Tx = Prisma.TransactionClient;
 
 /**
@@ -63,6 +65,31 @@ export async function usarPagoOnline(
     where: { id },
     data: { saleId: venta.saleId },
   });
+}
+
+/**
+ * Quién cobró online el pedido de esta venta y cuánto se puede devolver por ahí
+ * (SISTEMA-225). Null si la venta no salió de un pedido pagado online.
+ */
+export async function cobroOnlineDeVenta(
+  db: Pick<Prisma.TransactionClient, "catalogPayment">,
+  organizationId: string,
+  saleId: string,
+) {
+  const cobro = await db.catalogPayment.findFirst({
+    where: { organizationId, saleId, status: { in: ["PAGADO", "REVISAR"] } },
+    select: {
+      provider: true,
+      amountMinor: true,
+      refunds: { select: { amountMinor: true, status: true } },
+    },
+  });
+  if (!cobro) return null;
+  return {
+    proveedor: cobro.provider,
+    nombre: nombreDelProcesador(cobro.provider) ?? cobro.provider,
+    disponibleMinor: disponibleDelCobro(cobro.amountMinor, cobro.refunds),
+  };
 }
 
 /**

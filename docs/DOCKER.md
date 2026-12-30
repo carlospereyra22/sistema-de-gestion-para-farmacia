@@ -61,6 +61,11 @@ el archivo tiene Groq primero (SISTEMA-164; ver `ASISTENTE_GESTION.md`).
 `.cache/docker-local/mercado-pago.env`. Sin ellas no se puede conectar una cuenta (ver
 `MERCADO_PAGO.md`). Los tokens necesitan la clave de las credenciales fiscales.
 
+**MODO y Payway (SISTEMA-225).** Las claves las carga cada empresa en Organización, no
+van en el entorno. `COBROS_ONLINE_REALES=on` hace que el servidor acepte cuentas reales:
+va sólo en producción, en la API y en el worker. Sin ella acepta sólo cuentas de prueba,
+que es lo que corresponde en la PC y en test (ver `PAGOS_ONLINE.md`).
+
 `/app/entrada` es un enlace que el Dockerfile crea hacia `dist/src` o `dist`,
 según dónde Nest deje `main.js`.
 

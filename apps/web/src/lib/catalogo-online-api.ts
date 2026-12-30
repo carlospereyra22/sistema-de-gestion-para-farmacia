@@ -296,8 +296,7 @@ export type Pedido = {
    * Cómo paga el cliente (SISTEMA-129). Con forma de pago, entregarlo
    * registra la venta; null en los pedidos anteriores.
    */
-  paymentMethod?:
-    "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO" | null;
+  paymentMethod?: FormaDelCatalogo | "ACCOUNT" | null;
   /** «Pago recibido» de la transferencia (SISTEMA-179). */
   paymentConfirmedAt?: string | null;
   /** Cobro online (SISTEMA-179): estado aparte del estado del pedido. */
@@ -1004,7 +1003,9 @@ export async function bajarComprobante(
 
 // --- Formas de pago del catálogo (SISTEMA-179) -----------------------------------
 
-export type FormaDelCatalogo = "CASH" | "TRANSFER" | "CARD" | "MERCADO_PAGO";
+/** MODO llega sólo si la plataforma la habilitó para la empresa (SISTEMA-225). */
+export type FormaDelCatalogo =
+  "CASH" | "TRANSFER" | "CARD" | "MERCADO_PAGO" | "MODO";
 
 export type DatosDeTransferencia = {
   cbu: string | null;
@@ -1052,7 +1053,7 @@ export type FormasDePagoCatalogo = {
 };
 
 export type ProveedorDeCobro = {
-  proveedor: "MERCADO_PAGO" | "PAYWAY";
+  proveedor: "MERCADO_PAGO" | "PAYWAY" | "MODO";
   conectada: boolean;
   verificada: boolean;
   habilitada: boolean;
@@ -1060,7 +1061,7 @@ export type ProveedorDeCobro = {
   motivo: string | null;
   capacidades: {
     tarjeta: boolean;
-    billetera: boolean;
+    paginaPropia: boolean;
     validacionDelBanco: boolean;
     consultaDeCuotas: boolean;
     devolucionParcial: boolean;
@@ -1091,6 +1092,8 @@ export type FormasDePagoParaGuardar = {
   transferEnabled: boolean;
   cardEnabled: boolean;
   mercadoPagoEnabled: boolean;
+  /** Sin mandar, queda como estaba (SISTEMA-225). */
+  modoEnabled?: boolean;
   /** Cuotas y financiación (SISTEMA-179). */
   cardMaxInstallments: number | null;
   cardCreditEnabled: boolean;

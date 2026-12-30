@@ -119,6 +119,7 @@ import {
   efectivoNoVale,
   type FormaDePagoDelPedido,
   efectivoVale,
+  FORMAS_DEL_PEDIDO,
   fotoDeCuenta,
   leerCuentaTransferida,
   listaDeFormas,
@@ -150,6 +151,7 @@ import {
   cobraDespuesDeConfirmar,
   esFormaOnline,
   INTENTO_VIVO,
+  type FormaOnline,
 } from "../cobros-online/reglas";
 import { acentoDeDocumentos, leerPaleta } from "../organizations/paleta";
 import {
@@ -301,12 +303,20 @@ export type PedidoNuevo = {
   pointsToRedeem?: number;
   /**
    * Cómo paga: efectivo, transferencia o cuenta corriente (SISTEMA-129), o
-   * tarjeta y Mercado Pago, que se cobran online (SISTEMA-179).
+   * tarjeta, Mercado Pago (SISTEMA-179) y MODO (SISTEMA-225), que se cobran
+   * online.
    */
-  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO";
+  paymentMethod?: FormaDePagoDelPedido;
   /** Punto de la dirección de entrega (SISTEMA-173). */
   deliveryLatitude?: number;
   deliveryLongitude?: number;
+};
+
+/** Con qué canal se buscan los convenios de cada forma que se cobra online. */
+const CANAL_DE_FORMA: Record<FormaOnline, Canal> = {
+  CARD: "TARJETA",
+  MERCADO_PAGO: "BILLETERA_MP",
+  MODO: "MODO",
 };
 
 export const pedidoConRenglones = {
@@ -2005,12 +2015,7 @@ export class CatalogoPublicoService {
     // venta. Cuenta corriente sólo para quien la tiene habilitada. Efectivo y
     // transferencia, sólo si la farmacia los acepta (SISTEMA-179).
     const formaDePago = pedido.paymentMethod;
-    if (
-      !formaDePago ||
-      !["CASH", "TRANSFER", "ACCOUNT", "CARD", "MERCADO_PAGO"].includes(
-        formaDePago,
-      )
-    )
+    if (!formaDePago || !FORMAS_DEL_PEDIDO.includes(formaDePago))
       throw new BadRequestException("Elegí cómo vas a pagar.");
     await this.exigirFormaDePago(
       catalogo,
@@ -2956,7 +2961,7 @@ export class CatalogoPublicoService {
    * Cambiar cómo paga un pedido que espera el pago online (SISTEMA-182):
    * mientras el local no lo confirmó y sin un pago en curso, así nunca queda
    * un cobro doble. A efectivo, transferencia o cuenta corriente deja de
-   * esperar el pago online; entre tarjeta y Mercado Pago sigue el mismo plazo.
+   * esperar el pago online; entre las que se cobran online sigue el mismo plazo.
    */
   async cambiarFormaDePago(
     slug: string,
@@ -3323,14 +3328,28 @@ export class CatalogoPublicoService {
     );
   }
 
-  /** Pagar con la billetera de Mercado Pago (SISTEMA-179): la página de pago. */
-  async pagarConBilletera(
+  /**
+   * Pagar en la página del proveedor: la billetera de Mercado Pago
+   * (SISTEMA-179) o MODO (SISTEMA-225), según cómo eligió pagar el pedido.
+   */
+  async pagarEnPagina(
     slug: string,
     cookie: unknown,
     orderId: string,
     importeEsperadoMinor?: string,
   ) {
     const { catalogo, sesion } = await this.exigirSesion(slug, cookie);
+    const elegida = (
+      await this.prisma.catalogOrder.findFirst({
+        where: {
+          id: orderId,
+          organizationId: catalogo.organizationId,
+          portalUserId: sesion.portalUserId,
+        },
+        select: { paymentMethod: true },
+      })
+    )?.paymentMethod;
+    const forma = elegida === "MODO" ? "MODO" : "MERCADO_PAGO";
     const origen = (
       process.env.CATALOGO_ORIGIN ?? "http://localhost:5175"
     ).replace(/\/+$/, "");
@@ -3339,14 +3358,14 @@ export class CatalogoPublicoService {
       orderId,
       sesion.portalUserId,
       {
-        canal: "BILLETERA_MP",
+        canal: CANAL_DE_FORMA[forma],
         marca: null,
         tipo: null,
         cuotas: null,
       },
     );
     exigirImporteVisto(importe.amountMinor, importeEsperadoMinor);
-    return this.cobrosOnline().pagarConBilletera(
+    return this.cobrosOnline().pagarEnPagina(
       catalogo.organizationId,
       orderId,
       sesion.portalUserId,
@@ -3354,7 +3373,7 @@ export class CatalogoPublicoService {
         importe,
         alAbrir: (tx, pedido) =>
           this.controlDeStockParaCobrar(tx, catalogo, pedido),
-        proveedor: "MERCADO_PAGO",
+        forma,
         titulo: `Compra en ${catalogo.displayName}`,
         // La vuelta es al pedido y no lo da por pagado: se consulta.
         vuelta: `${origen}/${catalogo.slug}/pedidos/${orderId}`,
@@ -3380,7 +3399,7 @@ export class CatalogoPublicoService {
     const aCobrar =
       estado.paymentStatus === "ESPERANDO_PAGO"
         ? await this.importeACobrar(catalogo, orderId, sesion.portalUserId, {
-            canal: forma === "MERCADO_PAGO" ? "BILLETERA_MP" : "TARJETA",
+            canal: esFormaOnline(forma) ? CANAL_DE_FORMA[forma] : "TARJETA",
             marca: null,
             tipo: null,
             cuotas: null,

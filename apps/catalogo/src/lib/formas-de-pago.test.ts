@@ -12,6 +12,7 @@ import {
   tituloDeCuenta,
   formaInicial,
   opcionesDePago,
+  sePagaOnline,
   problemaDeComprobante,
 } from "./formas-de-pago";
 
@@ -149,6 +150,20 @@ describe("comprobante y textos", () => {
     expect(despuesDeConfirmar("TRANSFER")).toMatch(/después de confirmar/);
     expect(despuesDeConfirmar("ACCOUNT")).toMatch(/cuenta corriente/);
     expect(despuesDeConfirmar("")).toMatch(/Pagás al retirarlo/);
+    expect(despuesDeConfirmar("MODO")).toMatch(/app de MODO.*en un pago/);
+  });
+
+  it("MODO va con lo que se paga online, si el local lo acepta", () => {
+    expect(opcionesDePago(["CASH", "MODO", "CARD"], true)).toEqual([
+      "CARD",
+      "MODO",
+      "CASH",
+      "ACCOUNT",
+    ]);
+    expect(sePagaOnline("MODO")).toBe(true);
+    expect(sePagaOnline("CARD")).toBe(true);
+    expect(sePagaOnline("TRANSFER")).toBe(false);
+    expect(sePagaOnline("")).toBe(false);
   });
 });
 

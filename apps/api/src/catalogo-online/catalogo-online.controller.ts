@@ -464,6 +464,8 @@ class FormasDePagoDto {
   @IsBoolean() transferEnabled!: boolean;
   @IsBoolean() cardEnabled!: boolean;
   @IsBoolean() mercadoPagoEnabled!: boolean;
+  /** MODO (SISTEMA-225); sin mandar, queda como estaba. */
+  @IsOptional() @IsBoolean() modoEnabled?: boolean;
   /** Cuotas y financiación (SISTEMA-179); sin mandar, quedan como estaban. */
   @IsOptional()
   @ValidateIf((_, valor) => valor !== null)

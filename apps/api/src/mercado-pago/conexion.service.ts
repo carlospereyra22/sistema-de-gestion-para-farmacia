@@ -14,6 +14,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { aplicacionDeMercadoPago } from "./aplicacion";
 import { AuditService } from "../audit/audit.service";
 import { BuscadorDeDirecciones } from "../catalogo-online/direcciones";
+import { pedidosPendientesDe } from "../cobros-online/pendientes";
 import { CredentialVault } from "../fiscal/credential-vault";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -28,12 +29,7 @@ import {
   provinciaDe,
   PROVINCIAS,
 } from "./ubicaciones";
-import {
-  ordenarPendientes,
-  rechazoEnPalabras,
-  textoDelPendiente,
-  type PendienteDeCuenta,
-} from "./reglas";
+import { rechazoEnPalabras, textoDelPendiente } from "./reglas";
 
 const MINUTOS_AUTORIZACION = 15;
 const RESERVA_RENOVACION_MS = 2 * 60_000;
@@ -369,79 +365,20 @@ export class MercadoPagoConexionService {
     db: Prisma.TransactionClient | PrismaService,
     org: string,
   ) {
-    const [cobros, devoluciones, pagos, devolucionesOnline] = await Promise.all(
-      [
-        db.mercadoPagoCobro.count({
-          where: {
-            organizationId: org,
-            saleId: null,
-            estado: { in: ["CREANDO", "PENDIENTE", "PAGADO"] },
-          },
-        }),
-        db.mercadoPagoDevolucion.count({
-          where: { organizationId: org, estado: "PENDIENTE" },
-        }),
-        db.catalogPayment.findMany({
-          where: {
-            organizationId: org,
-            provider: "MERCADO_PAGO",
-            OR: [
-              {
-                status: {
-                  in: ["CREANDO", "PENDIENTE", "VALIDANDO", "REVISAR"],
-                },
-              },
-              { status: "PAGADO", saleId: null },
-            ],
-          },
-          select: {
-            status: true,
-            expiresAt: true,
-            order: { select: { id: true, number: true } },
-          },
-          take: 50,
-        }),
-        db.catalogPaymentRefund.findMany({
-          where: {
-            organizationId: org,
-            status: "PENDIENTE",
-            payment: { provider: "MERCADO_PAGO" },
-          },
-          select: {
-            payment: {
-              select: { order: { select: { id: true, number: true } } },
-            },
-          },
-          take: 50,
-        }),
-      ],
-    );
-    const pedidos: PendienteDeCuenta[] = [
-      ...pagos.map((pago): PendienteDeCuenta => ({
-        tipo:
-          pago.status === "REVISAR"
-            ? "REVISAR"
-            : pago.status === "PAGADO"
-              ? "PAGADO_SIN_ENTREGAR"
-              : "COBRO_EN_CURSO",
-        orderId: pago.order.id,
-        numero: pago.order.number,
-        hasta:
-          pago.status === "REVISAR" || pago.status === "PAGADO"
-            ? null
-            : pago.expiresAt.toISOString(),
-      })),
-      ...devolucionesOnline.map((devolucion): PendienteDeCuenta => ({
-        tipo: "DEVOLUCION",
-        orderId: devolucion.payment.order.id,
-        numero: devolucion.payment.order.number,
-        hasta: null,
-      })),
-    ];
-    return {
-      enVentas: cobros + devoluciones,
-      pedidos: ordenarPendientes(pedidos),
-    };
+    const [cobros, devoluciones, pedidos] = await Promise.all([
+      db.mercadoPagoCobro.count({
+        where: {
+          organizationId: org,
+          saleId: null,
+          estado: { in: ["CREANDO", "PENDIENTE", "PAGADO"] },
+        },
+      }),
+      db.mercadoPagoDevolucion.count({
+        where: { organizationId: org, estado: "PENDIENTE" },
+      }),
+      pedidosPendientesDe(db, org, "MERCADO_PAGO"),
+    ]);
+    return { enVentas: cobros + devoluciones, pedidos };
   }
 
   /** Para el diálogo de desconectar: qué lo impide y qué hacer (SISTEMA-182). */

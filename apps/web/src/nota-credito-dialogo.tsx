@@ -23,6 +23,7 @@ import {
   getCash,
   notasCreditoVenta,
   type DevolucionMercadoPago,
+  type MetodoDevolucion,
   type NotaCredito,
   type NotasCreditoVenta,
   type Sale,
@@ -32,16 +33,17 @@ import {
   preferredCashSessionId,
 } from "./lib/active-cash-register";
 import {
-  METODOS_DEVOLUCION,
   comprobanteNota,
   estadoFiscal,
   importeRenglon,
   mercaderiaNota,
   metodoDevolucion,
+  opcionesDeDevolucion,
   renglonesPedido,
   tituloTipo,
   todaLaVenta,
   totalSeleccion,
+  vuelvePor,
   type Seleccion,
 } from "./lib/nota-credito";
 import { letraDeLaFactura } from "./lib/numero-venta";
@@ -52,7 +54,7 @@ const pesos = (minor: string | bigint) =>
     currency: "ARS",
   });
 
-type Metodo = "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "SALDO_A_FAVOR";
+type Metodo = MetodoDevolucion | "SALDO_A_FAVOR";
 
 /**
  * Botón "Nota de crédito" del detalle de una venta (SISTEMA-110): por la venta
@@ -155,6 +157,7 @@ function NotaCreditoDialogo({
   // Se abre con la venta ya cargada, para que no se vea crecer; si tarda, igual.
   const [tardo, setTardo] = useState(false);
   const lista = tardo || Boolean(datos) || Boolean(error);
+  const cobro = datos ? vuelvePor(datos) : null;
   useTaparDetalle(lista);
   const { imprimir, marco } = useImpresionNota({
     token,
@@ -503,18 +506,7 @@ function NotaCreditoDialogo({
                 value={metodo}
                 disabled={busy}
                 icon={<Banknote size={16} aria-hidden />}
-                options={[
-                  // Mercado Pago, sólo si la venta se cobró así y queda algo.
-                  ...METODOS_DEVOLUCION.filter(
-                    ({ value }) =>
-                      value !== "MERCADO_PAGO" ||
-                      BigInt(datos.mercadoPagoMinor ?? "0") > 0n,
-                  ),
-                  // Sólo con un cliente registrado en la venta.
-                  ...(datos.tieneCliente
-                    ? [{ value: "SALDO_A_FAVOR", label: "Saldo a favor" }]
-                    : []),
-                ]}
+                options={opcionesDeDevolucion(datos)}
                 onChange={(valor) => setMetodo(valor as Metodo)}
               />
               {metodo === "CASH" && (
@@ -544,11 +536,11 @@ function NotaCreditoDialogo({
                 />
               )}
             </div>
-            {metodo === "MERCADO_PAGO" ? (
+            {cobro && metodo === cobro.proveedor ? (
               <p className="text-xs leading-relaxed text-slate-600">
-                La plata vuelve sola a la cuenta o tarjeta del cliente. Por
-                Mercado Pago se pueden devolver hasta{" "}
-                {pesos(datos.mercadoPagoMinor ?? "0")}.
+                La plata vuelve sola a la cuenta o tarjeta del cliente. Por{" "}
+                {cobro.nombre} se pueden devolver hasta{" "}
+                {pesos(cobro.disponibleMinor)}.
               </p>
             ) : metodo === "SALDO_A_FAVOR" ? (
               <p className="text-xs leading-relaxed text-slate-600">
@@ -642,7 +634,7 @@ function Hecha({
   onListo,
 }: {
   nota: NotaCredito;
-  /** Cómo quedó la plata devuelta por Mercado Pago (SISTEMA-136). */
+  /** Cómo quedó la plata que devuelve quien la cobró (SISTEMA-136). */
   devolucionMp?: DevolucionMercadoPago;
   busy: boolean;
   error: string;
@@ -653,6 +645,10 @@ function Hecha({
   const mercaderia = mercaderiaNota(nota);
   const fiscal = nota.fiscal ? estadoFiscal(nota.fiscal) : null;
   const imprimible = !nota.fiscal || nota.fiscal.status === "AUTHORIZED";
+  // Vuelve sola: por quien la cobró online o por el QR de Mercado Pago.
+  const quienDevuelve =
+    nota.devueltoPor ??
+    (nota.refundMethod === "MERCADO_PAGO" ? "Mercado Pago" : null);
   const fila = (titulo: string, valor: string) => (
     <div className="flex items-baseline justify-between gap-3 py-2">
       <dt className="text-slate-500">{titulo}</dt>
@@ -689,9 +685,9 @@ function Hecha({
       {BigInt(nota.refundMinor) > 0n && (
         <div className="mt-5 rounded-xl border border-teal-100 bg-marca-970 p-4 text-center">
           <p className="text-xs text-marca-535">
-            {nota.refundMethod === "MERCADO_PAGO"
-              ? "Se devuelve por Mercado Pago"
-              : `Devolvé al cliente (${metodoDevolucion(nota.refundMethod).toLowerCase()})`}
+            {quienDevuelve
+              ? `Se devuelve por ${quienDevuelve}`
+              : `Devolvé al cliente (${metodoDevolucion(nota).toLowerCase()})`}
           </p>
           <p className="mt-1 text-2xl font-semibold tabular-nums text-teal-800">
             {pesos(nota.refundMinor)}

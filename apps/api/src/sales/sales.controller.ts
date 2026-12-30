@@ -15,7 +15,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsEnum,
   IsIn,
   IsInt,
   IsISO8601,
@@ -35,7 +34,6 @@ import {
   MAXIMO_PAGINA_HISTORIAL,
   TAMANIO_PAGINA_HISTORIAL,
 } from "./historial-ventas";
-import { PaymentMethod } from "@prisma/client";
 
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { assertNoEsSoporte } from "../auth/soporte";
@@ -43,7 +41,12 @@ import { OpticaEnLaVentaDto } from "../optica/optica.dto";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { SalesService } from "./sales.service";
-import { NotasCreditoService } from "./notas-credito.service";
+import { METODOS_DE_VENTA, type MetodoDeVenta } from "./metodos-de-venta";
+import {
+  DEVOLUCIONES_DE_NOTA,
+  NotasCreditoService,
+  type DevolucionDeNota,
+} from "./notas-credito.service";
 import { NotasDebitoService } from "./notas-debito.service";
 import { SaleFiscalOptionsDto } from "../fiscal/sale-fiscal-options";
 import { EmisionFiscalService } from "../fiscal/emision-fiscal.service";
@@ -104,7 +107,7 @@ class AppliedOfferDto {
   items!: AppliedOfferItemDto[];
 }
 class PaymentDto {
-  @IsEnum(PaymentMethod) method!: PaymentMethod;
+  @IsIn(METODOS_DE_VENTA) method!: MetodoDeVenta;
   @Type(() => Number) @IsInt() @Min(1) amountMinor!: number;
   @IsOptional() @IsString() cashSessionId?: string;
   // Cobro acreditado de un pago con Mercado Pago (SISTEMA-136).
@@ -209,7 +212,10 @@ class ReasonDto {
   @IsString() @MinLength(3) reason!: string;
 }
 class CancelSaleDto extends ReasonDto {
-  /** Sólo si se cobró con Mercado Pago (SISTEMA-136). */
+  /**
+   * Si la plata vuelve por donde se cobró: Mercado Pago (SISTEMA-136) o el
+   * cobro online de la tienda, como MODO (SISTEMA-225).
+   */
   @IsOptional() @IsBoolean() devolverMercadoPago?: boolean;
 }
 class CustomerReturnItemDto {
@@ -237,9 +243,8 @@ class NotaCreditoDto {
   @Type(() => NotaCreditoItemDto)
   items!: NotaCreditoItemDto[];
   @IsOptional()
-  @IsIn(["CASH", "CARD", "TRANSFER", "MERCADO_PAGO", "SALDO_A_FAVOR"])
-  refundMethod?:
-    "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "SALDO_A_FAVOR";
+  @IsIn(DEVOLUCIONES_DE_NOTA)
+  refundMethod?: DevolucionDeNota;
   @IsOptional() @IsUUID() cashSessionId?: string;
   @IsOptional() @IsBoolean() confirmProduction?: boolean;
 }

@@ -45,10 +45,30 @@ export type EstadoPagoPedido =
   | "VENCIDO";
 
 /** Formas de pago del catálogo que se cobran online. */
-export const FORMAS_ONLINE = ["CARD", "MERCADO_PAGO"] as const;
+export const FORMAS_ONLINE = ["CARD", "MERCADO_PAGO", "MODO"] as const;
 export type FormaOnline = (typeof FORMAS_ONLINE)[number];
 export const esFormaOnline = (forma: string | null): forma is FormaOnline =>
-  forma === "CARD" || forma === "MERCADO_PAGO";
+  (FORMAS_ONLINE as readonly (string | null)[]).includes(forma);
+
+/** Las que se pagan saliendo a la página del proveedor. */
+export type FormaEnPagina = Exclude<FormaOnline, "CARD">;
+
+/** Tipo de intento de cada forma (`CatalogPayment.kind`). */
+export const TIPO_DE_INTENTO: Record<FormaOnline, string> = {
+  CARD: "TARJETA",
+  MERCADO_PAGO: "BILLETERA",
+  MODO: "MODO",
+};
+
+/** Cómo se nombra a quien cobra, en lo que leen el local y el cliente. */
+export const NOMBRE_DE_PROCESADOR: Record<string, string> = {
+  MERCADO_PAGO: "Mercado Pago",
+  MODO: "MODO",
+  PAYWAY: "Payway",
+};
+
+export const nombreDelProcesador = (proveedor: string | null | undefined) =>
+  proveedor ? (NOMBRE_DE_PROCESADOR[proveedor] ?? proveedor) : null;
 
 /** Minutos para pagar un pedido recién enviado. */
 export const MINUTOS_PARA_PAGAR = 30;
@@ -56,6 +76,14 @@ export const MINUTOS_PARA_PAGAR = 30;
 export const HORAS_PARA_PAGAR_CONFIRMADO = 48;
 /** Lo que dura un intento antes de que el worker lo dé por terminado. */
 export const MINUTOS_DEL_INTENTO = 45;
+/** Un intento sin página de pago después de esto quedó a medias: se cierra. */
+export const SEGUNDOS_PARA_ABRIR = 30;
+/**
+ * Un pago vencido se vuelve a mirar cada 10 minutos durante dos horas
+ * (SISTEMA-225): el cliente pudo terminarlo justo cuando cerraba.
+ */
+export const HORAS_DE_PAGO_TARDIO = 2;
+export const MINUTOS_ENTRE_REPASOS = 10;
 
 /**
  * Hasta cuándo puede pagar el cliente: 30 minutos desde que lo envió o, si la
@@ -158,6 +186,8 @@ export type DatosDelPago = {
   installments?: number;
   cardBrand?: string;
   cardType?: string;
+  /** Banco del cliente, si lo dice. */
+  issuerName?: string;
   challengeUrl?: string | null;
 };
 
@@ -261,8 +291,8 @@ export function motivoDeRechazo(detalle: string | undefined): string {
   }
 }
 
-/** Lo que antepone el sistema a los rechazos de Mercado Pago (aErrorDeProveedor). */
-const PREFIJO_RECHAZO_MP = "Mercado Pago no aceptó el pedido";
+/** Lo que antepone el sistema a los rechazos de un proveedor (aErrorDeProveedor). */
+const RECHAZO_TECNICO = /^(Mercado Pago|MODO|Payway) no aceptó el pedido/;
 
 /**
  * Lo que ve el cliente cuando el cobro falla (SISTEMA-182). Un rechazo de
@@ -276,7 +306,7 @@ export function motivoParaElCliente(
   mensaje: string,
   general = "No pudimos cobrar con esta tarjeta. Probá con otra tarjeta u otra forma de pago.",
 ): string {
-  if (!mensaje.startsWith(PREFIJO_RECHAZO_MP)) return mensaje;
+  if (!RECHAZO_TECNICO.test(mensaje)) return mensaje;
   const codigo = /:\s*([a-z0-9_]+)\s*$/.exec(mensaje)?.[1];
   if (codigo) return motivoDeRechazo(codigo);
   return general;

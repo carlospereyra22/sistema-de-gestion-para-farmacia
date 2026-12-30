@@ -55,6 +55,7 @@ import {
   registrarTokenRenovado,
   usarRenovador,
 } from "./lib/token-vigente";
+import type { ProveedorDeCobros } from "./lib/cobros-online-api";
 import { fijarPaletaActiva } from "./lib/paleta-activa";
 import { PreventaApp } from "./preventa-app";
 import {
@@ -204,6 +205,10 @@ export function App(): ReactElement {
   const [puntosHabilitados, setPuntosHabilitados] = useState(false);
   // Juegos del catálogo (SISTEMA-133): módulo aparte.
   const [juegosHabilitados, setJuegosHabilitados] = useState(false);
+  // Cuentas de MODO y de Payway (SISTEMA-225): las habilita la plataforma.
+  const [cobrosHabilitados, setCobrosHabilitados] = useState<
+    ProveedorDeCobros[]
+  >([]);
   const [modoPreventa, setModoPreventa] = useState<ModoPreventa | null>(
     leerModoPreventa,
   );
@@ -373,6 +378,7 @@ export function App(): ReactElement {
     setPedidosUnificados(modulos.pedidosUnificados);
     setPuntosHabilitados(modulos.puntosHabilitados);
     setJuegosHabilitados(modulos.juegosHabilitados);
+    setCobrosHabilitados(modulos.cobrosHabilitados);
     setOrganizationId(membership?.organizationId);
   };
   /**
@@ -966,6 +972,7 @@ export function App(): ReactElement {
                 onPedidosUnificadosChange={setPedidosUnificados}
                 puntosHabilitados={puntosHabilitados}
                 juegosHabilitados={juegosHabilitados}
+                cobrosHabilitados={cobrosHabilitados}
                 onAbrirPreventaMovil={() => elegirModoPreventa("movil")}
                 volverAPreventaSiempre={abrePreventaMovil({
                   habilitada: preventaHabilitada,

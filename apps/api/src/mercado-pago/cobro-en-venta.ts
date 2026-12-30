@@ -134,7 +134,7 @@ export async function anotarDevolucion(
         : null;
     if (online) return online;
     throw new BadRequestException(
-      "Esta venta no se cobró con Mercado Pago: elegí otra forma de devolver la plata.",
+      "No queda nada por devolver de lo cobrado online en esta venta: elegí otra forma de devolver la plata.",
     );
   }
   await tx.$queryRaw`SELECT id FROM "MercadoPagoCobro" WHERE id=${cobro.id}::uuid FOR UPDATE`;

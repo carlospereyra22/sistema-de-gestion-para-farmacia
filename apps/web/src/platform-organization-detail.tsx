@@ -1183,6 +1183,8 @@ export function PlatformOrganizationDetail({
         iaCatalogoEnabled={Boolean(data.iaCatalogoEnabled)}
         iaGestionEnabled={Boolean(data.iaGestionEnabled)}
         mercadoPagoEnabled={Boolean(data.mercadoPagoEnabled)}
+        modoEnabled={Boolean(data.modoEnabled)}
+        paywayEnabled={Boolean(data.paywayEnabled)}
         plan={
           subscription && !subscription.exempt ? subscription.plan : undefined
         }

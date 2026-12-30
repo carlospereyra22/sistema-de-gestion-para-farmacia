@@ -45,6 +45,7 @@ import { linkDelMapa } from "./lib/catalogo-sucursales";
 import {
   ayudaDelCobro,
   comoSePago,
+  nombreDeQuienCobra,
   etiquetaDelCobro,
 } from "./lib/cobro-online";
 import { fechaYHora } from "./lib/finanzas";
@@ -70,6 +71,7 @@ export const FORMA_DE_PAGO = {
   ACCOUNT: "Cuenta corriente",
   CARD: "Tarjeta",
   MERCADO_PAGO: "Mercado Pago",
+  MODO: "MODO",
 } as const;
 
 /** Lo que se dice al terminar cada paso, al lado de los botones. */
@@ -289,11 +291,8 @@ export function DetallePedidoCatalogo({
                 // Rechazar un pedido pagado devuelve la plata (SISTEMA-179).
                 <AvisoDeDetalle tono="atencion">
                   Se le devuelven {pesos(pedido.pagoOnline.amountMinor)} al
-                  cliente por{" "}
-                  {pedido.pagoOnline.proveedor === "MERCADO_PAGO"
-                    ? "Mercado Pago"
-                    : "el mismo medio"}
-                  , desde la cuenta que cobró.
+                  cliente por {nombreDeQuienCobra(pedido.pagoOnline.proveedor)},
+                  desde la cuenta que cobró.
                 </AvisoDeDetalle>
               ) : null}
               <label className="block text-sm text-slate-700">
@@ -500,7 +499,9 @@ export function DetallePedidoCatalogo({
               {pesos(pedido.pagoOnline.amountMinor)}.
             </p>
           ) : null}
-          <p className="text-xs">{ayudaDelCobro(pedido.paymentStatus)}</p>
+          <p className="text-xs">
+            {ayudaDelCobro(pedido.paymentStatus, pedido.pagoOnline?.proveedor)}
+          </p>
           {/* Sin esto el cobro quedaba trabado para siempre (SISTEMA-182). */}
           {pedido.paymentStatus === "REVISAR" && canManage && acceso ? (
             <div className="pt-1">

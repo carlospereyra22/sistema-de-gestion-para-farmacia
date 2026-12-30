@@ -385,6 +385,9 @@ export type CurrentUserProfile = {
       pointsEnabled?: boolean;
       /** Módulo Juegos del catálogo (SISTEMA-133), lo habilita la plataforma. */
       juegosEnabled?: boolean;
+      /** Conectar su cuenta de MODO o de Payway (SISTEMA-225), lo habilita la plataforma. */
+      modoEnabled?: boolean;
+      paywayEnabled?: boolean;
       /** Paleta de colores de la farmacia (SISTEMA-124); null = los de siempre. */
       paleta?: unknown;
     };
@@ -3549,10 +3552,15 @@ export type OfertaDeVentaRegistrada = {
 export type Sale = {
   id: string;
   /**
-   * Con qué se pagó por Mercado Pago y en qué cuenta (SISTEMA-179): «Tarjeta
-   * Visa crédito, 6 cuotas», «QR · dinero en Mercado Pago».
+   * Con qué se pagó online y en qué cuenta (SISTEMA-179): «Tarjeta Visa
+   * crédito, 6 cuotas», «QR · dinero en Mercado Pago», «MODO, Visa crédito».
    */
-  detallePago?: { forma: string; cuenta: string } | null;
+  detallePago?: {
+    forma: string;
+    cuenta: string;
+    /** Quién cobró online, si puede devolver solo la plata (SISTEMA-225). */
+    cobradoPor?: string | null;
+  } | null;
   /** Cuántas notas de crédito tiene (historial, SISTEMA-110). */
   notasCredito?: number;
   /** Cuántas notas de débito vigentes tiene (historial, SISTEMA-207). */
@@ -4148,6 +4156,8 @@ export type NotaCredito = {
   /** Parte devuelta en plata. */
   refundMinor: string;
   refundMethod: "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | null;
+  /** Si la devolvió quien la cobró online: «MODO» (SISTEMA-225). */
+  devueltoPor?: string | null;
   items: {
     saleItemId: string;
     name: string;
@@ -4163,9 +4173,15 @@ export type NotasCreditoVenta = {
   tipo: "INTERNA" | "FACTURA" | "FACTURA_PRUEBA" | null;
   motivo: string | null;
   cuentaCorriente: boolean;
-  metodoSugerido: "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO";
+  metodoSugerido: MetodoDevolucion;
   /** Lo que todavía se puede devolver por Mercado Pago (SISTEMA-136). */
   mercadoPagoMinor?: string;
+  /** Quién cobró online y cuánto puede devolver todavía (SISTEMA-225). */
+  vuelvePor?: {
+    proveedor: "MERCADO_PAGO" | "MODO" | "PAYWAY";
+    nombre: string;
+    disponibleMinor: string;
+  } | null;
   /** La venta tiene cliente: se puede dejar saldo a favor. */
   tieneCliente: boolean;
   items: {
@@ -4226,13 +4242,15 @@ export async function listarNotasCredito(
     total: number;
   };
 }
+/** Cómo vuelve la plata. MODO y PAYWAY: sólo si la venta se cobró así. */
+export type MetodoDevolucion =
+  "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "MODO" | "PAYWAY";
 export type NotaCreditoPedido = {
   requestId: string;
   reason: string;
   items: { saleItemId: string; quantity: number; reponer: boolean }[];
   /** SALDO_A_FAVOR: queda en la cuenta corriente del cliente. */
-  refundMethod?:
-    "CASH" | "CARD" | "TRANSFER" | "MERCADO_PAGO" | "SALDO_A_FAVOR";
+  refundMethod?: MetodoDevolucion | "SALDO_A_FAVOR";
   cashSessionId?: string;
   confirmProduction?: boolean;
 };
@@ -4397,8 +4415,10 @@ export async function cancelSale(
   };
 }
 
-/** Cómo quedó la plata que se pidió devolver por Mercado Pago. */
+/** Cómo quedó la plata que se pidió devolver por donde se cobró. */
 export type DevolucionMercadoPago = {
+  /** Quién la devuelve; sin dato, Mercado Pago (SISTEMA-225). */
+  por?: string | null;
   estado: "PENDIENTE" | "HECHA" | "RECHAZADA";
   detalle: string | null;
 };

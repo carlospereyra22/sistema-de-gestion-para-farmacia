@@ -196,6 +196,8 @@ export class PlatformOrganizationsService {
         iaCatalogoEnabled: true,
         iaGestionEnabled: true,
         mercadoPagoEnabled: true,
+        modoEnabled: true,
+        paywayEnabled: true,
         subscription: { include: subscriptionInclude },
         // Para el selector de Soporte: farmacia o sucursal (SISTEMA-89).
         branches: {
@@ -250,6 +252,8 @@ export class PlatformOrganizationsService {
         iaCatalogoEnabled: true,
         iaGestionEnabled: true,
         mercadoPagoEnabled: true,
+        modoEnabled: true,
+        paywayEnabled: true,
         paleta: true,
         subscription: { include: subscriptionInclude },
         branches: {
@@ -844,6 +848,8 @@ export class PlatformOrganizationsService {
       iaCatalogoEnabled?: boolean;
       iaGestionEnabled?: boolean;
       mercadoPagoEnabled?: boolean;
+      modoEnabled?: boolean;
+      paywayEnabled?: boolean;
     },
   ) {
     const modulos = {
@@ -854,6 +860,8 @@ export class PlatformOrganizationsService {
       iaCatalogoEnabled: true,
       iaGestionEnabled: true,
       mercadoPagoEnabled: true,
+      modoEnabled: true,
+      paywayEnabled: true,
     } as const;
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${organizationId}::uuid FOR UPDATE`;
@@ -897,6 +905,12 @@ export class PlatformOrganizationsService {
           ...(input.mercadoPagoEnabled !== undefined
             ? { mercadoPagoEnabled: input.mercadoPagoEnabled }
             : {}),
+          ...(input.modoEnabled !== undefined
+            ? { modoEnabled: input.modoEnabled }
+            : {}),
+          ...(input.paywayEnabled !== undefined
+            ? { paywayEnabled: input.paywayEnabled }
+            : {}),
         },
         select: modulos,
       });
@@ -927,11 +941,14 @@ export class PlatformOrganizationsService {
           before: { juegosEnabled: before.juegosEnabled },
           after: { juegosEnabled: after.juegosEnabled },
         });
-      // IA (SISTEMA-135) y Mercado Pago (SISTEMA-136): cada uno por separado.
+      // IA (SISTEMA-135), Mercado Pago (SISTEMA-136), MODO y Payway
+      // (SISTEMA-225): cada uno por separado.
       for (const [campo, accion] of [
         ["iaCatalogoEnabled", "PLATFORM_IA_CATALOGO"],
         ["iaGestionEnabled", "PLATFORM_IA_GESTION"],
         ["mercadoPagoEnabled", "PLATFORM_MERCADO_PAGO"],
+        ["modoEnabled", "PLATFORM_MODO"],
+        ["paywayEnabled", "PLATFORM_PAYWAY"],
       ] as const)
         if (before[campo] !== after[campo])
           await recordPlatformAudit(tx, {

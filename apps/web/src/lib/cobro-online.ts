@@ -29,6 +29,16 @@ export type PagoOnline = {
   pagadoAt: string | null;
 };
 
+const QUIEN_COBRA: Record<string, string> = {
+  MERCADO_PAGO: "Mercado Pago",
+  MODO: "MODO",
+  PAYWAY: "Payway",
+};
+
+/** Cómo se nombra a quien cobró online (SISTEMA-225). */
+export const nombreDeQuienCobra = (proveedor: string) =>
+  QUIEN_COBRA[proveedor] ?? proveedor;
+
 const MARCA: Record<string, string> = {
   visa: "Visa",
   master: "Mastercard",
@@ -40,14 +50,23 @@ const MARCA: Record<string, string> = {
   maestro: "Maestro",
   debcabal: "Cabal Débito",
   account_money: "Dinero en cuenta",
+  // Como las nombra MODO.
+  mastercard: "Mastercard",
+  american_express: "American Express",
 };
 
-/** «Visa crédito, 3 cuotas sin interés» o «Mercado Pago». */
+/** «Visa crédito, 3 cuotas sin interés», «Mercado Pago» o «MODO, Visa crédito». */
 export function comoSePago(pago: PagoOnline | null | undefined): string | null {
   if (!pago || (pago.estado !== "PAGADO" && pago.estado !== "DEVUELTO"))
     return null;
   if (pago.tipo === "BILLETERA" && !pago.marca) return "Mercado Pago";
-  const marca = pago.marca ? (MARCA[pago.marca] ?? pago.marca) : "Tarjeta";
+  if (pago.tipo === "MODO")
+    return pago.marca
+      ? `MODO, ${comoSePago({ ...pago, tipo: "TARJETA" })}`
+      : "MODO";
+  const marca = pago.marca
+    ? (MARCA[pago.marca.toLowerCase().replace(/\s+/g, "_")] ?? pago.marca)
+    : "Tarjeta";
   const tipo = marca.includes("Débito")
     ? ""
     : pago.tipoDeTarjeta === "debit_card"
@@ -90,6 +109,7 @@ export function etiquetaDelCobro(estado: EstadoPagoPedido | null | undefined): {
 /** Qué hacer con el pedido según el cobro (texto de ayuda en el detalle). */
 export function ayudaDelCobro(
   estado: EstadoPagoPedido | null | undefined,
+  proveedor = "MERCADO_PAGO",
 ): string | null {
   switch (estado) {
     case "ESPERANDO_CONFIRMACION":
@@ -99,7 +119,7 @@ export function ayudaDelCobro(
     case "PAGADO":
       return "Ya está cobrado: al entregarlo se registra la venta con ese cobro, sin cobrar de nuevo. Si lo rechazás, la plata vuelve sola al cliente.";
     case "REVISAR":
-      return "El pago que informó el procesador no coincide, no terminó o tuvo un contracargo. Revisalo en tu cuenta de Mercado Pago y tocá «Resolver revisión».";
+      return `El pago que informó ${nombreDeQuienCobra(proveedor)} no coincide, no terminó o tuvo un contracargo. ${proveedor === "MODO" ? "Revisalo en las liquidaciones de tu procesador" : `Revisalo en tu cuenta de ${nombreDeQuienCobra(proveedor)}`} y tocá «Resolver revisión».`;
     case "DEVUELTO":
       return "La plata se le devolvió al cliente por el mismo medio.";
     default:

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { comoSePagoEnElCatalogo, tiempoParaPagar } from "./pago-online";
+import {
+  comoSePagaConModo,
+  comoSePagoEnElCatalogo,
+  tiempoParaPagar,
+} from "./pago-online";
 import type { PagoOnline } from "./api";
 
 const pago: PagoOnline = {
@@ -31,6 +35,23 @@ describe("pago online en el catálogo", () => {
     expect(
       comoSePagoEnElCatalogo({ ...pago, tipo: "BILLETERA", marca: null }),
     ).toBe("Con Mercado Pago");
+  });
+
+  it("nombra a MODO y la tarjeta que eligió ahí", () => {
+    const modo = { ...pago, tipo: "MODO" as const, cuotas: 1, marca: null };
+    expect(comoSePagoEnElCatalogo(modo)).toBe("Con MODO");
+    expect(
+      comoSePagoEnElCatalogo({
+        ...modo,
+        marca: "AMERICAN EXPRESS",
+        tipoDeTarjeta: "credit_card",
+      }),
+    ).toBe("Con MODO, American Express crédito, en un pago");
+  });
+
+  it("explica MODO según se esté en el celular o en la computadora", () => {
+    expect(comoSePagaConModo(true)).not.toMatch(/QR/);
+    expect(comoSePagaConModo(false)).toMatch(/código QR/);
   });
 
   it("cuenta el tiempo que queda para pagar", () => {

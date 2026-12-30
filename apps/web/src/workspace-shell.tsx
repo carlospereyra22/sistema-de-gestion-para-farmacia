@@ -204,6 +204,7 @@ import { SaleProductPricing } from "./sale-product-pricing";
 import { paymentsAfterDiscount } from "./lib/discount-editor";
 import { subscribeSalesDataRefresh } from "./lib/sales-data-refresh";
 import { SaleConceptMenu } from "./sale-concept-menu";
+import type { ProveedorDeCobros } from "./lib/cobros-online-api";
 import { conceptMaximumQuantity } from "./lib/concept-amount";
 import { SaleFiscalSettings } from "./sale-fiscal-settings";
 import { useFacturaDeLaVenta } from "./lib/use-factura-de-la-venta";
@@ -663,6 +664,7 @@ export function WorkspaceShell({
   onPedidosUnificadosChange,
   puntosHabilitados = false,
   juegosHabilitados = false,
+  cobrosHabilitados,
   onAbrirPreventaMovil,
   volverAPreventaSiempre = false,
   onLogout,
@@ -684,6 +686,8 @@ export function WorkspaceShell({
   puntosHabilitados?: boolean;
   /** La farmacia tiene el módulo Juegos (SISTEMA-133). */
   juegosHabilitados?: boolean;
+  /** Con quiénes puede conectar su cuenta para cobrar (SISTEMA-225). */
+  cobrosHabilitados?: readonly ProveedorDeCobros[];
   /** Abre la preventa a pantalla completa (versión celular). */
   onAbrirPreventaMovil?: () => void;
   /** Quien trabaja en la preventa ve "Volver a Preventa" en cualquier tamaño. */
@@ -3427,6 +3431,7 @@ export function WorkspaceShell({
                 puedeMercadoPago={permissionCodes.includes(
                   "MERCADO_PAGO_MANAGE",
                 )}
+                cobrosHabilitados={cobrosHabilitados}
                 stockMinimo={
                   permissionCodes.includes("INVENTORY_READ") ||
                   permissionCodes.includes("CATALOG_READ")

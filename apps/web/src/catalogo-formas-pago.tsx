@@ -35,18 +35,20 @@ import {
   avisoCbu,
   cbuLegible,
   cuentasParaGuardar,
+  cuentasQueCobran,
   cuentaVacia,
   digitosCbu,
   estadoDeConexion,
   firmaDeFormas,
   GRUPOS_DE_FORMAS,
   MAXIMO_CUENTAS,
-  NOMBRE_PROVEEDOR,
   OPCIONES_DE_TOPE,
   planesQueSeOfrecen,
   problemaDeFormasDePago,
+  SECCION_DE_PROVEEDOR,
   TITULO_FORMA,
 } from "./lib/catalogo-formas-pago";
+import { nombreDeQuienCobra } from "./lib/cobro-online";
 import { avisoCuit, digitosCuit, formatearCuit } from "./lib/cuit";
 import { useBorrador } from "./lib/use-borrador";
 import { CatalogoConvenios } from "./catalogo-convenios";
@@ -56,7 +58,11 @@ const campo =
 
 type Interruptores = Pick<
   FormasDePagoParaGuardar,
-  "cashEnabled" | "transferEnabled" | "cardEnabled" | "mercadoPagoEnabled"
+  | "cashEnabled"
+  | "transferEnabled"
+  | "cardEnabled"
+  | "mercadoPagoEnabled"
+  | "modoEnabled"
 >;
 
 const CLAVE: Record<FormaDelCatalogo, keyof Interruptores> = {
@@ -64,6 +70,7 @@ const CLAVE: Record<FormaDelCatalogo, keyof Interruptores> = {
   TRANSFER: "transferEnabled",
   CARD: "cardEnabled",
   MERCADO_PAGO: "mercadoPagoEnabled",
+  MODO: "modoEnabled",
 };
 
 /** Cómo se ve una cuenta guardada al editarla: CBU en grupos y CUIT con guiones. */
@@ -76,8 +83,10 @@ const cuentaParaEditar = (
 });
 
 const paraEditar = (leidas: FormasDePagoCatalogo): FormasDePagoParaGuardar => {
-  const prendida = (forma: FormaDelCatalogo) =>
-    leidas.formas.find((f) => f.forma === forma)?.prendida ?? false;
+  const una = (forma: FormaDelCatalogo) =>
+    leidas.formas.find((f) => f.forma === forma);
+  const prendida = (forma: FormaDelCatalogo) => una(forma)?.prendida ?? false;
+  const modo = una("MODO");
   return {
     cashEnabled: prendida("CASH"),
     // Una API vieja no lo manda: como antes, en las dos entregas.
@@ -86,6 +95,8 @@ const paraEditar = (leidas: FormasDePagoCatalogo): FormasDePagoParaGuardar => {
     transferEnabled: prendida("TRANSFER"),
     cardEnabled: prendida("CARD"),
     mercadoPagoEnabled: prendida("MERCADO_PAGO"),
+    // Sólo si la empresa la tiene habilitada: una API vieja la rechazaría.
+    ...(modo ? { modoEnabled: modo.prendida } : {}),
     cardMaxInstallments: leidas.cuotas.maximo,
     cardCreditEnabled: leidas.cuotas.credito,
     cardDebitEnabled: leidas.cuotas.debito,
@@ -178,9 +189,9 @@ export function CatalogoFormasDePago({
         i === indice ? { ...cuenta, ...cambio } : cuenta,
       ),
     });
-  const procesador = leidas.proveedores.find(
-    (p) => p.proveedor === leidas.proveedorTarjeta,
-  );
+  const visible = (forma: FormaDelCatalogo) =>
+    leidas.formas.some((f) => f.forma === forma);
+  const conexiones = cuentasQueCobran(leidas);
 
   const guardar = async () => {
     setGuardando(true);
@@ -213,7 +224,7 @@ export function CatalogoFormasDePago({
   };
 
   const interruptor = (forma: FormaDelCatalogo) => {
-    const prendida = datos[CLAVE[forma]];
+    const prendida = datos[CLAVE[forma]] ?? false;
     const motivo = leidas.formas.find((f) => f.forma === forma)?.motivo;
     return (
       <div key={forma}>
@@ -357,15 +368,27 @@ export function CatalogoFormasDePago({
             {grupo.titulo}
           </p>
           {grupo.online ? (
-            <ConexionDeCobro
-              proveedor={procesador}
-              onIr={() =>
-                void navegar("/?pagina=organizacion&seccion=mercadopago")
-              }
-            />
+            <div
+              className={`grid gap-2 ${conexiones.length > 1 ? "xl:grid-cols-2" : ""}`}
+            >
+              {conexiones.map((proveedor) => (
+                <ConexionDeCobro
+                  key={proveedor}
+                  proveedor={proveedor}
+                  estado={leidas.proveedores.find(
+                    (p) => p.proveedor === proveedor,
+                  )}
+                  onIr={() =>
+                    void navegar(
+                      `/?pagina=organizacion&seccion=${SECCION_DE_PROVEEDOR[proveedor]}`,
+                    )
+                  }
+                />
+              ))}
+            </div>
           ) : null}
           <div className="grid gap-x-8 md:grid-cols-2">
-            {grupo.formas.map(interruptor)}
+            {grupo.formas.filter(visible).map(interruptor)}
           </div>
         </div>
       ))}
@@ -422,15 +445,18 @@ export function CatalogoFormasDePago({
   );
 }
 
-/** Estado de la cuenta que cobra tarjetas y billetera, y qué falta. */
+/** Estado de una cuenta que cobra online (tarjetas y billetera, o MODO) y qué falta. */
 function ConexionDeCobro({
   proveedor,
+  estado: conexion,
   onIr,
 }: {
-  proveedor: ProveedorDeCobro | undefined;
+  proveedor: ProveedorDeCobro["proveedor"];
+  estado: ProveedorDeCobro | undefined;
   onIr: () => void;
 }) {
-  const estado = estadoDeConexion(proveedor);
+  const nombre = nombreDeQuienCobra(proveedor);
+  const estado = estadoDeConexion(conexion);
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 px-3 py-2">
       <span
@@ -443,9 +469,10 @@ function ConexionDeCobro({
         )}
       </span>
       <div className="min-w-0 flex-1 basis-40">
-        <p className="text-[11px] text-slate-500">
-          Procesador:{" "}
-          {proveedor ? NOMBRE_PROVEEDOR[proveedor.proveedor] : "sin conectar"}
+        <p className="text-xs text-slate-500">
+          {proveedor === "MODO"
+            ? "Cuenta de MODO"
+            : `Tarjetas y billetera: ${nombre}`}
         </p>
         <p
           className={`text-sm font-semibold ${estado.listo ? "text-emerald-700" : "text-amber-800"}`}
@@ -462,7 +489,7 @@ function ConexionDeCobro({
           icono={<ArrowRight size={15} aria-hidden />}
           onClick={onIr}
         >
-          Ir a Mercado Pago
+          Ir a {nombre}
         </Boton>
       ) : null}
     </div>

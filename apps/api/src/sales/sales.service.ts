@@ -38,7 +38,11 @@ import {
   pagoMercadoPago,
   usarCobro,
 } from "../mercado-pago/cobro-en-venta";
-import { usarPagoOnline } from "../cobros-online/cobro-en-pedido";
+import {
+  cobroOnlineDeVenta,
+  usarPagoOnline,
+} from "../cobros-online/cobro-en-pedido";
+import { nombreDelProcesador } from "../cobros-online/reglas";
 import { formaDelPagoOnline } from "../catalogo-online/actividad-portal";
 
 /** El medio de un cobro con QR, como lo informa Mercado Pago. */
@@ -64,6 +68,7 @@ import {
 } from "../accounts/puntos-reglas";
 import { PrismaService } from "../prisma/prisma.service";
 import { stockAvailability } from "../inventory/stock-availability";
+import type { MetodoDeVenta } from "./metodos-de-venta";
 import { allocateSaleLots } from "./sale-lot-allocation";
 import type { OpticaEnLaVenta, ThermalTicket } from "@gestion/contracts";
 import {
@@ -154,7 +159,7 @@ export type SaleInput = {
     productName?: string;
   }[];
   payments: {
-    method: PaymentMethod;
+    method: MetodoDeVenta;
     amountMinor: number;
     cashSessionId?: string;
     /** Cobro acreditado que respalda un pago MERCADO_PAGO (SISTEMA-136). */
@@ -512,7 +517,15 @@ export class SalesService {
       conexion?.mpUserId === mpUserId && conexion.nombre
         ? `${conexion.nombre} (${mpUserId})`
         : mpUserId;
-    const detallePago = new Map<string, { forma: string; cuenta: string }>([
+    const detallePago = new Map<
+      string,
+      {
+        forma: string;
+        cuenta: string;
+        /** Quién cobró y puede devolver la plata al anular (SISTEMA-225). */
+        cobradoPor: string;
+      }
+    >([
       ...cobrosQr.flatMap((c) =>
         c.saleId
           ? [
@@ -521,6 +534,7 @@ export class SalesService {
                 {
                   forma: medioDelQr(c.medio),
                   cuenta: `Mercado Pago · cuenta ${cuentaMp(c.mpUserId)}`,
+                  cobradoPor: "Mercado Pago",
                 },
               ] as const,
             ]
@@ -535,11 +549,15 @@ export class SalesService {
                   forma:
                     c.kind === "BILLETERA" && !c.cardBrand
                       ? "Billetera de Mercado Pago"
-                      : `Tarjeta ${formaDelPagoOnline(c)}`,
-                  cuenta:
+                      : c.kind === "MODO"
+                        ? formaDelPagoOnline(c)
+                        : `Tarjeta ${formaDelPagoOnline(c)}`,
+                  cuenta: `${nombreDelProcesador(c.provider)} · cuenta ${
                     c.provider === "MERCADO_PAGO"
-                      ? `Mercado Pago · cuenta ${cuentaMp(c.providerAccount)}`
-                      : `${c.provider} · ${c.providerAccount}`,
+                      ? cuentaMp(c.providerAccount)
+                      : c.providerAccount
+                  }`,
+                  cobradoPor: nombreDelProcesador(c.provider) ?? c.provider,
                 },
               ] as const,
             ]
@@ -3005,15 +3023,20 @@ export class SalesService {
     branchId: string,
     saleId: string,
     reason: string,
-    /** Obligatorio si la venta se cobró con Mercado Pago (SISTEMA-136). */
+    /** Obligatorio si se cobró con Mercado Pago (SISTEMA-136) o MODO. */
     devolverMercadoPago?: boolean,
   ) {
     await this.assert(actorId, organizationId, "SALE_CANCEL");
-    const { devolucionId, ...anulada } = await this.prisma.$transaction(
+    const { vuelta, ...anulada } = await this.prisma.$transaction(
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Sale" WHERE id = ${saleId}::uuid AND "organizationId" = ${organizationId}::uuid AND "branchId" = ${branchId}::uuid FOR UPDATE`;
         const sale = await tx.sale.findFirst({
-          where: { id: saleId, organizationId, branchId, status: "COMPLETED" },
+          where: {
+            id: saleId,
+            organizationId,
+            branchId,
+            status: "COMPLETED",
+          },
           include: {
             items: true,
             payments: true,
@@ -3114,17 +3137,19 @@ export class SalesService {
             },
           });
         }
-        // La plata de Mercado Pago no vuelve sola: quien anula decide, y queda
-        // anotado si la devolvió de otra forma.
-        const conMercadoPago = sale.payments.some(
+        // Lo cobrado con Mercado Pago o MODO no vuelve solo: quien anula decide,
+        // y queda anotado si la devolvió de otra forma.
+        const cobradoPor = sale.payments.some(
           (payment) => payment.method === PaymentMethod.MERCADO_PAGO,
-        );
-        if (conMercadoPago && devolverMercadoPago === undefined)
+        )
+          ? "Mercado Pago"
+          : (await cobroOnlineDeVenta(tx, organizationId, sale.id))?.nombre;
+        if (cobradoPor && devolverMercadoPago === undefined)
           throw new BadRequestException(
-            "Esta venta se cobró con Mercado Pago. Indicá si devolvés la plata por Mercado Pago o de otra forma.",
+            `Esta venta se cobró con ${cobradoPor}. Indicá si devolvés la plata por ${cobradoPor} o de otra forma.`,
           );
         const devolucionId =
-          conMercadoPago && devolverMercadoPago
+          cobradoPor && devolverMercadoPago
             ? await anotarDevolucion(tx, {
                 organizationId,
                 branchId,
@@ -3265,7 +3290,7 @@ export class SalesService {
             ...(closedIssues.count
               ? { offlineIssuesResolved: closedIssues.count }
               : {}),
-            ...(conMercadoPago
+            ...(cobradoPor
               ? { devolucionMercadoPago: devolucionId ?? "DE_OTRA_FORMA" }
               : {}),
             ...(puntos.revertidos || puntos.devueltos
@@ -3279,15 +3304,21 @@ export class SalesService {
               : {}),
           },
         });
-        return { id: cancelled.id, status: cancelled.status, devolucionId };
+        return {
+          id: cancelled.id,
+          status: cancelled.status,
+          // Con la transacción cerrada se le pide a quien cobró.
+          vuelta: devolucionId && { id: devolucionId, por: cobradoPor },
+        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
-    if (!devolucionId) return anulada;
-    const devolucion = await this.mercadoPago?.procesarSinFallar(devolucionId);
+    if (!vuelta) return anulada;
+    const devolucion = await this.mercadoPago?.procesarSinFallar(vuelta.id);
     return {
       ...anulada,
       devolucionMercadoPago: {
+        por: vuelta.por,
         estado: devolucion?.estado ?? "PENDIENTE",
         detalle: devolucion?.detalle ?? null,
       },

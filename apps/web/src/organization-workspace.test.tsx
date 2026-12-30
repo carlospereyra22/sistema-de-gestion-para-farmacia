@@ -27,7 +27,7 @@ describe("organization workspace", () => {
       const nav = html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
       expect(nav.match(/<button/g)).toHaveLength(5);
       expect(nav).toContain("Facturación");
-      expect(nav).toContain("Mercado Pago");
+      expect(nav).toContain("Medios de cobro");
       expect(nav).toContain("Datos generales");
       expect(nav).toContain("Sucursales");
       expect(nav).toContain("Tickets y comprobantes");
@@ -37,6 +37,55 @@ describe("organization workspace", () => {
       expect(nav.match(/aria-current="page"/g)).toHaveLength(1);
     },
   );
+  it("las cuentas van juntas en «Medios de cobro», sólo las habilitadas (SISTEMA-225)", () => {
+    const con = (
+      puedeMercadoPago: boolean,
+      cobrosHabilitados: ("MODO" | "PAYWAY")[] = ["MODO"],
+      tab: OrganizationTab = "modo",
+    ) =>
+      renderToStaticMarkup(
+        <MemoryRouter>
+          <OrganizationWorkspace
+            token="test"
+            organizationId="org"
+            tab={tab}
+            onTabChange={vi.fn()}
+            onBranchesChange={vi.fn()}
+            onNameChange={vi.fn()}
+            onUsers={vi.fn()}
+            puedeMercadoPago={puedeMercadoPago}
+            cobrosHabilitados={cobrosHabilitados}
+          />
+        </MemoryRouter>,
+      );
+    const pestanasDe = (html: string) =>
+      html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
+    const cuentasDe = (html: string) =>
+      html.match(/aria-label="Medios de cobro"[\s\S]*?<\/div>/)?.[0] ?? "";
+    const elegidas = (texto: string) =>
+      texto.match(
+        /<button[^>]*(aria-current|aria-selected="true")[\s\S]*?<\/button>/g,
+      ) ?? [];
+    const pestanas = pestanasDe(con(true));
+    const cuentas = cuentasDe(con(true));
+    // Una sola pestaña, marcada también cuando se mira MODO.
+    expect(pestanas).not.toContain("MODO");
+    expect(elegidas(pestanas)).toHaveLength(1);
+    expect(elegidas(pestanas)[0]).toContain("Medios de cobro");
+    expect(cuentas).toContain("Mercado Pago");
+    expect(cuentas).not.toContain("Payway");
+    expect(elegidas(cuentas)).toHaveLength(1);
+    expect(elegidas(cuentas)[0]).toContain("MODO");
+    expect(con(true)).toContain("Revisando la conexión con MODO");
+    expect(cuentasDe(con(true, ["MODO", "PAYWAY"]))).toContain("Payway");
+    // Con Mercado Pago solo no hay qué elegir: va directo.
+    const solo = con(true, [], "mercadopago");
+    expect(cuentasDe(solo)).toBe("");
+    expect(solo).toContain("Revisando la conexión con Mercado Pago");
+    // Es el mismo permiso que Mercado Pago: sin él no se ve ninguno.
+    expect(con(false)).not.toContain("MODO");
+    expect(pestanasDe(con(false))).not.toContain("Medios de cobro");
+  });
   it("Stock mínimo aparece con permiso de inventario y abre su panel (SISTEMA-178)", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>

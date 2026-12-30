@@ -2,16 +2,12 @@ import { Espera } from "./espera";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertTriangle,
   ArrowRight,
   Building2,
-  CheckCircle2,
-  Circle,
   Link2,
   ExternalLink,
   Link2Off,
   LocateFixed,
-  Lock,
   MapPin,
   PlugZap,
   Save,
@@ -37,8 +33,8 @@ import {
   pasosMp,
   separarDireccion,
   tomarPermiso,
-  type PasoMp,
 } from "./lib/mercado-pago";
+import { PasosDeConexion } from "./pasos-de-conexion";
 import { ProductFilterSelect } from "./product-filter-select";
 import { SearchableSaleSelect } from "./searchable-sale-select";
 import { StatusToast } from "./status-toast";
@@ -56,19 +52,6 @@ const mensajeDe = (causa: unknown) =>
 
 type Sucursal = ConfiguracionMp["sucursales"][number];
 
-const ICONO_PASO: Record<PasoMp["estado"], typeof Circle> = {
-  completo: CheckCircle2,
-  pendiente: Circle,
-  problema: AlertTriangle,
-  bloqueado: Lock,
-};
-const COLOR_PASO: Record<PasoMp["estado"], string> = {
-  completo: "border-teal-200 bg-teal-50 text-teal-800",
-  pendiente: "border-slate-200 bg-white text-slate-600",
-  problema: "border-amber-200 bg-amber-50 text-amber-900",
-  bloqueado: "border-slate-200 bg-slate-50 text-slate-400",
-};
-
 /** Los pasos y el avance, con la misma forma que la guía de ARCA. */
 export function GuiaMercadoPago({
   datos,
@@ -84,49 +67,11 @@ export function GuiaMercadoPago({
   onVender: () => void;
 }) {
   const { titulo, pasos, siguiente } = pasosMp(datos);
-  const completos = pasos.filter(({ estado }) => estado === "completo").length;
-  const avance = Math.round((completos / pasos.length) * 100);
   const proximo = siguiente === undefined ? undefined : pasos[siguiente];
   return (
     <section className="mt-5 rounded-xl border border-teal-100 bg-teal-50/40 p-5">
       <h3 className="text-lg font-semibold text-slate-900">{titulo}</h3>
-      <ol
-        aria-label="Pasos para conectar Mercado Pago"
-        className="mt-4 grid gap-2 sm:grid-cols-3"
-      >
-        {pasos.map((paso, indice) => {
-          const Icono = ICONO_PASO[paso.estado];
-          return (
-            <li
-              key={paso.nombre}
-              className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm ${COLOR_PASO[paso.estado]}`}
-            >
-              <Icono size={18} aria-hidden className="mt-0.5 shrink-0" />
-              <span className="min-w-0">
-                <span className="block font-medium">
-                  {indice + 1}. {paso.nombre}
-                </span>
-                <span className="block text-xs opacity-80">
-                  {paso.estado === "problema" ? "con problema" : paso.estado}
-                </span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <div
-        className="mt-4 h-2 overflow-hidden rounded-full bg-slate-200"
-        role="progressbar"
-        aria-label="Avance de la conexión con Mercado Pago"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={avance}
-      >
-        <div
-          className="h-full rounded-full bg-teal-600"
-          style={{ width: `${avance}%` }}
-        />
-      </div>
+      <PasosDeConexion pasos={pasos} con="Mercado Pago" />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-sm text-slate-600">
           {proximo
@@ -181,7 +126,7 @@ export function GuiaMercadoPago({
 }
 
 /**
- * Pestaña Mercado Pago de Organización (SISTEMA-136): cada farmacia conecta su
+ * Mercado Pago en Organización → Medios de cobro (SISTEMA-136): cada farmacia conecta su
  * cuenta y elige en qué sucursales cobra con QR, paso a paso y sin ayuda.
  */
 export function MercadoPagoConfiguracion({
@@ -603,7 +548,7 @@ function CatalogoConMercadoPago({
     : conexion.estado === "REVINCULAR"
       ? "Mercado Pago pide volver a conectar la cuenta."
       : conexion.catalogo
-        ? "Cobra con tarjeta y con Mercado Pago en la tienda. Elegí qué ofrecer en Tienda online → Formas de pago."
+        ? "Cobra con tarjeta y con Mercado Pago en la tienda. Elegí qué ofrecer en Tienda online → Configuración → Cobros."
         : "Apagado: la tienda no cobra con esta cuenta.";
   return (
     <>

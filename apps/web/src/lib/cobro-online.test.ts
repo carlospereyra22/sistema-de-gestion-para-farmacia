@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { comoSePago, etiquetaDelCobro, type PagoOnline } from "./cobro-online";
+import {
+  ayudaDelCobro,
+  comoSePago,
+  etiquetaDelCobro,
+  nombreDeQuienCobra,
+  type PagoOnline,
+} from "./cobro-online";
 
 const pago: PagoOnline = {
   id: "1",
@@ -37,6 +43,24 @@ describe("cobro online en la gestión", () => {
       "Mercado Pago",
     );
     expect(comoSePago({ ...pago, estado: "RECHAZADO" })).toBeNull();
+  });
+
+  it("nombra a MODO y la tarjeta que se eligió ahí", () => {
+    const modo = { ...pago, tipo: "MODO", proveedor: "MODO", cuotas: 1 };
+    expect(comoSePago({ ...modo, marca: null })).toBe("MODO");
+    expect(comoSePago({ ...modo, marca: "VISA" })).toBe(
+      "MODO, Visa crédito, un pago",
+    );
+    expect(nombreDeQuienCobra("MODO")).toBe("MODO");
+  });
+
+  it("manda a revisar donde se cobró", () => {
+    expect(ayudaDelCobro("REVISAR", "MERCADO_PAGO")).toMatch(
+      /tu cuenta de Mercado Pago/,
+    );
+    expect(ayudaDelCobro("REVISAR", "MODO")).toMatch(
+      /informó MODO .* liquidaciones de tu procesador/,
+    );
   });
 
   it("separa el estado del pago del estado del pedido", () => {

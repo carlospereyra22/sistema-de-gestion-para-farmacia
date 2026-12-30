@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { IconoMercadoPago } from "./icono-mercado-pago";
+import { PROVEEDORES_DE_COBRO } from "./lib/cobros-online";
 import { updatePlatformModules } from "./lib/platform-api";
 import { PlatformPanel } from "./platform-ui";
 
@@ -20,7 +21,9 @@ type Modulo =
   | "juegosEnabled"
   | "iaCatalogoEnabled"
   | "iaGestionEnabled"
-  | "mercadoPagoEnabled";
+  | "mercadoPagoEnabled"
+  | "modoEnabled"
+  | "paywayEnabled";
 
 const MODULOS: {
   clave: Modulo;
@@ -77,6 +80,20 @@ const MODULOS: {
       "Cobrar en Ventas con un QR que entra en la cuenta de la empresa. La conecta el dueño en Organización. Al apagarlo no se borra nada.",
     icono: IconoMercadoPago,
   },
+  {
+    clave: "modoEnabled",
+    nombre: "MODO",
+    detalle:
+      "Cobrar en la tienda online con MODO y las apps de los bancos. El dueño carga las claves de su cuenta en Organización. Al apagarlo no se borra nada.",
+    icono: PROVEEDORES_DE_COBRO.MODO.icono,
+  },
+  {
+    clave: "paywayEnabled",
+    nombre: "Payway",
+    detalle:
+      "Conectar la cuenta de Payway de la empresa. Por ahora sólo se prueba la conexión: la tienda online todavía no cobra con Payway.",
+    icono: PROVEEDORES_DE_COBRO.PAYWAY.icono,
+  },
 ];
 
 /**
@@ -94,6 +111,8 @@ export function PlatformModulos({
   iaCatalogoEnabled = false,
   iaGestionEnabled = false,
   mercadoPagoEnabled = false,
+  modoEnabled = false,
+  paywayEnabled = false,
   plan,
   onChanged,
   onError,
@@ -107,6 +126,8 @@ export function PlatformModulos({
   iaCatalogoEnabled?: boolean;
   iaGestionEnabled?: boolean;
   mercadoPagoEnabled?: boolean;
+  modoEnabled?: boolean;
+  paywayEnabled?: boolean;
   /**
    * Plan de la farmacia (SISTEMA-152): el catálogo y la IA vienen con el plan.
    * Sin plan o exenta, todos se prenden libremente.
@@ -124,6 +145,8 @@ export function PlatformModulos({
     iaCatalogoEnabled,
     iaGestionEnabled,
     mercadoPagoEnabled,
+    modoEnabled,
+    paywayEnabled,
   };
   // Lo que el plan no incluye no se puede prender; apagar siempre se puede.
   const fueraDelPlan = (clave: Modulo) =>

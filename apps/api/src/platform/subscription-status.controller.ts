@@ -64,6 +64,8 @@ export class SubscriptionStatusService {
           pointsEnabled: true,
           juegosEnabled: true,
           mercadoPagoEnabled: true,
+          modoEnabled: true,
+          paywayEnabled: true,
           iaGestionEnabled: true,
         },
       }),
@@ -74,6 +76,8 @@ export class SubscriptionStatusService {
       points: Boolean(organizacion?.pointsEnabled),
       juegos: Boolean(organizacion?.juegosEnabled),
       mercadoPago: Boolean(organizacion?.mercadoPagoEnabled),
+      modo: Boolean(organizacion?.modoEnabled),
+      payway: Boolean(organizacion?.paywayEnabled),
       iaGestion: Boolean(organizacion?.iaGestionEnabled),
     };
     const contratado = subscription

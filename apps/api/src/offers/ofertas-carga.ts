@@ -138,7 +138,8 @@ export function ofertaMotor(
     payQuantity: oferta.payQuantity,
     nthUnit: oferta.nthUnit,
     bundlePriceMinor: oferta.bundlePriceMinor,
-    paymentMethods: oferta.paymentMethods,
+    // MODO es sólo una forma de pago de la tienda: no hay ofertas por usarlo.
+    paymentMethods: oferta.paymentMethods.filter((medio) => medio !== "MODO"),
     allProducts: oferta.allProducts,
     minPurchaseMinor: oferta.minPurchaseMinor,
     tiers: [...oferta.tiers]

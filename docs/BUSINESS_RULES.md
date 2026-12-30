@@ -417,6 +417,14 @@ Nuevo y Editar producto comparten el popup de código interno y etiquetas. Gener
 - Un pedido que espera el pago no se confirma ni se entrega. Al entregarlo se vende al precio pagado, con ese cobro y una sola vez. Rechazado o cancelado ya pagado, la devolución sale sola de la cuenta que cobró.
 - Convenios y beneficios: los carga cada empresa como «Declarado por el comercio», arrancan en borrador y se activan con la confirmación de quien lo hace.
 
+## Tienda online: cobro con MODO (28/12/2026, SISTEMA-225)
+
+- Cada empresa cobra con **su propia cuenta** de MODO, cuando la plataforma se la habilita. La PC y test aceptan sólo cuentas de prueba.
+- Valen las mismas reglas que con Mercado Pago: el pedido queda pagado sólo cuando MODO lo confirma al servidor, nunca por la vuelta del cliente, y no se abre un segundo cobro con uno sin definir. Es siempre en un pago.
+- En la venta, la Caja y Tesorería cuenta como **Tarjeta**: la plata llega con la liquidación del procesador. El detalle de la venta dice MODO.
+- La plata vuelve siempre por quien la cobró y desde la misma cuenta: al rechazar el pedido, al anular la venta (se pregunta si vuelve por MODO o de otra forma) y en una nota de crédito.
+- La cuenta de Payway se puede conectar y probar, pero todavía no cobra en la tienda. Naranja X se acepta como tarjeta. Ver `PAGOS_ONLINE.md`.
+
 ## Catálogo online: módulo Productos y semáforo de stock (05/12/2026, SISTEMA-133)
 
 - La farmacia puede prender (apagado por defecto) una lista de **Productos** en el catálogo con precio, ofertas, stock y favoritos. No muestra PVP. El **semáforo de stock** tiene su propio interruptor (también apagado por defecto): se puede mostrar el nivel sin la lista y la lista sin el nivel.
@@ -443,7 +451,7 @@ Pedido del usuario: que cada cosa que se puede hacer tenga su permiso y que nadi
   - **Inventario**: INVENTORY_ADJUST (ajustar stock y editar lotes). Recibir, abrir cajas, devolver y transferir siguen con INVENTORY_MANAGE.
   - **Productos**: CATALOG_PRICE (listas de precios, cambios masivos y cambiar el precio al editar un producto).
   - **Proveedores**: SUPPLIER_MANAGE (los clientes siguen con PARTY_MANAGE).
-  - **Organización**: CATALOGO_ONLINE_MANAGE (configurar el catálogo online, su chat y los juegos), POINTS_MANAGE (configurar y ajustar puntos), MERCADO_PAGO_MANAGE (conectar la cuenta) y FISCAL_MANAGE (facturación con ARCA).
+  - **Organización**: CATALOGO_ONLINE_MANAGE (configurar el catálogo online, su chat y los juegos), POINTS_MANAGE (configurar y ajustar puntos), MERCADO_PAGO_MANAGE (conectar medios de cobro: Mercado Pago, MODO y Payway) y FISCAL_MANAGE (facturación con ARCA).
 - La migración les dio los permisos nuevos a todos los roles que tenían el amplio: nadie perdió nada. El dueño saca lo que no quiera.
 - Una venta hecha sin conexión nunca se rechaza por estos permisos: ya se cobró.
 - Inicio muestra los números del negocio (ventas del día, caja, deudas) sólo con REPORT_READ.

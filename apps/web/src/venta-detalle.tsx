@@ -34,7 +34,7 @@ import { EnviarAArca } from "./enviar-a-arca";
 import { FilaConLlave } from "./fila-con-llave";
 import { IconoMercadoPago } from "./icono-mercado-pago";
 import { requeueSaleInvoice, type Sale } from "./lib/api";
-import { cobroDeVenta } from "./lib/cobro-de-venta";
+import { cobroDeVenta, vuelvePorQuienCobro } from "./lib/cobro-de-venta";
 import {
   descuentosDeRenglon,
   descuentosDeVenta,
@@ -532,16 +532,14 @@ function AnularVenta({
 }) {
   const [motivo, setMotivo] = useState("");
   const [error, setError] = useState("");
-  // La plata de Mercado Pago vuelve salvo que se apague.
+  // Lo cobrado online vuelve por quien lo cobró, salvo que se apague.
   const [devolver, setDevolver] = useState(true);
   const { enviando, unaVez } = useUnaVez();
   // Con autoFocus el foco se pedía antes de abrirse la ventana y quedaba en la X.
   const campo = useRef<HTMLInputElement>(null);
   useEffect(() => campo.current?.focus(), []);
   useTaparDetalle();
-  const mercadoPago = cobroDeVenta(sale).partes.find(
-    ({ method }) => method === "MERCADO_PAGO",
-  );
+  const vuelve = vuelvePorQuienCobro(sale);
   const cerrar = () => {
     if (!enviando) onClose();
   };
@@ -559,7 +557,7 @@ function AnularVenta({
               return setError("Contá por qué se anula (al menos 3 letras).");
             setError("");
             try {
-              await onAnular(motivo.trim(), mercadoPago ? devolver : undefined);
+              await onAnular(motivo.trim(), vuelve ? devolver : undefined);
             } catch (causa) {
               setError(
                 causa instanceof Error
@@ -589,11 +587,17 @@ function AnularVenta({
             className={`${field} mt-1`}
           />
         </label>
-        {mercadoPago ? (
+        {vuelve ? (
           <div className="mt-4 rounded-xl border border-slate-200 px-3 py-1">
             <FilaConLlave
-              icono={<IconoMercadoPago size={17} />}
-              texto={`Devolver ${pesos(mercadoPago.amountMinor)} por Mercado Pago`}
+              icono={
+                vuelve.por === "Mercado Pago" ? (
+                  <IconoMercadoPago size={17} />
+                ) : (
+                  <CreditCard size={17} aria-hidden />
+                )
+              }
+              texto={`Devolver ${pesos(vuelve.amountMinor)} por ${vuelve.por}`}
               valor={devolver}
               onCambio={setDevolver}
             />

@@ -30,7 +30,7 @@ import { useRefresco } from "./use-refresco";
 import { PagoPorTransferencia } from "./pago-transferencia-pedido";
 import { PagoOnlinePedido } from "./pago-online-pedido";
 import { CambiarFormaDePago } from "./cambiar-forma-pago";
-import { NOMBRE_FORMA } from "./lib/formas-de-pago";
+import { NOMBRE_FORMA, sePagaOnline } from "./lib/formas-de-pago";
 import { rutaDelDocumento } from "./lib/cuenta";
 import {
   cancelarMiPedido,
@@ -281,16 +281,14 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
 
   // Pedido con pago para hacer o mostrar (online o transferencia): va en dos
   // columnas en pantallas anchas.
-  // Con tarjeta o Mercado Pago, el pedido le llega al local recién pagado
+  // Con lo que se paga online, el pedido le llega al local recién pagado
   // (SISTEMA-179); antes, para el cliente todavía falta ese paso.
   const faltaPagar =
     pedido.paymentStatus === "ESPERANDO_PAGO" &&
     pedido.status === "RECEIVED" &&
     !pedido.decidedAt;
   const conPago =
-    pedido.paymentMethod === "TRANSFER" ||
-    pedido.paymentMethod === "CARD" ||
-    pedido.paymentMethod === "MERCADO_PAGO";
+    pedido.paymentMethod === "TRANSFER" || sePagaOnline(pedido.paymentMethod);
 
   const cancelar = () => {
     if (!window.confirm("¿Cancelar este pedido?")) return;
@@ -458,7 +456,7 @@ function Detalle({ contexto }: { contexto: ContextoCatalogo }) {
                 onPedido={setPedido}
               />
             ) : (
-              // Cobro online (SISTEMA-179): tarjeta o billetera, según el pedido.
+              // Cobro online (SISTEMA-179): tarjeta, billetera o MODO, según el pedido.
               <PagoOnlinePedido
                 slug={slug}
                 pedido={pedido}

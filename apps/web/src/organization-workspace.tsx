@@ -1,5 +1,4 @@
 import { IconoImagen } from "./icono-imagen";
-import { IconoMercadoPago } from "./icono-mercado-pago";
 import { ICONOS_ORGANIZACION } from "./lib/iconos-organizacion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -11,6 +10,7 @@ import {
   Pencil,
   ReceiptText,
   Users,
+  WalletCards,
   X,
 } from "lucide-react";
 import { OrganizationTicketSettings } from "./organization-ticket-settings";
@@ -20,7 +20,10 @@ import { AsistenteGestionConfig } from "./asistente-gestion-config";
 import { FiscalSettingsPanel } from "./fiscal-settings";
 import { UserTicketNameDialog } from "./user-ticket-names";
 import { OrganizacionVistaPedidos } from "./organizacion-vista-pedidos";
-import { MercadoPagoConfiguracion } from "./mercado-pago-configuracion";
+import { SECCION_DE_PROVEEDOR } from "./lib/catalogo-formas-pago";
+import type { ProveedorDeCobros } from "./lib/cobros-online-api";
+import type { MedioDeCobro } from "./lib/cobros-online";
+import { MediosDeCobro } from "./medios-de-cobro";
 import { OrganizacionPuntos } from "./organizacion-puntos";
 import { RedondeoConfig } from "./redondeo-config";
 import { StatusToast } from "./status-toast";
@@ -59,6 +62,16 @@ const fields = [
   ["province", "Provincia", 100],
   ["phone", "Teléfono", 40],
 ] as const;
+/**
+ * «Medios de cobro» es una sola pestaña y cada cuenta conserva su dirección: a
+ * ellas llegan la tienda y la vuelta de Mercado Pago (SISTEMA-225).
+ */
+const MEDIO_DE_LA_SECCION: Partial<Record<OrganizationTab, MedioDeCobro>> = {
+  mercadopago: "MERCADO_PAGO",
+  modo: "MODO",
+  payway: "PAYWAY",
+};
+const NINGUNO: readonly ProveedorDeCobros[] = [];
 const errorText = (cause: unknown) =>
   cause instanceof Error ? cause.message : "No se pudo completar la operación.";
 
@@ -75,6 +88,7 @@ export function OrganizationWorkspace({
   puntos,
   puedeFacturacion = true,
   puedeMercadoPago = true,
+  cobrosHabilitados = NINGUNO,
   stockMinimo,
   redondeo,
 }: {
@@ -97,6 +111,8 @@ export function OrganizationWorkspace({
   /** Permisos propios (SISTEMA-152): sin ellos, la pestaña no aparece. */
   puedeFacturacion?: boolean;
   puedeMercadoPago?: boolean;
+  /** MODO y Payway aparecen sólo si la plataforma los habilitó. */
+  cobrosHabilitados?: readonly ProveedorDeCobros[];
   /** Mínimo para volver a pedir de cada sucursal (SISTEMA-178). */
   stockMinimo?: {
     sucursales: readonly { id: string; name: string }[];
@@ -110,6 +126,7 @@ export function OrganizationWorkspace({
   };
 }) {
   const pestanas = usePestanaALaVista<HTMLElement>(tab);
+  const medio = MEDIO_DE_LA_SECCION[tab];
   return (
     // El título va en la barra de arriba, como en los demás módulos
     // (SISTEMA-110): la página empieza por las pestañas.
@@ -123,7 +140,7 @@ export function OrganizationWorkspace({
           [
             ["general", "Datos generales"],
             ["fiscal", "Facturación"],
-            ["mercadopago", "Mercado Pago"],
+            ["mercadopago", "Medios de cobro"],
             ["branches", "Sucursales"],
             ["tickets", "Tickets y comprobantes"],
             ["stock", "Stock mínimo"],
@@ -137,46 +154,55 @@ export function OrganizationWorkspace({
               (id !== "stock" || stockMinimo) &&
               (id !== "redondeo" || redondeo),
           )
-          .map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={tab === id ? "page" : undefined}
-              onClick={() => onTabChange(id)}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${tab === id ? "bg-white font-semibold text-teal-700 shadow-sm" : "text-slate-500 hover:bg-white/60 hover:text-teal-700"}`}
-            >
-              {/* Ícono propio (SISTEMA-110): 24 px con margen negativo,
+          .map(([id, label]) => {
+            const elegida = tab === id || (id === "mercadopago" && medio);
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={elegida ? "page" : undefined}
+                onClick={() => {
+                  if (!elegida) onTabChange(id);
+                }}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 ${elegida ? "bg-white font-semibold text-teal-700 shadow-sm" : "text-slate-500 hover:bg-white/60 hover:text-teal-700"}`}
+              >
+                {/* Ícono propio (SISTEMA-110): 24 px con margen negativo,
                 así la pestaña no crece. */}
-              {id === "mercadopago" ? (
-                <IconoMercadoPago className="-my-0.5 h-5 w-auto" />
-              ) : id === "stock" ? (
-                <PackageMinus
-                  size={20}
-                  strokeWidth={1.5}
-                  className="-my-0.5 shrink-0"
-                />
-              ) : id === "redondeo" ? (
-                <Coins
-                  size={20}
-                  strokeWidth={1.5}
-                  className="-my-0.5 shrink-0"
-                />
-              ) : (
-                <IconoImagen
-                  url={ICONOS_ORGANIZACION[id]}
-                  className="-my-0.5 size-6"
-                />
-              )}
-              {label}
-            </button>
-          ))}
+                {id === "mercadopago" ? (
+                  <WalletCards
+                    size={20}
+                    strokeWidth={1.5}
+                    className="-my-0.5 shrink-0"
+                  />
+                ) : id === "stock" ? (
+                  <PackageMinus
+                    size={20}
+                    strokeWidth={1.5}
+                    className="-my-0.5 shrink-0"
+                  />
+                ) : id === "redondeo" ? (
+                  <Coins
+                    size={20}
+                    strokeWidth={1.5}
+                    className="-my-0.5 shrink-0"
+                  />
+                ) : (
+                  <IconoImagen
+                    url={ICONOS_ORGANIZACION[id]}
+                    className="-my-0.5 size-6"
+                  />
+                )}
+                {label}
+              </button>
+            );
+          })}
       </nav>
       {/* Keep the shared editor mounted: switching tabs cannot discard a logo or unsaved data. */}
       <div
         hidden={
           tab === "branches" ||
           tab === "fiscal" ||
-          tab === "mercadopago" ||
+          Boolean(medio) ||
           tab === "stock" ||
           tab === "redondeo"
         }
@@ -247,13 +273,15 @@ export function OrganizationWorkspace({
           puedeEditar={redondeo.puedeEditar}
         />
       )}
-      {/* Cobro con QR (SISTEMA-136): cada farmacia lo conecta sola. */}
-      {tab === "mercadopago" && (
-        <MercadoPagoConfiguracion
+      {medio && (puedeMercadoPago || medio === "MERCADO_PAGO") ? (
+        <MediosDeCobro
           token={token}
           organizationId={organizationId}
+          medio={medio}
+          habilitados={puedeMercadoPago ? cobrosHabilitados : NINGUNO}
+          onMedio={(cual) => onTabChange(SECCION_DE_PROVEEDOR[cual])}
         />
-      )}
+      ) : null}
       {tab === "general" && (
         <div className="mt-5 grid gap-5 md:grid-cols-2">
           <section className={`${card} flex items-start gap-4 bg-teal-50/40`}>

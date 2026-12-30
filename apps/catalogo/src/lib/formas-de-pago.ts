@@ -14,9 +14,14 @@ import type {
 const EN_EL_CARRITO: readonly FormaDelCatalogo[] = [
   "CARD",
   "MERCADO_PAGO",
+  "MODO",
   "CASH",
   "TRANSFER",
 ];
+
+/** Se paga online: el pedido le llega al local recién pagado. */
+export const sePagaOnline = (forma: FormaDePago | "" | null | undefined) =>
+  forma === "CARD" || forma === "MERCADO_PAGO" || forma === "MODO";
 
 /** En qué entregas vale el efectivo (SISTEMA-182). */
 export type EfectivoPorEntrega = { envio: boolean; retiro: boolean };
@@ -50,6 +55,8 @@ export const formaInicial = (opciones: readonly FormaDePago[]) =>
 export const NOMBRE_FORMA: Record<FormaDePago, string> = {
   CARD: "Tarjeta de crédito o débito",
   MERCADO_PAGO: "Mercado Pago",
+  // Como pide MODO que se lo nombre (SISTEMA-225).
+  MODO: "MODO y Apps Bancarias",
   CASH: "Efectivo",
   TRANSFER: "Transferencia",
   ACCOUNT: "Cuenta corriente",
@@ -59,6 +66,7 @@ export const NOMBRE_FORMA: Record<FormaDePago, string> = {
 export const AYUDA_FORMA: Record<FormaDePago, string> = {
   CARD: "Pagás online, en un pago o en cuotas",
   MERCADO_PAGO: "Con tu cuenta de Mercado Pago",
+  MODO: "Con la app de MODO o la de tu banco",
   CASH: "Al retirarlo o recibirlo",
   TRANSFER: "A la cuenta del local",
   ACCOUNT: "Se suma a tu cuenta",
@@ -75,6 +83,8 @@ export function despuesDeConfirmar(forma: FormaDePago | "") {
     return "En el paso siguiente pagás con tarjeta, con el formulario seguro del procesador. Apenas se aprueba, el pedido le llega al local. Si tiene algo bajo receta o sin stock, primero lo revisa el local y pagás cuando lo confirme.";
   if (forma === "MERCADO_PAGO")
     return "En el paso siguiente pagás con tu cuenta de Mercado Pago. Apenas se aprueba, el pedido le llega al local. Si tiene algo bajo receta o sin stock, primero lo revisa el local y pagás cuando lo confirme.";
+  if (forma === "MODO")
+    return "En el paso siguiente pagás con la app de MODO o la de tu banco, en un pago. Apenas se aprueba, el pedido le llega al local. Si tiene algo bajo receta o sin stock, primero lo revisa el local y pagás cuando lo confirme.";
   return `${revisa} Pagás al retirarlo o al recibirlo.`;
 }
 

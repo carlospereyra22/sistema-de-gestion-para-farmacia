@@ -1,10 +1,12 @@
 import type {
   DatosDeTransferencia,
   FormaDelCatalogo,
+  FormasDePagoCatalogo,
   FormasDePagoParaGuardar,
   ProveedorDeCobro,
 } from "./catalogo-online-api";
 import { avisoCuit, digitosCuit } from "./cuit";
+import type { OrganizationTab } from "./workspace-location";
 
 /**
  * Configuración → Formas de pago del catálogo (SISTEMA-179). La API es la
@@ -16,11 +18,13 @@ export const TITULO_FORMA: Record<FormaDelCatalogo, string> = {
   TRANSFER: "Transferencia",
   CARD: "Tarjeta de crédito o débito",
   MERCADO_PAGO: "Mercado Pago",
+  MODO: "MODO",
 };
 
 /**
  * Cómo se agrupan en la gestión (SISTEMA-179): tarjeta y billetera las cobra
- * el procesador conectado; efectivo y transferencia, el local.
+ * el procesador conectado; MODO, su propia cuenta (SISTEMA-225); efectivo y
+ * transferencia, el local.
  */
 export const GRUPOS_DE_FORMAS: {
   titulo: string;
@@ -30,15 +34,31 @@ export const GRUPOS_DE_FORMAS: {
   {
     titulo: "Tarjetas y billeteras",
     online: true,
-    formas: ["CARD", "MERCADO_PAGO"],
+    formas: ["CARD", "MERCADO_PAGO", "MODO"],
   },
   { titulo: "Otros medios", online: false, formas: ["CASH", "TRANSFER"] },
 ];
 
-export const NOMBRE_PROVEEDOR: Record<ProveedorDeCobro["proveedor"], string> = {
-  MERCADO_PAGO: "Mercado Pago",
-  PAYWAY: "Payway",
-};
+/**
+ * Las cuentas que cobran online en la tienda, en orden: la del procesador
+ * (tarjetas y billetera) y la de MODO, si la empresa la tiene habilitada.
+ */
+export function cuentasQueCobran(
+  leidas: Pick<FormasDePagoCatalogo, "formas" | "proveedorTarjeta">,
+): ProveedorDeCobro["proveedor"][] {
+  return [
+    leidas.proveedorTarjeta === "PAYWAY" ? "PAYWAY" : "MERCADO_PAGO",
+    ...(leidas.formas.some(({ forma }) => forma === "MODO")
+      ? (["MODO"] as const)
+      : []),
+  ];
+}
+
+/** Dónde se conecta cada cuenta, dentro de Organización → Medios de cobro. */
+export const SECCION_DE_PROVEEDOR: Record<
+  ProveedorDeCobro["proveedor"],
+  OrganizationTab
+> = { MERCADO_PAGO: "mercadopago", MODO: "modo", PAYWAY: "payway" };
 
 /** Tope de cuotas del formulario de tarjeta. */
 export const OPCIONES_DE_TOPE = [
@@ -74,7 +94,7 @@ export function planesQueSeOfrecen<P extends PlanVerificado>(
   };
 }
 
-/** Estado de la conexión que cobra tarjetas y billetera, en palabras. */
+/** Estado de una conexión que cobra online, en palabras. */
 export function estadoDeConexion(proveedor: ProveedorDeCobro | undefined): {
   listo: boolean;
   titulo: string;
@@ -114,6 +134,7 @@ export const AYUDA_FORMA: Record<FormaDelCatalogo, string> = {
   CARD: "El cliente carga la tarjeta en el formulario seguro de tu procesador (hoy Mercado Pago) y paga al enviar el pedido. La plata entra a tu cuenta.",
   MERCADO_PAGO:
     "El cliente paga con su cuenta de Mercado Pago al enviar el pedido. La plata entra a tu cuenta.",
+  MODO: "El cliente paga en un pago con la app de MODO o la de su banco. La plata te llega por el procesador que tenés con MODO.",
 };
 
 /** Cuentas para transferir que se pueden cargar (como la API). */

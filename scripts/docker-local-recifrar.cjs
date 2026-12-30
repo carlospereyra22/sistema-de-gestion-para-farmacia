@@ -293,6 +293,39 @@ async function main() {
         );
     }
 
+    // Cuentas de Payway y de MODO (SISTEMA-225).
+    const cuentasDeCobro = await prisma.cobroConexion.findMany({
+      where: { encryptedCredentials: { not: null } },
+      select: {
+        organizationId: true,
+        provider: true,
+        entorno: true,
+        encryptedCredentials: true,
+        encryptedToken: true,
+      },
+    });
+    for (const fila of cuentasDeCobro) {
+      const org = fila.organizationId;
+      const contexto = (que) =>
+        `${fila.provider.toLowerCase()}:v1:${fila.entorno}:${que}:${org}`;
+      const cambios = [
+        [
+          "encryptedCredentials",
+          await convertir(fila.encryptedCredentials, contexto("claves")),
+        ],
+        [
+          "encryptedToken",
+          fila.encryptedToken
+            ? await convertir(fila.encryptedToken, contexto("acceso"))
+            : null,
+        ],
+      ].filter(([, valor]) => valor);
+      if (cambios.length)
+        sentencias.push(
+          `UPDATE "CobroConexion" SET ${cambios.map(([columna, valor]) => `"${columna}" = ${valor}`).join(", ")} WHERE "organizationId" = '${org}' AND "provider" = '${fila.provider}';`,
+        );
+    }
+
     // Token de WhatsApp Business de los seguimientos (SISTEMA-163).
     const cuentasWhatsapp = await prisma.whatsappConfig.findMany({
       where: { encryptedToken: { not: null } },

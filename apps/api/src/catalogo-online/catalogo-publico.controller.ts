@@ -46,6 +46,10 @@ import {
   lecturaDesdeQuery,
   MensajeChatDto,
 } from "./catalogo-chat.dto";
+import {
+  FORMAS_DEL_PEDIDO,
+  type FormaDePagoDelPedido,
+} from "./catalogo-formas-pago";
 import { CatalogoPublicoService } from "./catalogo-publico.service";
 import { RegistroPortalService } from "./registro-portal.service";
 import {
@@ -174,8 +178,8 @@ class PedidoDto {
   pointsToRedeem?: number;
   /** Cómo paga (SISTEMA-129 y 179); el servicio exige elegir una. */
   @IsOptional()
-  @IsIn(["CASH", "TRANSFER", "ACCOUNT", "CARD", "MERCADO_PAGO"])
-  paymentMethod?: "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO";
+  @IsIn(FORMAS_DEL_PEDIDO)
+  paymentMethod?: FormaDePagoDelPedido;
   /** Punto de la dirección de entrega (SISTEMA-173). */
   @IsOptional() @Type(() => Number) @IsLatitude() deliveryLatitude?: number;
   @IsOptional() @Type(() => Number) @IsLongitude() deliveryLongitude?: number;
@@ -266,8 +270,8 @@ class ComprobanteDto {
 
 /** Nueva forma de pago de un pedido que espera el pago online (SISTEMA-182). */
 class CambioDeFormaDto {
-  @IsIn(["CASH", "TRANSFER", "ACCOUNT", "CARD", "MERCADO_PAGO"])
-  paymentMethod!: "CASH" | "TRANSFER" | "ACCOUNT" | "CARD" | "MERCADO_PAGO";
+  @IsIn(FORMAS_DEL_PEDIDO)
+  paymentMethod!: FormaDePagoDelPedido;
 }
 
 /** A cuál cuenta transfirió: su lugar en la lista de la farmacia (SISTEMA-179). */
@@ -840,16 +844,19 @@ export class CatalogoPublicoController {
     );
   }
 
-  /** Pagar con la billetera de Mercado Pago: devuelve a dónde ir (SISTEMA-179). */
+  /**
+   * Pagar en la página del proveedor: la billetera de Mercado Pago (SISTEMA-179)
+   * o MODO (SISTEMA-225), según la forma de pago del pedido. Devuelve a dónde ir.
+   */
   @Post("pedidos/:orderId/pagar-billetera")
   @HttpCode(200)
-  pagarConBilletera(
+  pagarEnPagina(
     @Param("slug") slug: string,
     @Param("orderId", new ParseUUIDPipe()) orderId: string,
     @Body() body: PagoConBilleteraDto,
     @Req() request: Request,
   ) {
-    return this.catalogo.pagarConBilletera(
+    return this.catalogo.pagarEnPagina(
       slugDe(slug),
       this.cookie(request),
       orderId,

@@ -7,6 +7,7 @@ import {
   Loader2,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   TriangleAlert,
   Undo2,
   WalletCards,
@@ -15,8 +16,8 @@ import {
 import {
   beneficiosDePago,
   estadoDelPago,
-  pagarConBilletera,
   pagarConTarjeta,
+  pagarEnSuPagina,
   type BeneficioDePago,
   type EstadoDelCobro,
   type Pedido,
@@ -33,7 +34,11 @@ import {
   type MarcaDetectada,
   type MercadoPagoSdk,
 } from "./lib/sdk-mercado-pago";
-import { comoSePagoEnElCatalogo, tiempoParaPagar } from "./lib/pago-online";
+import {
+  comoSePagaConModo,
+  comoSePagoEnElCatalogo,
+  tiempoParaPagar,
+} from "./lib/pago-online";
 
 type Tarjeta = NonNullable<
   NonNullable<PortadaCatalogo["formasDePago"]>["tarjeta"]
@@ -41,8 +46,8 @@ type Tarjeta = NonNullable<
 
 /**
  * Pago online del pedido (SISTEMA-179): tarjeta con el formulario seguro del
- * procesador o la billetera de Mercado Pago. El pedido queda pagado sólo
- * cuando el procesador lo confirma al servidor: la vuelta del navegador o el
+ * procesador, la billetera de Mercado Pago o MODO (SISTEMA-225), que se pagan
+ * en su página. El pedido queda pagado sólo cuando el procesador lo confirma al servidor: la vuelta del navegador o el
  * fin de la validación del banco sólo hacen que se consulte.
  */
 export function PagoOnlinePedido({
@@ -84,16 +89,31 @@ export function PagoOnlinePedido({
   }, [actualizar, pedido.paymentStatus]);
 
   const intento = cobro?.intento ?? null;
+  const conModo = pedido.paymentMethod === "MODO";
   const esperando =
     intento &&
     (intento.estado === "CREANDO" ||
       (intento.estado === "PENDIENTE" && intento.tipo === "TARJETA"));
+  // Con MODO se paga en otra app: puede confirmarse con esta página abierta.
+  const enModo = intento?.estado === "PENDIENTE" && intento.tipo === "MODO";
   // Mientras el procesador decide, se consulta cada 4 segundos.
   useEffect(() => {
     if (!esperando && intento?.estado !== "VALIDANDO") return;
     const reloj = window.setInterval(() => void actualizar(), 4000);
     return () => window.clearInterval(reloj);
   }, [esperando, intento?.estado, actualizar]);
+  useEffect(() => {
+    if (!enModo) return;
+    const mirar = () => {
+      if (!document.hidden) void actualizar();
+    };
+    const reloj = window.setInterval(mirar, 6000);
+    document.addEventListener("visibilitychange", mirar);
+    return () => {
+      window.clearInterval(reloj);
+      document.removeEventListener("visibilitychange", mirar);
+    };
+  }, [enModo, actualizar]);
   useEffect(() => {
     const reloj = window.setInterval(() => setAhora(Date.now()), 30_000);
     return () => window.clearInterval(reloj);
@@ -193,11 +213,11 @@ export function PagoOnlinePedido({
       "No cierres esta página ni vuelvas a pagar: en unos segundos te mostramos el resultado.",
     );
 
-  const pagarConMercadoPago = async () => {
+  const irAPagar = async () => {
     setEnviando(true);
     setFalla("");
     try {
-      const respuesta = await pagarConBilletera(slug, pedido.id, aCobrar);
+      const respuesta = await pagarEnSuPagina(slug, pedido.id, aCobrar);
       setCobro((antes) => ({ ...antes, ...respuesta }));
       if (respuesta.intento?.pagarEn)
         window.location.assign(respuesta.intento.pagarEn);
@@ -215,6 +235,8 @@ export function PagoOnlinePedido({
         <h2 className="flex items-center gap-2 text-lg font-semibold">
           {pedido.paymentMethod === "CARD" ? (
             <CreditCard size={20} className="text-teal-700" aria-hidden />
+          ) : conModo ? (
+            <Smartphone size={20} className="text-teal-700" aria-hidden />
           ) : (
             <WalletCards size={20} className="text-teal-700" aria-hidden />
           )}
@@ -231,6 +253,29 @@ export function PagoOnlinePedido({
         >
           <span className="block font-semibold">No se aprobó el pago</span>
           {intento.detalle}
+        </p>
+      ) : null}
+      {enModo ? (
+        <p
+          role="status"
+          className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <Loader2
+            size={17}
+            className="mt-0.5 shrink-0 animate-spin"
+            aria-hidden
+          />
+          <span>
+            <span className="block font-semibold">
+              Estamos esperando tu pago en MODO
+            </span>
+            Si ya pagaste, en unos segundos lo ves acá: no vuelvas a pagar.
+          </span>
+        </p>
+      ) : intento?.estado === "VENCIDO" && intento.tipo === "MODO" ? (
+        <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+          Se venció el tiempo para pagar en MODO. Si no llegaste a pagar, podés
+          volver a intentarlo.
         </p>
       ) : null}
       {cobro.puntosMinor && cobro.puntosMinor !== "0" ? (
@@ -272,21 +317,38 @@ export function PagoOnlinePedido({
       ) : (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-slate-600">
-            Pagás {pesos(aCobrar)} en Mercado Pago con tu cuenta (dinero en
-            cuenta o tus tarjetas guardadas) y volvés acá.
+            {conModo ? (
+              // En la computadora MODO muestra un QR; en el celular abre la app.
+              comoSePagaConModo(
+                window.matchMedia?.("(pointer: coarse)").matches ?? false,
+              )
+            ) : (
+              <>
+                Pagás {pesos(aCobrar)} en Mercado Pago con tu cuenta (dinero en
+                cuenta o tus tarjetas guardadas) y volvés acá.
+              </>
+            )}
           </p>
           <button
             type="button"
             disabled={enviando}
-            onClick={() => void pagarConMercadoPago()}
+            onClick={() => void irAPagar()}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
           >
-            <WalletCards size={18} aria-hidden />
+            {conModo ? (
+              <Smartphone size={18} aria-hidden />
+            ) : (
+              <WalletCards size={18} aria-hidden />
+            )}
             {intento?.estado === "PENDIENTE" && intento.pagarEn
-              ? "Seguir en Mercado Pago"
-              : `Pagar ${pesos(aCobrar)} con Mercado Pago`}
+              ? conModo
+                ? "Volver a MODO"
+                : "Seguir en Mercado Pago"
+              : conModo
+                ? `Ir a pagar ${pesos(aCobrar)}`
+                : `Pagar ${pesos(aCobrar)} con Mercado Pago`}
           </button>
-          {intento?.estado === "PENDIENTE" ? (
+          {intento?.estado === "PENDIENTE" && !conModo ? (
             <button
               type="button"
               onClick={() => void actualizar()}
@@ -304,8 +366,9 @@ export function PagoOnlinePedido({
       ) : null}
       <p className="flex items-start gap-2 text-xs text-slate-500">
         <ShieldCheck size={15} className="mt-0.5 shrink-0" aria-hidden />
-        Los datos de tu tarjeta los carga y los guarda Mercado Pago: el local no
-        los ve.
+        {conModo
+          ? "Pagás en la página de MODO: el local no ve los datos de tu tarjeta."
+          : "Los datos de tu tarjeta los carga y los guarda Mercado Pago: el local no los ve."}
       </p>
     </section>
   );

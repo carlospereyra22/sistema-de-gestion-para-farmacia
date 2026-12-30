@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { cobroDeVenta } from "./cobro-de-venta";
+import { cobroDeVenta, vuelvePorQuienCobro } from "./cobro-de-venta";
 
 it("junta cada medio y descuenta el vuelto del efectivo", () => {
   expect(
@@ -32,4 +32,23 @@ it("con el pago justo no hay vuelto", () => {
 
 it("sin cobro registrado no inventa ninguno", () => {
   expect(cobroDeVenta({ totalMinor: "1000", payments: [] }).partes).toEqual([]);
+});
+
+it("al anular dice quién puede devolver sola la plata", () => {
+  const con = (method: "CARD" | "MERCADO_PAGO" | "CASH", cobradoPor?: string) =>
+    vuelvePorQuienCobro({
+      totalMinor: "1000",
+      payments: [{ method, amountMinor: "1000" }],
+      detallePago: cobradoPor
+        ? { forma: cobradoPor, cuenta: "", cobradoPor }
+        : null,
+    });
+  expect(con("CARD", "MODO")).toEqual({ por: "MODO", amountMinor: 1000n });
+  expect(con("MERCADO_PAGO")).toEqual({
+    por: "Mercado Pago",
+    amountMinor: 1000n,
+  });
+  // Con tarjeta en el mostrador la plata no vuelve sola.
+  expect(con("CARD")).toBeNull();
+  expect(con("CASH")).toBeNull();
 });

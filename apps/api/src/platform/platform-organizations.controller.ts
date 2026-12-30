@@ -226,6 +226,9 @@ class ModulesDto {
   @IsOptional() @IsBoolean() iaGestionEnabled?: boolean;
   /** Cobro con Mercado Pago en Ventas (SISTEMA-136). */
   @IsOptional() @IsBoolean() mercadoPagoEnabled?: boolean;
+  /** Cobro con MODO y con Payway en la tienda online (SISTEMA-225). */
+  @IsOptional() @IsBoolean() modoEnabled?: boolean;
+  @IsOptional() @IsBoolean() paywayEnabled?: boolean;
 }
 
 @Controller("platform")

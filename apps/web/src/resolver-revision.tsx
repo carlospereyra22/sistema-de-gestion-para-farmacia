@@ -5,6 +5,7 @@ import { Boton } from "./boton";
 import { StatusToast } from "./status-toast";
 import { VentanaPopup } from "./ventana-popup";
 import { numeroDePedido, pesos } from "./lib/catalogo-online";
+import { nombreDeQuienCobra } from "./lib/cobro-online";
 import {
   getRevisionDeCobro,
   resolverRevisionDeCobro,
@@ -45,8 +46,8 @@ const OPCIONES: { id: Resultado; titulo: string; ayuda: string }[] = [
 
 /**
  * «Resolver revisión» de un cobro online (SISTEMA-182). Antes un cobro «para
- * revisar» no tenía salida: el pedido quedaba trabado y la cuenta de Mercado
- * Pago no se podía cambiar. La persona compara con su cuenta y elige.
+ * revisar» no tenía salida: el pedido quedaba trabado y la cuenta que cobró
+ * no se podía cambiar. La persona compara con su cuenta y elige.
  */
 export function ResolverRevision({
   pedido,
@@ -112,13 +113,16 @@ export function ResolverRevision({
   };
 
   const ahora = revision?.ahora;
+  const quien = nombreDeQuienCobra(
+    pedido.pagoOnline?.proveedor ?? "MERCADO_PAGO",
+  );
   return (
     <>
       <Boton
         variante="suave"
         icono={<ShieldCheck size={15} aria-hidden />}
         onClick={() => setAbierto(true)}
-        ayuda="Revisaste el cobro en tu cuenta de Mercado Pago: decí si se cobró o no."
+        ayuda={`Revisaste el cobro en tu cuenta de ${quien}: decí si se cobró o no.`}
       >
         Resolver revisión
       </Boton>
@@ -174,7 +178,7 @@ export function ResolverRevision({
                     </dd>
                   </>
                 ) : null}
-                <dt className="text-slate-500">Mercado Pago dice ahora</dt>
+                <dt className="text-slate-500">{quien} dice ahora</dt>
                 <dd className="text-slate-800">
                   {ahora
                     ? `${ESTADO_DEL_PROCESADOR[ahora.estado ?? ""] ?? "sin cambios"}${
@@ -193,12 +197,12 @@ export function ResolverRevision({
               </dl>
             ) : falla ? null : (
               <p className="aparece-si-tarda text-slate-500">
-                Consultando a Mercado Pago…
+                Consultando a {quien}…
               </p>
             )}
             <div>
               <p className="font-medium text-slate-800">
-                ¿Qué viste en tu cuenta de Mercado Pago?
+                ¿Qué viste en tu cuenta de {quien}?
               </p>
               <div
                 role="radiogroup"

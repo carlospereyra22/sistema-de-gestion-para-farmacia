@@ -14,7 +14,6 @@ import {
 import { Type, plainToInstance } from "class-transformer";
 import {
   IsBoolean,
-  IsEnum,
   IsIn,
   IsInt,
   IsISO8601,
@@ -39,11 +38,14 @@ import type {
   OperacionCuentaSinConexion,
   TipoOperacionCuenta,
 } from "./cuenta-sin-conexion";
-import { PaymentMethod } from "@prisma/client";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { BranchAccessGuard } from "../auth/branch-access.guard";
 import { JwtAccessGuard } from "../auth/jwt-access.guard";
 import { AccountsService } from "./accounts.service";
+import {
+  METODOS_DE_VENTA,
+  type MetodoDeVenta,
+} from "../sales/metodos-de-venta";
 import type { ReceiptPayment } from "./receipt-payments";
 class ConfigureDto {
   @IsOptional()
@@ -100,7 +102,7 @@ class TotalDebtIncreaseDto extends DebtIncreaseDto {
   expectedItems!: ExpectedDebtItemDto[];
 }
 class ReceiptPaymentDto {
-  @IsEnum(PaymentMethod) method!: ReceiptPayment["method"];
+  @IsIn(METODOS_DE_VENTA) method!: ReceiptPayment["method"];
   @Type(() => Number) @IsInt() @Min(1) amountMinor!: number;
 }
 class ReceiptDto extends AssignDto {
@@ -113,7 +115,7 @@ class ReceiptDto extends AssignDto {
   @IsUUID() clientOperationId!: string;
   @IsOptional() @IsUUID() cashSessionId?: string;
   @Type(() => Number) @IsInt() @Min(1) amountMinor!: number;
-  @IsEnum(PaymentMethod) method!: PaymentMethod;
+  @IsIn(METODOS_DE_VENTA) method!: MetodoDeVenta;
   @IsOptional() @IsString() note?: string;
 }
 // --- Cuenta corriente sin conexión (SISTEMA-70) ---

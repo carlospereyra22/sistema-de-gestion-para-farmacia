@@ -90,5 +90,9 @@ describe("lo que quedó sin resolver", () => {
     expect(
       textoDevolucion({ estado: "RECHAZADA", detalle: "Sin saldo" }),
     ).toContain("Sin saldo");
+    // Lo cobrado con otro procesador lo nombra (SISTEMA-225).
+    expect(
+      textoDevolucion({ estado: "HECHA", detalle: null, por: "MODO" }),
+    ).toBe("La plata se devolvió por MODO.");
   });
 });

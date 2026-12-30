@@ -1146,3 +1146,26 @@ Pedido del usuario. Cambia el nombre en el menú, los títulos, los permisos, lo
 que entiende los dos. Adentro, «el catálogo» también es «la tienda». Sigue diciendo «Catálogo» la página con todos los
 productos, dentro de la tienda, y el listado de productos de la empresa. En el código, las rutas, los permisos (`CATALOGO_ONLINE_MANAGE`) y los documentos se sigue
 diciendo «catálogo»: renombrarlos no le cambia nada a nadie y rompería enlaces guardados.
+
+## MODO y Payway: cada empresa con su cuenta (28/12/2026, SISTEMA-225)
+
+La farmacia o la pañalera conecta su propia cuenta, como ya hace con Mercado Pago. Se guarda en una tabla común para los
+proveedores que se conectan escribiendo claves y no en una por proveedor. Lo que se decidió:
+
+- **La tienda primero, el mostrador después.** Una terminal de Payway cubre tarjetas, Naranja X y el QR de MODO, y es otra
+  integración.
+- **Se paga en la página del proveedor.** Ninguna tarjeta pasa por la tienda, y MODO ya no deja mostrar su QR adentro de
+  otra página.
+- **MODO cuenta como Tarjeta en Caja y Tesorería.** La plata llega con la liquidación del procesador, igual que una tarjeta.
+  Un medio nuevo obligaba a cambiar cierres, reportes y asientos para decir lo mismo; el detalle de la venta dice con qué
+  se pagó.
+- **Las cuentas reales se prenden por servidor** (`COBROS_ONLINE_REALES`), para que una clave real cargada por error en
+  test no cobre de verdad.
+- **Payway se conecta, pero no cobra todavía.** Falta comprobar con sus claves de prueba cómo se sabe qué pedido se pagó.
+  Hasta entonces la pantalla lo dice y no deja prenderlo.
+- **Un solo lugar para conectar.** Mercado Pago, MODO y Payway van juntos en Organización → Medios de cobro, con las
+  mismas pestañas que Tienda online → Configuración (pedido del usuario): una pestaña de Organización por proveedor
+  llenaba la barra y crecía con cada medio nuevo.
+- **Naranja X, sólo como tarjeta.** No tiene documentación pública para integrarse.
+
+Ver [Pagos online](PAGOS_ONLINE.md).

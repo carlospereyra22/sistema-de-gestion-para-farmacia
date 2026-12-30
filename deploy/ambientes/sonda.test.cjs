@@ -23,6 +23,7 @@ const ENTORNO = {
   MP_CLIENT_SECRET: SECRETO,
   MP_REDIRECT_URI: "https://farmatec.cosmostec.com.ar/mercado-pago/vuelta",
   MP_WEBHOOK_SECRET: SECRETO,
+  COBROS_ONLINE_REALES: "on",
   CATALOGO_ORIGIN: "https://e-commerce.cosmostec.com.ar",
   SMTP_HOST: "smtp.x",
   SMTP_FROM: "a@x.com",
@@ -132,6 +133,23 @@ test("producción factura de verdad y test nunca", async () => {
     (await estados({ ambiente: "test", entorno: enPrueba })).facturacion,
     "OK",
   );
+});
+
+test("MODO y Payway: cuentas reales sólo en producción", async () => {
+  const con = async (ambiente, valor, pedir = async () => ({ status: 200 })) =>
+    (
+      await estados({
+        ambiente,
+        entorno: { COBROS_ONLINE_REALES: valor },
+        pedir,
+      })
+    )["modo-y-payway"];
+  assert.equal(await con("produccion", "on"), "OK");
+  assert.equal(await con("produccion", ""), "FALTA");
+  assert.equal(await con("test", ""), "OK");
+  assert.equal(await con("test", "on"), "FALLA");
+  // MODO caído no frena la publicación.
+  assert.equal(await con("test", "", async () => ({ status: 503 })), "OK");
 });
 
 test("Google anda sólo si acepta el sitio del catálogo de ese ambiente", async () => {

@@ -3,13 +3,14 @@
 SISTEMA-179, etapa 2 (21/12/2026). Este documento sigue a «Formas de pago configurables» de
 `CATALOGO_ONLINE.md`, donde están el efectivo y la transferencia. Acá están los cobros
 online: tarjeta de crédito o débito dentro del catálogo, la billetera de Mercado Pago,
-cuotas, convenios con bancos y billeteras, y qué queda pendiente para Payway, MODO,
-Naranja X, Getnet y Nave.
+cuotas, convenios con bancos y billeteras. Desde SISTEMA-225 (28/12/2026) también MODO, y
+la cuenta de Payway se puede conectar aunque todavía no cobra. Más abajo está qué queda
+pendiente para Payway, Naranja X, Getnet y Nave.
 
 ## Qué ve cada uno
 
-**Cliente.** En el carrito elige «Tarjeta de crédito o débito» o «Mercado Pago» (sólo si
-el local las ofrece). Al confirmar va a su pedido y paga ahí:
+**Cliente.** En el carrito elige «Tarjeta de crédito o débito», «Mercado Pago» o «MODO y
+Apps Bancarias» (sólo las que el local ofrece). Al confirmar va a su pedido y paga ahí:
 
 - **Tarjeta.** Carga los datos en el formulario seguro de Mercado Pago (Card Payment
   Brick). El formulario muestra los planes de cuotas con el valor de cada cuota, el total,
@@ -19,6 +20,10 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
   Terminarla no da el pedido por pagado: después se consulta el estado real.
 - **Mercado Pago.** Paga con su cuenta en la página de Mercado Pago y vuelve al pedido.
   Volver no lo da por pagado: se confirma por consulta o por aviso.
+- **MODO.** Toca «Ir a pagar» y se abre la página de MODO: en la computadora muestra un QR
+  para escanear con la app de MODO o la del banco; en el celular se elige la app. Paga en
+  un pago y vuelve al pedido, que se actualiza solo. Cada pago vence a los 10 minutos y se
+  puede volver a intentar mientras el pedido siga vigente.
 - **Importe.** Junto al botón ve cuánto va a pagar: el total menos sus puntos y, si
   corresponde, un descuento inmediato. Un reintegro del banco se muestra aparte y no baja
   lo que paga.
@@ -29,10 +34,16 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
 
 **Gestión.**
 
-- **Organización → Mercado Pago.**
+- **Organización → Medios de cobro.** Un solo lugar para conectar las cuentas de la empresa,
+  con una pestaña por cuenta (pedido del usuario, 28/12/2026); con Mercado Pago solo, va
+  directo. Cada una conserva su dirección (`seccion=mercadopago|modo|payway`).
+- **Mercado Pago.**
   - «Habilitar en el catálogo», aparte de las cajas QR: no hace falta ninguna caja para
     cobrar online.
   - «Probar conexión»: consulta la cuenta sin hacer ningún cargo.
+- **MODO y Payway** (cada una si la plataforma la habilitó).
+  Se cargan las claves que da el proveedor, se prueban sin cobrar y se prende «Cobrar en la
+  tienda online». Payway por ahora sólo se conecta y se prueba.
 - **Catálogo online → Formas de pago.**
   - Los medios en grupos: tarjetas y billeteras, y otros medios.
   - El estado del procesador (verificado, pendiente o deshabilitado) y la acción que falta.
@@ -45,7 +56,9 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
 
 ## Reglas (la API es la autoridad)
 
-1. **Disponibilidad.** Tarjeta y billetera necesitan:
+1. **Disponibilidad.** MODO necesita lo mismo con su propia cuenta: habilitado por la
+   plataforma, claves aceptadas y del entorno del servidor, «Cobrar en la tienda online» y
+   el interruptor «MODO» en Formas de pago. Tarjeta y billetera necesitan:
    - el módulo Mercado Pago habilitado por la plataforma;
    - la cuenta conectada y activa, con clave pública (la tarjeta);
    - «Habilitar en el catálogo» prendido;
@@ -70,7 +83,8 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
    - Ninguna llamada al proveedor se hace con una transacción de la base abierta.
 4. **Pagado.**
    - Sólo con lo que informa Mercado Pago por consulta o aviso firmado, verificando
-     referencia, importe pedido, moneda y cuenta receptora.
+     referencia, importe pedido, moneda y cuenta receptora. Con MODO, sólo por consulta con
+     la cuenta de la empresa (ver «MODO»).
    - Un pago que no coincide, que el proveedor no termina en 24 h o con contracargo queda
      `REVISAR` y el pedido no avanza.
    - **Resolver revisión** (SISTEMA-182, 22/12/2026): `REVISAR` no sale solo. En el detalle
@@ -103,7 +117,9 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
    - El pago se enlaza al intento con `usarPagoOnline`, en la misma transacción que la
      venta y con las mismas garantías que el QR (misma farmacia, mismo importe, sin usar,
      `FOR UPDATE`).
-   - En caja entra como Mercado Pago.
+   - En caja entra como Mercado Pago. Lo cobrado con MODO entra como **Tarjeta** («Tarjetas
+     a acreditar» en Tesorería), porque la plata llega con la liquidación del procesador.
+     El detalle de la venta dice «MODO, Visa crédito» y en qué cuenta.
    - Si el total ya no coincide con lo cobrado (por ejemplo, cambió el saldo de puntos),
      no se vende distinto en silencio: la gestión avisa y el pedido se puede rechazar con
      devolución.
@@ -111,6 +127,8 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
    - Se anotan en la misma transacción que el rechazo, la cancelación, la anulación o la
      nota de crédito, y se piden después.
    - El worker las reintenta: 1, 2, 4… hasta 60 minutos.
+   - Anular una venta o hacer una nota de crédito pregunta si la plata vuelve por quien la
+     cobró (Mercado Pago o MODO) o de otra forma. No se puede elegir uno que no cobró.
    - Siempre salen de la cuenta que cobró. Si la empresa cambió de cuenta, quedan
      rechazadas con el motivo.
    - Mientras haya cobros online en curso, pagados sin entregar, para revisar o
@@ -194,13 +212,13 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
 
 ## Matriz por proveedor
 
-| Proveedor            | Estado                              | Validar cuenta                              | Consultar convenios | Detectar la tarjeta en vivo               | Verificación final                                 |
-| -------------------- | ----------------------------------- | ------------------------------------------- | ------------------- | ----------------------------------------- | -------------------------------------------------- |
-| Mercado Pago         | **Hecho** (tarjeta y billetera)     | OAuth + `GET /users/me` («Probar conexión») | No hay API: manual  | `onBinChange` + `getPaymentMethods` (SDK) | Orden/pago consultado: referencia, importe, cuenta |
-| Payway Ventas Online | Pendiente de credenciales (etapa F) | Sin probar                                  | No documentada      | Sin probar                                | Sin probar                                         |
-| MODO                 | Pendiente de credenciales (etapa G) | Credenciales comerciales MODO + procesador  | No documentada      | No: la tarjeta se elige en la app         | Sólo dentro de MODO / después del pago             |
-| Naranja X            | Como tarjeta en Mercado Pago        | La de Mercado Pago                          | No hay API: manual  | Sí, como marca `naranja` (`credit_card`)  | La de Mercado Pago                                 |
-| Getnet / Nave        | Extensión futura                    | —                                           | —                   | —                                         | —                                                  |
+| Proveedor            | Estado                             | Validar cuenta                              | Consultar convenios | Detectar la tarjeta en vivo               | Verificación final                                 |
+| -------------------- | ---------------------------------- | ------------------------------------------- | ------------------- | ----------------------------------------- | -------------------------------------------------- |
+| Mercado Pago         | **Hecho** (tarjeta y billetera)    | OAuth + `GET /users/me` («Probar conexión») | No hay API: manual  | `onBinChange` + `getPaymentMethods` (SDK) | Orden/pago consultado: referencia, importe, cuenta |
+| Payway Ventas Online | Se conecta; todavía no cobra       | Consulta sin cargo con la clave privada     | No documentada      | Sin probar                                | Sin probar                                         |
+| MODO                 | **Hecho**; falta probar con cuenta | Permiso + un pago de prueba que nadie paga  | No documentada      | No: la tarjeta se elige en la app         | Pago consultado: id propio e importe               |
+| Naranja X            | Como tarjeta en Mercado Pago       | La de Mercado Pago                          | No hay API: manual  | Sí, como marca `naranja` (`credit_card`)  | La de Mercado Pago                                 |
+| Getnet / Nave        | Extensión futura                   | —                                           | —                   | —                                         | —                                                  |
 
 - **Qué es manual:**
   - los convenios (declarados por el comercio);
@@ -218,7 +236,7 @@ el local las ofrece). Al confirmar va a su pedido y paga ahí:
 `apps/api/src/cobros-online/proveedor.ts` define la interfaz por capacidades:
 
 - `estado` y `configPublica`;
-- `cobrarTarjeta` e `iniciarBilletera`;
+- `cobrarTarjeta` e `iniciarEnPagina` (la billetera y MODO, que se pagan en su página);
 - `consultar` y `devolver`;
 - `verificarCuotas`.
 
@@ -227,18 +245,59 @@ privadas van en `CredentialVault` con contexto `<proveedor>:v1:<entorno>:<finali
 y se suman a `scripts/docker-local-recifrar.cjs`. No hay adaptadores de mentira: un
 proveedor sin credenciales no aparece.
 
-**Payway.**
+### Cuentas propias de cada empresa (`CobroConexion`, SISTEMA-225)
 
-- Antes de escribirlo, confirmar en la documentación oficial si la tokenización integrada
-  está permitida para una plataforma por cuenta de terceros.
-- Si sólo se permite redirección, no se presenta como formulario integrado.
+- Una fila por empresa y proveedor: entorno, cuenta, claves cifradas, estado y si cobra en
+  la tienda. Las claves nunca vuelven a la pantalla, a la auditoría ni a los registros.
+- La habilita la plataforma, cada una por separado (`Organization.modoEnabled` y
+  `paywayEnabled`). La conecta quien tenga «Conectar medios de cobro»
+  (`MERCADO_PAGO_MANAGE`).
+- **Entorno.** Lo decide el servidor: con `COBROS_ONLINE_REALES=on` acepta cuentas reales
+  (sólo producción); sin ella, sólo de prueba.
+- Con cobros o devoluciones pendientes no se cambia de cuenta ni se desconecta.
+- Rutas: `…/cobros-online/:proveedor` (ver, guardar, `probar`, `tienda`, `pendientes` y
+  `desconectar`).
+
+### MODO
+
+- **Qué pide a la empresa:** estar dada de alta en un procesador (Payway, Fiserv o Getnet)
+  y completar el formulario «MODO en tu tienda online». MODO manda por correo usuario,
+  contraseña y código de procesador, en unas 48 horas hábiles.
+- **Cobro.** Un pago (`1CSI`); las cuotas quedan para después. MODO ya no permite mostrar
+  su QR dentro de otra página: el cliente sale a la de MODO y vuelve.
+- **Permiso.** Dura 7 días y MODO limita cuántos se piden (10 cada 10 minutos), así que se
+  guarda cifrado y se renueva solo.
+- **Cómo se sabe que se pagó.** Se le pregunta a MODO al volver el cliente, cada 6 segundos
+  con el pedido abierto, cada minuto en el worker y cuando avisa
+  (`POST /catalogo/avisos/modo`). El aviso va firmado y aun así sólo dice qué pago mirar.
+- **Pago tardío.** Un pago vencido se vuelve a mirar cada 10 minutos durante 2 horas: si
+  aparece pagado, el pedido lo toma o la plata vuelve sola.
+- **Devoluciones.** El pedido de MODO no tiene clave para repetirlo sin riesgo: antes de
+  reintentar uno sin respuesta se compara con lo que MODO ya devolvió. Según el procesador,
+  una parcial puede tener que esperar al día siguiente o no poder hacerse.
+- **Topes del procesador.** El mínimo por pago depende de cada uno ($30 o $400 según la
+  documentación de MODO). Si lo rechaza, el cliente puede elegir otra forma de pago.
+- **Falta probar** con una cuenta de prueba real de MODO: hoy está probado con respuestas
+  simuladas (`cobros-online-modo.integration.spec.ts`). No habilitarlo a ninguna empresa
+  hasta haber cobrado y devuelto con esa cuenta.
+
+### Payway
+
+- Hoy se conecta (Site ID, clave pública y clave privada) y se prueba, pero la tienda no
+  cobra con ella: `COBRA_EN_LA_TIENDA.PAYWAY` está en `false`.
+- Antes de programar el cobro hay que confirmar con las claves de prueba cómo se sabe qué
+  pedido se pagó con su link, cuánto dura y si se puede pagar dos veces.
 - La clave privada vive sólo en el servidor.
 
-**MODO.**
+### Naranja X
 
-- Usa las credenciales comerciales que emite MODO (Username, Password, Store ID) junto con
-  el procesador contratado. Nunca claves bancarias.
-- Se muestra sólo con MODO y su procesador verificados.
+No tiene documentación pública para integrarse. Se acepta como tarjeta, dentro de Mercado
+Pago, MODO o Payway.
+
+### Mostrador
+
+MODO, Payway y Naranja X en Ventas van por la terminal de Payway, en otra tarea. Hoy el
+mostrador cobra con QR sólo por Mercado Pago (ver `MERCADO_PAGO.md`).
 
 ## Qué hace Farmatec y qué hace cada empresa
 
@@ -249,11 +308,12 @@ proveedor sin credenciales no aparece.
 - tiene la URL de avisos con `MP_WEBHOOK_SECRET`;
 - opcionalmente, `MP_AVISOS_URL` para los avisos de la billetera;
 - tiene `CATALOGO_ORIGIN` (la vuelta de la billetera);
-- habilita el módulo Mercado Pago a la empresa.
+- habilita a la empresa Mercado Pago, MODO o Payway, cada uno por separado;
+- para MODO y Payway no necesita cuenta propia: sólo claves de prueba para desarrollar.
 
 **Cada empresa:**
 
-1. Conecta su cuenta en Organización → Mercado Pago. La clave pública llega con el permiso;
+1. Conecta su cuenta en Organización → Medios de cobro. La clave pública llega con el permiso;
    una conexión de antes la completa en la próxima renovación o con «Volver a conectar».
 2. Prende «Habilitar en el catálogo».
 3. En Catálogo online → Formas de pago, prende Tarjeta y/o Mercado Pago y elige las
@@ -262,12 +322,18 @@ proveedor sin credenciales no aparece.
    «Verificar configuración».
 5. Carga sus convenios y los activa.
 
+Para MODO: pide sus claves a MODO, las carga en Organización → Medios de cobro → MODO, prende «Cobrar en la
+tienda online» y después «MODO» en Formas de pago.
+
 ## Variables
 
 No hay variables nuevas obligatorias.
 
 - El worker de cobros online usa la misma llave que Mercado Pago (`MERCADO_PAGO_WORKER=off`
   la apaga en las copias de la API).
+- `COBROS_ONLINE_REALES=on` (sólo producción, en la API y en el worker): acepta cuentas
+  reales de MODO y de Payway. Sin ella, sólo de prueba. La sonda de los ambientes lo
+  controla (`modo-y-payway`).
 - `MP_AVISOS_URL` (opcional) va en la preferencia de la billetera.
 - `MP_PRUEBA_PUBLIC_KEY` (sólo PC) da la clave pública de la cuenta de prueba al comando
   `mercado-pago-prueba`: `/users/me` no la devuelve.

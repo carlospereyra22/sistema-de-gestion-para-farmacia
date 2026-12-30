@@ -78,7 +78,7 @@ export type PagoOnlineParaActividad = {
   pedidoNumero: number;
   /** Lo que entró a la cuenta del local (el precio pagado, sin el interés). */
   totalMinor: bigint;
-  /** «Visa crédito, 6 cuotas» o «Mercado Pago». */
+  /** «Visa crédito, 6 cuotas», «Mercado Pago» o «MODO, Visa crédito». */
   forma: string;
   devoluciones: readonly { id: string; fecha: Date; importeMinor: bigint }[];
 };
@@ -93,6 +93,11 @@ const MARCAS: Record<string, string> = {
   debmaster: "Mastercard Débito",
   maestro: "Maestro",
   debcabal: "Cabal Débito",
+  // Como las nombra MODO (SISTEMA-225), que las escribe en mayúsculas.
+  mastercard: "Mastercard",
+  american_express: "American Express",
+  diners_club: "Diners Club",
+  confiable: "Confiable",
 };
 
 /** Cómo se pagó online, sin datos de la tarjeta: marca, tipo y cuotas. */
@@ -104,7 +109,13 @@ export function formaDelPagoOnline(p: {
   interestFree: boolean | null;
 }): string {
   if (p.kind === "BILLETERA" && !p.cardBrand) return "Mercado Pago";
-  const marca = p.cardBrand ? (MARCAS[p.cardBrand] ?? p.cardBrand) : "Tarjeta";
+  if (p.kind === "MODO")
+    return p.cardBrand
+      ? `MODO, ${formaDelPagoOnline({ ...p, kind: "TARJETA" })}`
+      : "MODO";
+  const marca = p.cardBrand
+    ? (MARCAS[p.cardBrand.toLowerCase().replace(/\s+/g, "_")] ?? p.cardBrand)
+    : "Tarjeta";
   const tipo = marca.includes("Débito")
     ? ""
     : p.cardType === "debit_card"
