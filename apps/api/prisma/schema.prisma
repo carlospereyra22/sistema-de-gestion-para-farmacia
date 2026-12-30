@@ -508,9 +508,11 @@ model Product {
   // momento. Van juntos; el precio se mueve con el PVP en esa proporción.
   aumentoPrecioMinor BigInt?
   aumentoPvpMinor BigInt?
-  // Costo cargado a mano (SISTEMA-132, de DRO-17 de la droguería), sólo para
-  // productos sin compras: en cuanto entra una compra manda la última compra.
+  // Costo cargado a mano (SISTEMA-132, de DRO-17 de la droguería). Vale el más
+  // nuevo entre éste y la última compra (SISTEMA-222); sin fecha, sólo si no hay
+  // compras. La regla está en `inventory/costo-vigente.ts`.
   manualCostMinor BigInt?
+  manualCostAt DateTime? @db.Timestamptz(6)
   /// IVA del producto (SISTEMA-132): lo discriminan las facturas A y B (SISTEMA-207).
   vatRate AlicuotaIva?
   externalReferenceUpdatedAt DateTime? @db.Timestamptz(6)

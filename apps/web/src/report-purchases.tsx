@@ -328,6 +328,7 @@ export function ReportPurchasesContent({
           animar={animar}
           orden={0}
           label="Compras recibidas"
+          matiz="marca"
           icon={<Truck size={18} aria-hidden />}
           kpi={kpis.received}
           higherIsBetter={false}
@@ -337,6 +338,7 @@ export function ReportPurchasesContent({
           animar={animar}
           orden={1}
           label="Proveedores activos"
+          matiz="indigo"
           icon={<Handshake size={18} aria-hidden />}
           kpi={kpis.activeSuppliers}
           help="Proveedores con al menos una recepción o una factura en el período."
@@ -345,6 +347,7 @@ export function ReportPurchasesContent({
           animar={animar}
           orden={2}
           label="Facturas pendientes"
+          matiz="ambar"
           icon={<Wallet size={18} aria-hidden />}
           kpi={kpis.pendingInvoices}
           higherIsBetter={false}
@@ -354,6 +357,7 @@ export function ReportPurchasesContent({
           animar={animar}
           orden={3}
           label="Variación de costos"
+          matiz="naranja"
           icon={<TrendingUp size={18} aria-hidden />}
           kpi={kpis.costChange}
           higherIsBetter={false}
@@ -364,6 +368,7 @@ export function ReportPurchasesContent({
       <ReportPanel
         animar={animar}
         title="Lectura rápida"
+        matiz="ambar"
         icon={<Truck size={16} aria-hidden />}
         hint="A quién se le compra, qué subió y qué falta pagar o recibir."
       >
@@ -373,6 +378,7 @@ export function ReportPurchasesContent({
       <ReportPanel
         animar={animar}
         title="Calendario de pagos a proveedores"
+        matiz="ambar"
         icon={<CalendarDays size={16} aria-hidden />}
         hint="Saldo de facturas según cuándo vence, contando desde hoy. Para planificar la caja."
       >
@@ -412,6 +418,7 @@ export function ReportPurchasesContent({
           animar={animar}
           orden={0}
           title="Evolución de compras recibidas"
+          matiz="azul"
           icon={<TrendingUp size={16} aria-hidden />}
           hint="Por fecha de recepción."
           action={
@@ -433,6 +440,7 @@ export function ReportPurchasesContent({
           animar={animar}
           orden={1}
           title="Participación por proveedor"
+          matiz="indigo"
           icon={<PieChart size={16} aria-hidden />}
           hint="Sobre lo recibido."
         >
@@ -452,6 +460,7 @@ export function ReportPurchasesContent({
       <ReportPanel
         animar={animar}
         title="¿Se compra de más o de menos?"
+        matiz="cian"
         icon={<Scale size={16} aria-hidden />}
         hint={
           charts.buyVsSell.some((row) => row.soldCostMinor !== null)
@@ -471,6 +480,7 @@ export function ReportPurchasesContent({
           animar={animar}
           orden={0}
           title="Compras por proveedor"
+          matiz="indigo"
           icon={<Handshake size={16} aria-hidden />}
           hint="Recibido y su parte del total."
         >
@@ -489,6 +499,7 @@ export function ReportPurchasesContent({
           animar={animar}
           orden={1}
           title="Mayores aumentos de costo"
+          matiz="naranja"
           icon={<ArrowUpRight size={16} aria-hidden />}
           hint="Último costo del período contra el último anterior, por unidad de compra."
         >
@@ -511,6 +522,7 @@ export function ReportPurchasesContent({
       <ReportPanel
         animar={animar}
         title="Facturas pendientes de pago"
+        matiz="ambar"
         icon={<FileWarning size={16} aria-hidden />}
         hint="Saldo después de pagos; las más atrasadas primero."
       >
@@ -557,6 +569,7 @@ export function ReportPurchasesContent({
       <ReportPanel
         animar={animar}
         title="Recepciones pendientes"
+        matiz="azul"
         icon={<PackageOpen size={16} aria-hidden />}
         hint="Pedidos hechos y todavía no recibidos (o recibidos en parte)."
       >

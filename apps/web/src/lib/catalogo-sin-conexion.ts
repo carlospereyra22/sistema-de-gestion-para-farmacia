@@ -672,9 +672,11 @@ export function productosConPendientes(
           p.splitTargetProductId = c.splitTargetProductId;
         if (c.splitFactor !== undefined) p.splitFactor = c.splitFactor;
         if (c.priceManual !== undefined) p.priceManual = c.priceManual;
-        if (c.manualCostMinor !== undefined)
+        if (c.manualCostMinor !== undefined) {
           p.manualCostMinor =
             c.manualCostMinor === null ? null : String(c.manualCostMinor);
+          p.manualCostAt = c.manualCostMinor === null ? null : op.occurredAt;
+        }
         if (c.vatRate !== undefined) p.vatRate = c.vatRate;
         if (c.priceMarkupBps !== undefined) p.priceMarkupBps = c.priceMarkupBps;
         if (c.priceBaseMinor !== undefined)

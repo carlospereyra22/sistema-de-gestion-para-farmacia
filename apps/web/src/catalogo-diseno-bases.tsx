@@ -209,7 +209,7 @@ function Predeterminado({
         }`}
       >
         <span
-          className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${
+          className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${
             valor ? "left-[22px]" : "left-0.5"
           }`}
         />
@@ -230,7 +230,7 @@ function Ventana({ children }: { children: ReactNode }) {
         <span className="size-1.5 rounded-full bg-rose-300" />
         <span className="size-1.5 rounded-full bg-amber-300" />
         <span className="size-1.5 rounded-full bg-emerald-300" />
-        <span className="ml-2 h-1.5 w-16 rounded-full bg-white/80" />
+        <span className="ml-2 h-1.5 w-16 rounded-full bg-blanco/80" />
       </div>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </div>
@@ -286,11 +286,11 @@ function Miniatura({ base }: { base: BaseDisenoCatalogo }) {
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="relative block h-[34%] overflow-hidden rounded-[4px] bg-gradient-to-r from-teal-700 to-teal-500">
-              <span className="absolute left-1.5 top-1.5 h-1.5 w-1/3 rounded-full bg-white/80" />
-              <span className="absolute left-1.5 top-4 h-1 w-1/4 rounded-full bg-white/50" />
+              <span className="absolute left-1.5 top-1.5 h-1.5 w-1/3 rounded-full bg-blanco/80" />
+              <span className="absolute left-1.5 top-4 h-1 w-1/4 rounded-full bg-blanco/50" />
               <span className="absolute bottom-1 right-1.5 flex gap-0.5">
-                <span className="size-3 rounded-sm bg-white/90" />
-                <span className="size-3 rounded-sm bg-white/90" />
+                <span className="size-3 rounded-sm bg-blanco/90" />
+                <span className="size-3 rounded-sm bg-blanco/90" />
               </span>
             </span>
             <span className="h-2 rounded-[3px] border border-slate-200" />
@@ -334,8 +334,8 @@ function Miniatura({ base }: { base: BaseDisenoCatalogo }) {
           <Raya className="w-3 bg-teal-700/40" />
         </div>
         <span className="relative block h-[24%] shrink-0 bg-gradient-to-r from-teal-800 via-teal-700 to-teal-500">
-          <span className="absolute left-3 top-2 h-1.5 w-1/4 rounded-full bg-white/85" />
-          <span className="absolute left-3 top-4.5 h-1 w-1/6 rounded-full bg-white/50" />
+          <span className="absolute left-3 top-2 h-1.5 w-1/4 rounded-full bg-blanco/85" />
+          <span className="absolute left-3 top-4.5 h-1 w-1/6 rounded-full bg-blanco/50" />
         </span>
         <div className="flex min-h-0 flex-1 flex-col gap-1 px-3 py-1">
           <div className="grid grid-cols-5 gap-0.5">
@@ -373,11 +373,11 @@ function Miniatura({ base }: { base: BaseDisenoCatalogo }) {
     return (
       <Ventana>
         <div className="flex h-2 shrink-0 items-center justify-between bg-slate-500 px-1.5">
-          <Raya className="w-6 bg-white/60" />
-          <Raya className="w-8 bg-white/80" />
+          <Raya className="w-6 bg-blanco/60" />
+          <Raya className="w-8 bg-blanco/80" />
           <span className="flex gap-0.5">
             {[0, 1, 2].map((i) => (
-              <span key={i} className="size-1 rounded-full bg-white/70" />
+              <span key={i} className="size-1 rounded-full bg-blanco/70" />
             ))}
           </span>
         </div>
@@ -394,7 +394,7 @@ function Miniatura({ base }: { base: BaseDisenoCatalogo }) {
             <Raya className="w-6 bg-teal-700" />
           </span>
           {[0, 1, 2, 3].map((i) => (
-            <Raya key={i} className="mb-1 w-4 bg-white/70" />
+            <Raya key={i} className="mb-1 w-4 bg-blanco/70" />
           ))}
         </div>
         <span className="block h-[16%] shrink-0 bg-gradient-to-r from-teal-600 to-teal-300" />
@@ -424,8 +424,8 @@ function Miniatura({ base }: { base: BaseDisenoCatalogo }) {
         <div className="grid shrink-0 grid-cols-3 gap-2 bg-slate-800 px-2 py-1">
           {[0, 1, 2].map((i) => (
             <span key={i} className="flex flex-col gap-0.5">
-              <Raya className="w-1/2 bg-white/70" />
-              <Raya className="w-3/4 bg-white/25" />
+              <Raya className="w-1/2 bg-blanco/70" />
+              <Raya className="w-3/4 bg-blanco/25" />
             </span>
           ))}
         </div>
@@ -441,14 +441,14 @@ function Miniatura({ base }: { base: BaseDisenoCatalogo }) {
       </div>
       <div className="flex h-2.5 shrink-0 items-center justify-center gap-1.5 bg-teal-700">
         <Raya className="w-3 bg-rose-400" />
-        <Raya className="w-4 bg-white/50" />
-        <Raya className="w-3 bg-white/50" />
-        <Raya className="w-3 bg-white/50" />
+        <Raya className="w-4 bg-blanco/50" />
+        <Raya className="w-3 bg-blanco/50" />
+        <Raya className="w-3 bg-blanco/50" />
       </div>
       <span className="block h-[20%] shrink-0 bg-gradient-to-br from-teal-700 to-teal-500" />
       <div className="flex shrink-0 flex-col gap-0.5 bg-gradient-to-r from-teal-800 via-teal-700 to-teal-600 px-3 py-1.5">
-        <span className="block h-1.5 w-1/2 rounded-full bg-white/90" />
-        <Raya className="w-2/3 bg-white/40" />
+        <span className="block h-1.5 w-1/2 rounded-full bg-blanco/90" />
+        <Raya className="w-2/3 bg-blanco/40" />
         <span className="mt-0.5 h-1.5 w-6 rounded-full bg-white" />
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-1 px-3 py-1">

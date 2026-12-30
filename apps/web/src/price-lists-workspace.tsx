@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { AjusteMasivoAlcance } from "./ajuste-masivo-alcance";
+import { AjusteMasivoVista } from "./ajuste-masivo-vista";
 import { Ayuda } from "./ayuda";
 import { Boton } from "./boton";
 import { Aviso, BarraDeSeccion, Dialogo, Pestanas } from "./finanzas/piezas";
@@ -66,10 +67,12 @@ import { SinRespuesta } from "./sin-respuesta";
 import {
   alcanceDelAjuste,
   filtrosDeLaLista,
+  sinLosSacados,
   sonSueltos,
   TOPE_ELEGIDOS,
   type AlcanceDelAjuste,
   type VistaPreviaDelAjuste,
+  vistaSinElProducto,
 } from "./lib/ajuste-masivo";
 import { textoQuedanAMano, textoSiguenAlPvp } from "./lib/aumento-pvp";
 import { EVENTO_ABRIR_PARA_REVISAR } from "./lib/precios-revisar-api";
@@ -177,6 +180,12 @@ export function PriceListsWorkspace({
   // Ajuste masivo hecho por la base (SISTEMA-175): el alcance (filtros y
   // elegidos) en lugar de un renglón por producto.
   const [alcance, setAlcance] = useState<AlcanceDelAjuste | null>(null);
+  /** Los que se sacaron con la cruz en la vista previa (SISTEMA-221). */
+  const [sacados, setSacados] = useState<string[]>([]);
+  const alcanceFinal = useMemo(
+    () => alcance && sinLosSacados(alcance, sacados),
+    [alcance, sacados],
+  );
   // La que se ve al abrir; después manda la que trae la vista previa.
   const [cantidadAlAbrir, setCantidadAlAbrir] = useState(0);
   const [mode, setMode] = useState<"PERCENT" | "FIXED">("PERCENT");
@@ -193,7 +202,7 @@ export function PriceListsWorkspace({
       ? null
       : Number(magnitud) * (direction === "DOWN" ? -1 : 1);
   useEffect(() => {
-    if (!active || modal !== "increase" || !alcance) return;
+    if (!active || modal !== "increase" || !alcanceFinal) return;
     let current = true;
     setPreviewError(
       valorDelAjuste === null
@@ -213,7 +222,7 @@ export function PriceListsWorkspace({
           token,
           organizationId,
           selectedId,
-          alcance,
+          alcanceFinal,
           mode,
           valor,
         )
@@ -249,12 +258,16 @@ export function PriceListsWorkspace({
     token,
     organizationId,
     selectedId,
-    alcance,
+    alcanceFinal,
     mode,
     valorDelAjuste,
   ]);
   // Con el precio nuevo recién cuando hay algo que cambia.
   const conAjuste = Boolean(valorDelAjuste && preview?.cambian);
+  const sacarDelAjuste = (productId: string) => {
+    setSacados((ids) => [...ids, productId]);
+    setPreview((vista) => vista && vistaSinElProducto(vista, productId));
+  };
   const [subtitle, setSubtitle] = useState("");
   useEffect(() => {
     if (!active) setModal(null);
@@ -722,6 +735,7 @@ export function PriceListsWorkspace({
       },
     );
     setAlcance(elegido);
+    setSacados([]);
     setCantidadAlAbrir(cantidad);
     setIncrease("");
     setDirection("UP");
@@ -751,14 +765,14 @@ export function PriceListsWorkspace({
     setModal("add");
   };
   const guardarAjuste = async () => {
-    if (!preview || !alcance || valorDelAjuste === null || pending.current)
+    if (!preview || !alcanceFinal || valorDelAjuste === null || pending.current)
       return;
     pending.current = true;
     setBusy(true);
     setPreviewError("");
     try {
       const resultado = await aplicarAjuste(token, organizationId, selectedId, {
-        ...alcance,
+        ...alcanceFinal,
         mode,
         value: valorDelAjuste,
         requestId: ajusteId.current,
@@ -1683,6 +1697,7 @@ export function PriceListsWorkspace({
                 </p>
                 {conAjuste ? (
                   <span
+                    data-signo="bien"
                     className={`rounded-md px-2 py-1 text-xs font-semibold ${direction === "DOWN" ? "bg-orange-50 text-orange-800" : "bg-teal-50 text-teal-800"}`}
                   >
                     {preview!.cambian.toLocaleString("es-AR")} precios a{" "}
@@ -1699,76 +1714,22 @@ export function PriceListsWorkspace({
                   {previewError}
                 </p>
               )}
-              <div
-                aria-busy={previewLoading}
-                className={`mt-2 h-72 overflow-auto rounded-xl border border-slate-200 transition-opacity lg:h-auto lg:min-h-72 lg:flex-[1_0_0px] ${previewLoading && preview ? "opacity-60 delay-500" : ""}`}
-              >
-                <table className="w-full text-sm tabular-nums">
-                  <thead className="sticky top-0 z-10 bg-niebla-973 text-xs uppercase tracking-wide text-slate-500">
-                    <tr className="text-left">
-                      <th className="px-3 py-2.5 font-semibold">Producto</th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
-                        Actual
-                      </th>
-                      <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold">
-                        Nuevo
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {/* Unos ejemplos (SISTEMA-175): el ajuste vale para todos. */}
-                    {(preview?.ejemplos ?? []).map((change) => (
-                      <tr key={change.productId}>
-                        <td className="px-3 py-2.5 text-slate-700">
-                          {change.name}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-right text-slate-500">
-                          {money(change.expectedMinor)}
-                        </td>
-                        <td
-                          className={`whitespace-nowrap px-3 py-2.5 text-right font-semibold ${change.amountMinor === change.expectedMinor ? "text-slate-600" : direction === "DOWN" ? "text-orange-700" : "text-teal-700"}`}
-                        >
-                          {conAjuste ? money(change.amountMinor) : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                    {preview?.cantidad === 0 && (
-                      <tr>
-                        <td
-                          colSpan={3}
-                          className="px-3 py-8 text-center text-slate-500"
-                        >
-                          No hay productos con esa elección.
-                        </td>
-                      </tr>
-                    )}
-                    {!preview && (
-                      <tr>
-                        <td
-                          colSpan={3}
-                          className="px-3 py-8 text-center text-slate-500"
-                        >
-                          {previewLoading ? (
-                            <Espera>Buscando los productos…</Espera>
-                          ) : (
-                            "No se pudieron mostrar los productos."
-                          )}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-                {preview?.listaActualizada &&
-                preview.cantidad > preview.ejemplos.length ? (
-                  <p className="border-t border-slate-100 px-3 py-2.5 text-xs text-slate-500">
-                    Y{" "}
-                    {(
-                      preview.cantidad - preview.ejemplos.length
-                    ).toLocaleString("es-AR")}{" "}
-                    productos más{conAjuste ? " con el mismo ajuste" : ""}.
-                  </p>
-                ) : null}
-              </div>
+              <AjusteMasivoVista
+                vista={preview}
+                cargando={previewLoading}
+                conAjuste={conAjuste}
+                baja={direction === "DOWN"}
+                sacados={sacados.length}
+                disabled={busy}
+                onSacar={
+                  sacados.length + (alcance?.excluirIds?.length ?? 0) <
+                  TOPE_ELEGIDOS
+                    ? sacarDelAjuste
+                    : undefined
+                }
+                onDeshacer={() => setSacados((ids) => ids.slice(0, -1))}
+                onVolverTodos={() => setSacados([])}
+              />
               {esGeneral && preview && preview.pasanAMano > 0 && (
                 <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
                   {textoQuedanAMano(preview.pasanAMano)}

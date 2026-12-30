@@ -1,3 +1,4 @@
+import { matizDePago } from "./lib/matices";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import {
   ArrowLeftRight,
@@ -491,6 +492,7 @@ export function SaleCheckoutDialog({
                 return (
                   <button
                     key={value}
+                    data-matiz={matizDePago[value]}
                     type="button"
                     role="radio"
                     aria-checked={selected}
@@ -500,7 +502,7 @@ export function SaleCheckoutDialog({
                     className={`flex min-h-12 items-center ${methods.length > 4 ? "gap-2 px-2" : "gap-2.5 px-2.5"} rounded-xl border py-1.5 text-left text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${selected ? "border-teal-500 bg-teal-50 text-teal-900 shadow-sm ring-1 ring-teal-500" : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50/40"}`}
                   >
                     <span
-                      className={`grid ${methods.length > 4 ? "size-8" : "size-9"} shrink-0 place-items-center rounded-lg ${selected ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-500"}`}
+                      className={`grid ${methods.length > 4 ? "size-8" : "size-9"} shrink-0 place-items-center rounded-lg ${selected ? "bg-teal-600 text-white" : "icono-matiz bg-slate-100 text-slate-500"}`}
                     >
                       <Icon size={18} aria-hidden="true" />
                     </span>
@@ -639,6 +641,7 @@ export function SaleCheckoutDialog({
                       <Coins
                         size={16}
                         aria-hidden="true"
+                        data-signo="bien"
                         className={
                           shortMinor > 0
                             ? "text-amber-600"
@@ -650,6 +653,7 @@ export function SaleCheckoutDialog({
                       {shortMinor > 0 || !cashEntry ? "Faltan" : "Vuelto"}
                     </p>
                     <p
+                      data-signo="bien"
                       className={`mt-0.5 truncate text-[28px] font-bold leading-9 tabular-nums transition-colors ${shortMinor > 0 ? "text-amber-700" : cashEntry && deliveredChange > 0 ? "text-teal-700" : "text-slate-300"}`}
                     >
                       {money(
@@ -791,7 +795,7 @@ export function SaleCheckoutDialog({
                       ? "Cobrar y facturar"
                       : "Confirmar venta"}
               {!submitting && (
-                <kbd className="rounded-md border border-white/50 px-1.5 text-[11px] font-medium max-sm:hidden">
+                <kbd className="rounded-md border border-blanco/50 px-1.5 text-[11px] font-medium max-sm:hidden">
                   Enter
                 </kbd>
               )}

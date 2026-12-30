@@ -2,6 +2,7 @@ import { BadRequestException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { fractionalPrice } from "./fractional-price";
 import { FUENTE_SIN_ACTUALIZACION } from "./fuente-sin-actualizacion";
+import { costosVigentes } from "../inventory/costo-vigente";
 
 // Precios para revisar (SISTEMA-161, traído de DRO-8 y DRO-17 de la
 // droguería; decisiones del usuario del 16/12/2026):
@@ -116,38 +117,29 @@ export const seCalculaDesdeLaBase = (p: {
   p.externalReferenceSource !== FUENTE_SIN_ACTUALIZACION;
 
 /**
- * Último costo del producto en la sucursal, el mismo que muestra el editor
- * (`lot-costs.ts`): la última recepción, ajuste o ingreso desde otra empresa
- * con costo; sin eso, el lote más nuevo; sin lotes, el costo a mano. Una
- * compra en $0 (stock de muestra o inicial) no cuenta como costo: manda el
- * costo a mano.
+ * El aviso abierto de que subió el costo pasa a decir el costo nuevo; si volvió
+ * a lo de antes o bajó, se cierra solo, sin usuario. Devuelve si había uno.
  */
-export async function ultimoCostoEnSucursal(
-  tx: Pick<Prisma.TransactionClient, "$queryRaw">,
-  datos: { organizationId: string; branchId: string; productId: string },
-): Promise<bigint | null> {
-  const filas = await tx.$queryRaw<{ costo: bigint | null }[]>`
-    SELECT COALESCE(
-      (SELECT m."unitCostMinor" FROM "InventoryMovement" m
-        WHERE m."organizationId" = ${datos.organizationId}::uuid
-          AND m."branchId" = ${datos.branchId}::uuid
-          AND m."productId" = ${datos.productId}::uuid
-          AND m."lotId" IS NOT NULL
-          AND m."unitCostMinor" > 0
-          AND m.type IN ('PURCHASE_RECEIPT', 'ADJUSTMENT_IN', 'TRANSFER_IN')
-        ORDER BY m."occurredAt" DESC, m.id DESC LIMIT 1),
-      (SELECT l."unitCostMinor" FROM "ProductLot" l
-        WHERE l."organizationId" = ${datos.organizationId}::uuid
-          AND l."branchId" = ${datos.branchId}::uuid
-          AND l."productId" = ${datos.productId}::uuid
-          AND l."unitCostMinor" > 0
-        ORDER BY l."createdAt" DESC, l.id DESC LIMIT 1),
-      (SELECT p."manualCostMinor" FROM "Product" p
-        WHERE p.id = ${datos.productId}::uuid
-          AND p."organizationId" = ${datos.organizationId}::uuid)
-    ) AS costo`;
-  const costo = filas[0]?.costo;
-  return costo == null ? null : BigInt(costo);
+export async function seguirCostoDelAviso(
+  tx: Pick<Prisma.TransactionClient, "$queryRaw" | "$executeRaw">,
+  datos: { organizationId: string; productId: string; costoMinor: bigint },
+): Promise<boolean> {
+  const abiertos = await tx.$queryRaw<{ id: string }[]>`
+    UPDATE "PrecioParaRevisar" SET "nuevoMinor" = ${datos.costoMinor}, "updatedAt" = now()
+    WHERE "organizationId" = ${datos.organizationId}::uuid
+      AND "productId" = ${datos.productId}::uuid
+      AND motivo = 'COSTO'::"MotivoPrecioRevisar"
+      AND "resueltoAt" IS NULL
+    RETURNING id::text`;
+  if (!abiertos.length) return false;
+  await tx.$executeRaw`UPDATE "PrecioParaRevisar"
+    SET resolucion = 'SIN_CAMBIO', "resueltoAt" = now(), "updatedAt" = now()
+    WHERE "organizationId" = ${datos.organizationId}::uuid
+      AND "productId" = ${datos.productId}::uuid
+      AND motivo = 'COSTO'::"MotivoPrecioRevisar"
+      AND "resueltoAt" IS NULL
+      AND "nuevoMinor" <= "anteriorMinor"`;
+  return true;
 }
 
 /**
@@ -180,30 +172,17 @@ export async function anotarCosto(
   if (!producto || precioAutomatico(producto)) return;
   const nuevo = datos.costoMinor;
   // Si ya hay uno abierto, el "antes" es el suyo.
-  const abiertos = await tx.$queryRaw<{ id: string }[]>`
-    UPDATE "PrecioParaRevisar" SET "nuevoMinor" = ${nuevo}, "updatedAt" = now()
-    WHERE "organizationId" = ${datos.organizationId}::uuid
-      AND "productId" = ${datos.productId}::uuid
-      AND motivo = 'COSTO'::"MotivoPrecioRevisar"
-      AND "resueltoAt" IS NULL
-    RETURNING id::text`;
-  if (!abiertos.length) {
-    const antes = await ultimoCostoEnSucursal(tx, datos);
-    // Sin costo anterior (o en cero) no hay margen que mantener.
-    if (antes == null || antes <= 0n || nuevo <= antes) return;
-    await tx.$executeRaw`INSERT INTO "PrecioParaRevisar"
-        (id, "organizationId", "productId", motivo, "anteriorMinor", "nuevoMinor", "updatedAt")
-      VALUES (gen_random_uuid(), ${datos.organizationId}::uuid, ${datos.productId}::uuid,
-        'COSTO'::"MotivoPrecioRevisar", ${antes}, ${nuevo}, now())
-      ON CONFLICT ("organizationId", "productId", motivo) WHERE "resueltoAt" IS NULL
-      DO UPDATE SET "nuevoMinor" = EXCLUDED."nuevoMinor", "updatedAt" = now()`;
-  }
-  // Sólo avisan los aumentos: si el costo volvió a lo de antes o bajó, se cierra.
-  await tx.$executeRaw`UPDATE "PrecioParaRevisar"
-    SET resolucion = 'SIN_CAMBIO', "resueltoAt" = now(), "updatedAt" = now()
-    WHERE "organizationId" = ${datos.organizationId}::uuid
-      AND "productId" = ${datos.productId}::uuid
-      AND motivo = 'COSTO'::"MotivoPrecioRevisar"
-      AND "resueltoAt" IS NULL
-      AND "nuevoMinor" <= "anteriorMinor"`;
+  if (await seguirCostoDelAviso(tx, datos)) return;
+  const antes = (
+    await costosVigentes(tx, { ...datos, productIds: [datos.productId] })
+  ).get(datos.productId)?.costoMinor;
+  // Sólo avisan los aumentos; sin costo anterior (o en cero) no hay margen que
+  // mantener.
+  if (antes === undefined || antes <= 0n || nuevo <= antes) return;
+  await tx.$executeRaw`INSERT INTO "PrecioParaRevisar"
+      (id, "organizationId", "productId", motivo, "anteriorMinor", "nuevoMinor", "updatedAt")
+    VALUES (gen_random_uuid(), ${datos.organizationId}::uuid, ${datos.productId}::uuid,
+      'COSTO'::"MotivoPrecioRevisar", ${antes}, ${nuevo}, now())
+    ON CONFLICT ("organizationId", "productId", motivo) WHERE "resueltoAt" IS NULL
+    DO UPDATE SET "nuevoMinor" = EXCLUDED."nuevoMinor", "updatedAt" = now()`;
 }

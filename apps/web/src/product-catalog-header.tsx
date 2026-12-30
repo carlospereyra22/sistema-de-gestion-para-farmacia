@@ -19,7 +19,7 @@ import {
 export function ProductCatalogTitle() {
   return (
     <div className="flex min-w-0 items-center gap-3.5">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white shadow-sm ring-1 ring-inset ring-white/30">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white shadow-sm ring-1 ring-inset ring-blanco/30">
         <Box size={27} strokeWidth={1.6} />
       </span>
       <div className="min-w-0">

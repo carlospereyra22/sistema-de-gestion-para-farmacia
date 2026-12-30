@@ -24,6 +24,7 @@ import type {
 import { metricValueClass } from "./lib/dashboard-metrics";
 import { DashboardKpiTrend } from "./dashboard-kpi-trend";
 import { reportCardClass } from "./report-states";
+import type { Matiz } from "./lib/matices";
 
 const metricIcons: Record<DashboardMetricKey, LucideIcon> = {
   sales: Banknote,
@@ -44,6 +45,18 @@ const tones: Record<DashboardMetricTone, { wash: string; ink: string }> = {
   amber: { wash: "var(--color-ambar-965)", ink: "var(--color-ambar-613)" },
   rose: { wash: "var(--color-rosa-970)", ink: "var(--color-rosa-586)" },
   violet: { wash: "var(--color-violeta-960)", ink: "var(--color-violeta-569)" },
+};
+
+/** El mismo color, como matiz de la tarjeta en modo oscuro. */
+const matices: Record<DashboardMetricTone, Matiz | undefined> = {
+  teal: "marca",
+  blue: "azul",
+  indigo: "indigo",
+  emerald: "esmeralda",
+  slate: undefined,
+  amber: "ambar",
+  rose: "rosa",
+  violet: "violeta",
 };
 
 export function DashboardOverview({
@@ -69,8 +82,9 @@ export function DashboardOverview({
         return (
           <article
             key={key}
+            data-matiz={matices[tone]}
             style={{ "--orden": index + 2 } as CSSProperties}
-            className={`${reportCardClass} dashboard-entrada flex min-w-0 flex-col px-4 py-3.5 sm:min-h-[10.5rem]`}
+            className={`${reportCardClass} ${matices[tone] ? "tarjeta-matiz" : ""} dashboard-entrada flex min-w-0 flex-col px-4 py-3.5 sm:min-h-[10.5rem]`}
           >
             <div className="flex items-center gap-3">
               <span

@@ -369,6 +369,7 @@ export function ReportInventoryContent({
           animar={animar}
           orden={1}
           label="Stock bajo"
+          matiz="ambar"
           icon={<Boxes size={18} aria-hidden />}
           kpi={kpis.lowStock}
           higherIsBetter={false}
@@ -378,6 +379,7 @@ export function ReportInventoryContent({
           animar={animar}
           orden={2}
           label="Sin stock"
+          matiz="rosa"
           icon={<PackageX size={18} aria-hidden />}
           kpi={kpis.outOfStock}
           higherIsBetter={false}
@@ -398,6 +400,7 @@ export function ReportInventoryContent({
       <ReportPanel
         animar={animar}
         title="Lectura rápida"
+        matiz="ambar"
         icon={<Gauge size={16} aria-hidden />}
         hint="Qué se acaba, qué se vence y cuánta plata hay en góndola."
       >
@@ -407,6 +410,7 @@ export function ReportInventoryContent({
       <ReportPanel
         animar={animar}
         title="Salud del stock"
+        matiz="cian"
         icon={<Gauge size={16} aria-hidden />}
         hint="Cada producto con stock en un solo estado, el peor. Y cuánto vence cada mes."
       >
@@ -494,6 +498,7 @@ export function ReportInventoryContent({
           animar={animar}
           orden={1}
           title="Capital inmovilizado"
+          matiz="ambar"
           icon={<PieChart size={16} aria-hidden />}
           hint={
             value ? "Valor a costo por categoría." : "Unidades por categoría."
@@ -517,6 +522,7 @@ export function ReportInventoryContent({
           animar={animar}
           orden={0}
           title="Stock crítico"
+          matiz="ambar"
           icon={<AlarmClock size={16} aria-hidden />}
           hint="Cuántos días alcanza el stock con la venta diaria de los últimos 30 días. Para armar el pedido."
         >
@@ -559,6 +565,7 @@ export function ReportInventoryContent({
           animar={animar}
           orden={1}
           title="¿Cuántos días dura el stock?"
+          matiz="cian"
           icon={<Warehouse size={16} aria-hidden />}
           hint="Por categoría, al ritmo de venta de los últimos 30 días. Naranja: más de 90 días (sobrestock). Rojo: menos de 15 (se acaba)."
         >
@@ -578,6 +585,7 @@ export function ReportInventoryContent({
       <ReportPanel
         animar={animar}
         title="Próximos vencimientos"
+        matiz="rosa"
         icon={<CalendarClock size={16} aria-hidden />}
         hint={`Lotes con existencia: vencidos primero y después los que vencen en ${tables.expiryWindowDays} días.`}
         action={

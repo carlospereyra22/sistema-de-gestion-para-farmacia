@@ -797,6 +797,7 @@ export function PedidosWorkspace({
                   detalle={
                     cobro ? (
                       <span
+                        data-signo="bien"
                         className={`font-medium ${cobro.tono === "mal" ? "text-rose-700" : "text-teal-700"}`}
                       >
                         {cobro.label}

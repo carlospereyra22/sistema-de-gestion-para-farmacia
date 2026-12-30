@@ -591,7 +591,8 @@ export class InventoryService {
         SELECT md5(string_agg(concat(id, ':', name), ',' ORDER BY id)) AS huella
         FROM "Supplier" WHERE "organizationId" = ${organizationId}::uuid`,
     ]);
-    const contexto = proveedores[0]?.huella ?? "-";
+    // v2: la respuesta dice qué costos no son de una compra (SISTEMA-222).
+    const contexto = `v2|${proveedores[0]?.huella ?? "-"}`;
     return Object.fromEntries(
       filas.map(({ parte, huella }) => [
         parte,

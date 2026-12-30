@@ -69,6 +69,36 @@ export function conAlcance(
   );
 }
 
+/**
+ * El alcance sin los que se sacaron con la cruz en la vista previa
+ * (SISTEMA-221). Van aparte de `soloIds`: una lista vacía sería «todos».
+ */
+export function sinLosSacados(
+  alcance: AlcanceDelAjuste,
+  sacados: readonly string[],
+): AlcanceDelAjuste {
+  if (!sacados.length) return alcance;
+  return {
+    ...alcance,
+    excluirIds: [...new Set([...(alcance.excluirIds ?? []), ...sacados])],
+  };
+}
+
+/** Saca el renglón enseguida; las cuentas exactas llegan del servidor. */
+export function vistaSinElProducto(
+  vista: VistaPreviaDelAjuste,
+  productId: string,
+): VistaPreviaDelAjuste {
+  const fila = vista.ejemplos.find((e) => e.productId === productId);
+  if (!fila) return vista;
+  return {
+    ...vista,
+    cantidad: vista.cantidad - 1,
+    cambian: vista.cambian - (fila.amountMinor === fila.expectedMinor ? 0 : 1),
+    ejemplos: vista.ejemplos.filter((e) => e !== fila),
+  };
+}
+
 /** Productos sueltos (tildados o el de una fila): no se elige por categoría. */
 export const sonSueltos = (alcance: AlcanceDelAjuste) =>
   Boolean(alcance.soloIds?.length || alcance.excluirIds?.length);

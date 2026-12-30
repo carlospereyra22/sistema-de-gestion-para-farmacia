@@ -330,7 +330,7 @@ export function CatalogoJuegos({
                 className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${panel.configuracion.juegosVisibles ? "bg-teal-600" : "bg-slate-300"}`}
               >
                 <span
-                  className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${panel.configuracion.juegosVisibles ? "left-[22px]" : "left-0.5"}`}
+                  className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${panel.configuracion.juegosVisibles ? "left-[22px]" : "left-0.5"}`}
                 />
               </button>
             </section>
@@ -470,7 +470,7 @@ function ListaDeJuegos({
                       className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${juego.activo ? "bg-teal-600" : "bg-slate-300"}`}
                     >
                       <span
-                        className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${juego.activo ? "left-[22px]" : "left-0.5"}`}
+                        className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${juego.activo ? "left-[22px]" : "left-0.5"}`}
                       />
                     </button>
                   </label>

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ayudaDelIva,
   costoManualParaRecibir,
+  costoVigente,
   importeACentavos,
   margenSobreCosto,
   porcentajeABps,
@@ -40,6 +41,38 @@ describe("costo, margen e IVA del producto (SISTEMA-132)", () => {
     expect(costoManualParaRecibir(producto, [{ productId: "p1" }])).toBeNull();
     expect(costoManualParaRecibir({ id: "p1" }, [])).toBeNull();
     expect(costoManualParaRecibir(undefined, [])).toBeNull();
+  });
+
+  // Los mismos casos que `apps/api/src/inventory/costo-vigente.spec.ts`.
+  it("vale el costo más nuevo: la última compra o el escrito a mano", () => {
+    const compra = (unitCostMinor: string, dia: string) => ({
+      unitCostMinor,
+      receivedAt: `2026-12-${dia}T12:00:00.000Z`,
+    });
+    const escrito = {
+      manualCostMinor: "450000",
+      manualCostAt: "2026-12-20T12:00:00.000Z",
+    };
+    expect(costoVigente(escrito, compra("400000", "10"))).toEqual({
+      minor: "450000",
+      origen: "A_MANO",
+    });
+    for (const minor of ["500000", "300000"])
+      expect(costoVigente(escrito, compra(minor, "21"))).toEqual({
+        minor,
+        origen: "COMPRA",
+      });
+    // Sin fecha (de antes), vale sólo si no hay compras.
+    const deAntes = { manualCostMinor: "450000" };
+    expect(costoVigente(deAntes, compra("400000", "01"))?.minor).toBe("400000");
+    expect(costoVigente(deAntes, undefined)?.origen).toBe("A_MANO");
+    // Una compra en $0 no es un costo; un lote de otra sucursal no lo reemplaza.
+    expect(costoVigente(deAntes, compra("0", "25"))?.minor).toBe("450000");
+    expect(
+      costoVigente(escrito, { ...compra("390000", "25"), sinCompra: true })
+        ?.minor,
+    ).toBe("450000");
+    expect(costoVigente({}, undefined)).toBeNull();
   });
 
   it("explica que el IVA ya está en el precio", () => {

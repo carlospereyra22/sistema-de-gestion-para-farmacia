@@ -278,6 +278,7 @@ export function RowIconAction({
       title={title}
       disabled={disabled}
       onClick={onClick}
+      data-signo={tone === "edit" ? "editar" : undefined}
       className={`rounded-lg p-2 transition-colors disabled:opacity-40 ${actionTone[tone]}`}
     >
       {children}

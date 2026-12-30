@@ -405,7 +405,7 @@ export function PreventaWorkspace({
                 type="button"
                 aria-label="Abrir menú"
                 onClick={() => setVerMas(true)}
-                className="relative grid size-11 place-items-center rounded-full hover:bg-white/15"
+                className="relative grid size-11 place-items-center rounded-full hover:bg-blanco/15"
               >
                 <Menu size={24} aria-hidden />
                 {bandeja.length ? (
@@ -416,7 +416,7 @@ export function PreventaWorkspace({
                 {editando ? "Editar pedido" : SECCIONES[seccion].label}
               </h1>
               {!enLinea ? (
-                <span className="mr-2 inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">
+                <span className="mr-2 inline-flex items-center gap-1 rounded-full bg-blanco/15 px-2.5 py-1 text-xs font-semibold">
                   <CloudOff size={14} aria-hidden /> Sin señal
                 </span>
               ) : null}
@@ -471,7 +471,7 @@ export function PreventaWorkspace({
                 <Icono size={16} aria-hidden />
                 {SECCIONES[s].label}
                 {s === "pedidos" && bandeja.length ? (
-                  <span className="rounded-full bg-amber-400 px-1.5 text-xs font-semibold text-slate-900">
+                  <span className="rounded-full bg-amber-400 px-1.5 text-xs font-semibold text-velo">
                     {bandeja.length}
                   </span>
                 ) : null}

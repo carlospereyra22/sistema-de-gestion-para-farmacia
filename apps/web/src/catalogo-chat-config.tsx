@@ -282,7 +282,7 @@ function Switch({
       className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${activo ? "bg-teal-600" : "bg-slate-300"}`}
     >
       <span
-        className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${activo ? "left-[22px]" : "left-0.5"}`}
+        className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${activo ? "left-[22px]" : "left-0.5"}`}
       />
     </button>
   );
@@ -320,6 +320,7 @@ function Asistente({
           {datos.chatBotEnabled ? "Prendido" : "Apagado"}
         </span>
         <span
+          data-signo="bien"
           className={`ml-auto rounded-full px-2 py-0.5 text-xs font-medium ${datos.chatBotAi ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-600"}`}
           title={
             datos.chatBotAi

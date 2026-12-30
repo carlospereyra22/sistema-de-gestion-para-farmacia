@@ -243,16 +243,21 @@ export class CatalogOfflineService {
           else equivalentes.push(code);
         }
         cuerpo.equivalentBarcodes = equivalentes;
-        const preparado = await this.catalog.prepararAlta(
+        const completo = await this.catalog.completarPorNombre(
           tx,
           organizationId,
           cuerpo,
+        );
+        const preparado = await this.catalog.prepararAlta(
+          tx,
+          organizationId,
+          completo,
         );
         await this.catalog.crearEnTx(
           tx,
           actorId,
           organizationId,
-          cuerpo,
+          completo,
           preparado,
           id,
         );

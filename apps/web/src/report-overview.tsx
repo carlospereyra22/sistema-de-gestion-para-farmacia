@@ -1,3 +1,4 @@
+import { matizDePago } from "./lib/matices";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { useMemo, type CSSProperties, type ReactElement } from "react";
 import {
@@ -165,6 +166,7 @@ export function ReportOverviewContent({
           name: paymentLabels[item.name] ?? item.name,
           value: Number(item.value),
           share: item.sharePct,
+          matiz: matizDePago[item.name],
         })),
         "money",
       ),
@@ -209,6 +211,7 @@ export function ReportOverviewContent({
             animar={animar}
             orden={1}
             label="Ganancia bruta estimada"
+            matiz="esmeralda"
             icon={<TrendingUp size={18} aria-hidden />}
             kpi={kpis.grossProfit}
             help="Ventas netas con costo menos el costo de los lotes vendidos. Es estimada: no descuenta gastos fijos ni impuestos."
@@ -218,6 +221,7 @@ export function ReportOverviewContent({
           animar={animar}
           orden={2}
           label="Ticket promedio"
+          matiz="azul"
           icon={<Wallet size={18} aria-hidden />}
           kpi={kpis.averageTicket}
           help="Total facturado dividido la cantidad de ventas confirmadas."
@@ -226,6 +230,7 @@ export function ReportOverviewContent({
           animar={animar}
           orden={3}
           label="Unidades vendidas"
+          matiz="ambar"
           icon={<Package size={18} aria-hidden />}
           kpi={kpis.unitsSold}
           help="Unidades de venta de productos (caja, blíster o unidad según el producto), menos las devueltas."
@@ -254,6 +259,7 @@ export function ReportOverviewContent({
           animar={animar}
           orden={1}
           title="Medios de pago"
+          matiz="violeta"
           icon={<CreditCard size={16} aria-hidden />}
           hint="Sobre lo facturado; el vuelto se descuenta del efectivo."
         >
@@ -286,6 +292,7 @@ export function ReportOverviewContent({
           animar={animar}
           orden={0}
           title="Ventas por categoría"
+          matiz="violeta"
           icon={<Tags size={16} aria-hidden />}
           hint="Ventas netas según la categoría asignada al producto."
         >
@@ -303,6 +310,7 @@ export function ReportOverviewContent({
           animar={animar}
           orden={1}
           title="Productos más vendidos"
+          matiz="azul"
           icon={<Trophy size={16} aria-hidden />}
           hint="Unidades netas de devoluciones."
         >
@@ -327,6 +335,7 @@ export function ReportOverviewContent({
             animar={animar}
             orden={0}
             title="Resumen por sucursal"
+            matiz="indigo"
             icon={<Store size={16} aria-hidden />}
           >
             <div className="overflow-x-auto">
@@ -423,6 +432,7 @@ export function ReportOverviewContent({
           animar={animar}
           orden={1}
           title="Alertas de inventario"
+          matiz="ambar"
           icon={<AlertTriangle size={16} aria-hidden />}
           hint="Estado actual, no depende del período."
         >

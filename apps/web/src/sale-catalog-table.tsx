@@ -1,3 +1,4 @@
+import { matizDeCategoria } from "./lib/matices";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
 import { type ReactNode, useEffect, useRef } from "react";
 import type { CatalogProduct } from "./lib/api";
@@ -217,7 +218,8 @@ export function SaleCatalogTable({
                 <td className="sale-catalog-category hidden px-2 py-2 @min-[34rem]:table-cell">
                   {product.category ? (
                     <span
-                      className="block truncate text-sm text-slate-600"
+                      className="texto-matiz block truncate text-sm text-slate-600"
+                      data-matiz={matizDeCategoria(product.category.name)}
                       title={product.category.name}
                     >
                       {product.category.name}

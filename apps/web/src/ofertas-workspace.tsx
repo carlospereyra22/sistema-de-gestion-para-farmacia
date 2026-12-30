@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import type { CatalogProduct, StockLot } from "./lib/api";
 import { useMemoriaDePantallas } from "./lib/memoria-de-pantallas";
+import { useCostosVigentes } from "./lib/use-costos-vigentes";
 import {
   consultarOfertas,
   registrarCambioOferta,
@@ -343,22 +344,15 @@ export function OfertasWorkspace({
     });
     onOfertaNuevaUsada?.();
   }, [ofertaNueva, canManage, onOfertaNuevaUsada]);
-  const costos = useMemo(() => {
-    if (!canSeeCosts) return undefined;
-    // Costo del lote más reciente de cada producto en la sucursal.
-    const ultimos = new Map<string, { fecha: string; costo: number }>();
-    for (const lote of stock) {
-      if (!lote.unitCostMinor) continue;
-      const fecha = lote.createdAt ?? "";
-      const actual = ultimos.get(lote.productId);
-      if (!actual || fecha > actual.fecha)
-        ultimos.set(lote.productId, {
-          fecha,
-          costo: Number(lote.unitCostMinor),
-        });
-    }
-    return new Map([...ultimos].map(([id, { costo }]) => [id, costo]));
-  }, [stock, canSeeCosts]);
+  const costos = useCostosVigentes({
+    token,
+    organizationId,
+    branchId,
+    products,
+    verCostos: canSeeCosts,
+    delServidor,
+    recarga: stock,
+  });
   // Las acciones que cambian el estado se confirman en un diálogo del
   // sistema.
   const [confirmacion, setConfirmacion] = useState<{
@@ -743,8 +737,8 @@ export function OfertaDetalle({
       className="m-auto w-[min(960px,calc(100vw-2rem))] overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-velo/40 backdrop:backdrop-blur-[2px]"
     >
       <div className="flex max-h-[92dvh] flex-col">
-        <header className="tema-claro flex shrink-0 items-start gap-3 bg-gradient-to-r from-degrade-1 to-degrade-2 px-6 py-5 text-white">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/15">
+        <header className="tema-claro flex shrink-0 items-start gap-3 cabecera-de-marca bg-gradient-to-r from-degrade-1 to-degrade-2 px-6 py-5 text-white">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-blanco/15">
             <BadgePercent size={22} />
           </span>
           <div className="min-w-0">
@@ -765,7 +759,7 @@ export function OfertaDetalle({
             type="button"
             aria-label="Cerrar ventana"
             onClick={onClose}
-            className="ml-auto rounded-xl p-2 text-teal-50 hover:bg-white/15"
+            className="ml-auto rounded-xl p-2 text-teal-50 hover:bg-blanco/15"
           >
             <X size={20} />
           </button>

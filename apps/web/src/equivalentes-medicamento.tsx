@@ -115,6 +115,7 @@ function Fila({
           </>
         ) : fila.producto ? (
           <span
+            data-signo="bien"
             className={`text-xs font-semibold ${stock > 0 ? "text-teal-700" : "text-amber-700"}`}
           >
             {stock > 0 ? `${stock} en stock` : "Sin stock"}

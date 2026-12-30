@@ -56,7 +56,7 @@ export function CatalogOptionsTitle() {
     <div className="flex min-w-0 items-center gap-3.5">
       <span
         aria-hidden="true"
-        className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white shadow-sm ring-1 ring-inset ring-white/30"
+        className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-degrade-1 via-degrade-2 to-degrade-3 text-white shadow-sm ring-1 ring-inset ring-blanco/30"
       >
         <FolderTree size={27} strokeWidth={1.6} />
       </span>
@@ -193,6 +193,8 @@ export function CategorySymbol({
   return (
     <span
       aria-hidden="true"
+      // Su color lo elige el usuario: no toma el del módulo en modo oscuro.
+      data-matiz="marca"
       className={`grid size-11 shrink-0 place-items-center rounded-2xl ${tone}`}
     >
       <Icon size={23} />
@@ -941,6 +943,7 @@ export function CatalogOptionsManager({
                       aria-label={`Editar ${noun} ${item.name}`}
                       title="Editar nombre"
                       onClick={() => setAction({ ...item, type, mode: "edit" })}
+                      data-signo="editar"
                       className="rounded-lg bg-teal-50 p-2 text-teal-700 hover:bg-teal-100"
                     >
                       <Pencil size={16} />

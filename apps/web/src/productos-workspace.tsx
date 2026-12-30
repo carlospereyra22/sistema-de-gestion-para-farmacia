@@ -4,6 +4,7 @@ import { lotesDelProducto, productoPorId } from "./lib/indice-productos";
 import { useProductosPaginados } from "./lib/use-productos-paginados";
 import {
   buscarProductos,
+  costosDeProductos,
   stockDeProductos,
   type FiltrosDeProductos,
 } from "./lib/productos-api";
@@ -46,6 +47,11 @@ import {
   medicineReferenceBarcodeToCopy,
 } from "./lib/medicine-reference-barcode";
 import { findMedicationCategory } from "./lib/medication-category";
+import {
+  convieneLeerElNombre,
+  leerMedicamentoDelNombre,
+  nadieDijoSiEsMedicamento,
+} from "./lib/medicamento-por-nombre";
 import {
   barcodeKindOf,
   equivalentBarcodes,
@@ -238,7 +244,11 @@ import {
 import { ProductoCosto, ProductoIva } from "./producto-costo-iva";
 import { PrecioConPvp } from "./producto-precio-pvp";
 import { precioQueSigueAlPvp } from "./lib/aumento-pvp";
-import { importeACentavos } from "./lib/costo-producto";
+import {
+  centavosATexto,
+  costoVigente,
+  importeACentavos,
+} from "./lib/costo-producto";
 import { aTextoDeImporte } from "./lib/finanzas";
 import {
   guardarFotos,
@@ -610,8 +620,9 @@ export function Products({
   const [splitFactor, setSplitFactor] = useState("");
   // Precio editado a mano en un medicamento vinculado (SISTEMA-103).
   const [priceManual, setPriceManual] = useState(false);
-  // Costo a mano mientras no hay compras e IVA del producto (SISTEMA-132).
-  const [manualCost, setManualCost] = useState("");
+  // Costo e IVA del producto (SISTEMA-132). Null: nadie lo tocó, se ve el que
+  // vale hoy (`manualCost`, más abajo).
+  const [costoEscrito, setManualCost] = useState<string | null>(null);
   const [vatRate, setVatRate] = useState<AlicuotaIva | "">("");
   const ivaElegido: AlicuotaIva = vatRate || ivaPredeterminado(isMedication);
   const [fractionMarkup, setFractionMarkup] = useState("0");
@@ -622,6 +633,10 @@ export function Products({
   const externalImage = useRef<string | null>(null);
   // Descarta el complemento de un producto que ya no es el del formulario.
   const pedidoDeComplemento = useRef(0);
+  // «Es medicamento» tocado a mano en esta ficha: no se lo contradice.
+  const [medicamentoAMano, setMedicamentoAMano] = useState(false);
+  /** Nombre ya consultado: si borran la droga no se vuelve a poner. */
+  const nombreLeido = useRef("");
   const [imageBusy, setImageBusy] = useState(false);
   const [options, setOptions] = useState<CatalogOptions | undefined>(
     () => memoria?.opciones,
@@ -903,7 +918,6 @@ export function Products({
                 ? Number(fractionBaseMinor)
                 : null,
           };
-      // Costo a mano, sólo mientras el producto no tiene compras (SISTEMA-132).
       const costoTipeado = manualCost.trim()
         ? importeACentavos(manualCost)
         : null;
@@ -1026,10 +1040,11 @@ export function Products({
             ...(quedaFijo !== (editingProduct.priceManual ?? false)
               ? { priceManual: quedaFijo }
               : {}),
+            // Sólo si se cambió el que se veía. Vacío vuelve a la última compra
+            // (SISTEMA-222).
             ...(canSeeCosts &&
-            !lastCosts.has(editingProduct.id) &&
-            String(manualCostMinor ?? "") !==
-              (editingProduct.manualCostMinor ?? "")
+            costoEscrito !== null &&
+            String(manualCostMinor ?? "") !== (costoDeHoy?.minor ?? "")
               ? { manualCostMinor }
               : {}),
             ...(ivaElegido !== editingProduct.vatRate
@@ -1112,6 +1127,15 @@ export function Products({
               reglas: reglasDelNuevo,
             })
           : undefined;
+        // Nadie dijo si es un medicamento: lo decide el servidor por el nombre,
+        // también si se guarda rápido o sin conexión (SISTEMA-221).
+        const loDiceElNombre = nadieDijoSiEsMedicamento({
+          conMedicamentos,
+          esMedicamento: isMedication,
+          elegidoAMano: medicamentoAMano || medicationMode !== "auto",
+          sinLote,
+          sinVencimiento,
+        });
         ({ id: savedId } = await createCatalogProduct(
           token,
           organizationId,
@@ -1122,7 +1146,7 @@ export function Products({
               ? { productId: codigoPropuesto.productId }
               : {}),
             brand: brand || undefined,
-            isMedication,
+            isMedication: loDiceElNombre ? undefined : isMedication,
             ...(isMedication && isGeneric ? { isGeneric: true } : {}),
             ...(!isMedication && sinLote ? { sinLote: true } : {}),
             ...(!isMedication && sinVencimiento
@@ -1134,7 +1158,7 @@ export function Products({
             ...(canSeeCosts && manualCostMinor !== null
               ? { manualCostMinor }
               : {}),
-            vatRate: ivaElegido,
+            vatRate: vatRate || (loDiceElNombre ? undefined : ivaElegido),
             imageDataUrl: fotoPrincipal,
             name,
             priceMinor: fractionEnabled
@@ -1413,7 +1437,7 @@ export function Products({
     setSplitTargetId("");
     setSplitFactor("");
     setPriceManual(false);
-    setManualCost("");
+    setManualCost(null);
     setVatRate("");
     setFractionMarkup("0");
     setFractionBase("");
@@ -1449,6 +1473,8 @@ export function Products({
     setBrand("");
     externalBrand.current = null;
     setIsMedication(false);
+    setMedicamentoAMano(false);
+    nombreLeido.current = "";
     setIsGeneric(false);
     setSinLote(false);
     setSinVencimiento(false);
@@ -1785,6 +1811,8 @@ export function Products({
         ? "medicine"
         : "other",
     );
+    setMedicamentoAMano(false);
+    nombreLeido.current = "";
     externalBrand.current = null;
     setBrand(product.brand ?? "");
     setIsMedication(
@@ -1802,11 +1830,7 @@ export function Products({
     setSplitTargetId(product.splitTargetProductId ?? "");
     setSplitFactor(product.splitFactor ? String(product.splitFactor) : "");
     setPriceManual(product.priceManual ?? false);
-    setManualCost(
-      product.manualCostMinor == null
-        ? ""
-        : String(Number(product.manualCostMinor) / 100),
-    );
+    setManualCost(null);
     setVatRate(product.vatRate ?? "");
     setFractionMarkup(String((product.priceMarkupBps ?? 0) / 100));
     setFractionBase(
@@ -1855,19 +1879,17 @@ export function Products({
     setPrescriptionRequired(product.prescriptionRequired);
     setDescription(product.description ?? "");
     setDescripcionCatalogo(product.descripcionCatalogo ?? "");
-    averiguarStock(product.id);
+    averiguarStock(product);
   };
   // ¿Tiene stock en la sucursal? Lo de la página ya se sabe; el que se abrió
   // con un código se pregunta. Si no se pudo saber, no se ofrece cargarlo.
-  const averiguarStock = (id: string) => {
+  const averiguarStock = (product: CatalogProduct) => {
+    const { id } = product;
     fichaPedida.current = id;
-    const ultimoCosto = lastCosts.get(id);
+    const vale = costoVigente(product, compras.get(id));
     setStockInicial({
       ...STOCK_INICIAL_VACIO,
-      costo:
-        canSeeCosts && ultimoCosto !== undefined
-          ? aTextoDeImporte(ultimoCosto)
-          : "",
+      costo: canSeeCosts && vale ? aTextoDeImporte(vale.minor) : "",
     });
     setStockDeLaFicha(undefined);
     if (!puedeCargarStock || initialProduct || initialNewProduct) return;
@@ -1961,6 +1983,63 @@ export function Products({
       : undefined;
     if (categoria) setCategoryId(categoria.id);
   }, [initialNewProduct, options]);
+  // Un medicamento cargado sólo con el nombre, desde una factura o a mano: se
+  // completan la droga, la dosis y la forma que dice (SISTEMA-221). Lo ya
+  // escrito no se pisa y nada se guarda hasta tocar Guardar.
+  const productoEditado = editingProduct?.id;
+  const leerElNombre =
+    formOpen &&
+    conMedicamentos &&
+    conBase &&
+    !productSaving &&
+    convieneLeerElNombre({
+      nombre: name,
+      esMedicamento: isMedication,
+      droga: activeIngredient,
+      elegidoAMano:
+        medicamentoAMano || (!productoEditado && medicationMode !== "auto"),
+      vinculado: Boolean(
+        selectedReference || editingProduct?.externalReferenceSource,
+      ),
+    });
+  useEffect(() => {
+    if (!leerElNombre) return;
+    const consulta = `${productoEditado ?? ""}|${isMedication}|${name.trim()}`;
+    if (nombreLeido.current === consulta) return;
+    const control = new AbortController();
+    const espera = window.setTimeout(
+      () => {
+        void leerMedicamentoDelNombre(
+          token,
+          organizationId,
+          name,
+          // Ya marcado, sólo falta la droga: no importa quién lo marcó.
+          isMedication ? undefined : productoEditado,
+          control.signal,
+        ).then((leido) => {
+          if (control.signal.aborted) return;
+          nombreLeido.current = consulta;
+          if (!leido) return;
+          setActiveIngredient((actual) => actual || leido.activeIngredient);
+          setConcentration((actual) => actual || leido.concentration);
+          setPharmaceuticalForm((actual) => actual || leido.pharmaceuticalForm);
+          if (isMedication) return;
+          setMedicationMode("medicine");
+          setIsMedication(true);
+          if (!productoEditado && !saleUnitEdited.current)
+            setSaleUnit(unidadDeLaBase);
+          const categoria = findMedicationCategory(options?.categories);
+          if (categoria) setCategoryId((actual) => actual || categoria.id);
+        });
+      },
+      // Al abrir una ficha guardada, enseguida; al escribir, en la pausa.
+      productoEditado && name === editingProduct?.name ? 0 : 500,
+    );
+    return () => {
+      window.clearTimeout(espera);
+      control.abort();
+    };
+  }, [leerElNombre, name, productoEditado, isMedication]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleProductActive = (product: CatalogProduct) => {
     setLifecycle({ product, status: product.active ? "ARCHIVED" : "ACTIVE" });
   };
@@ -2113,19 +2192,67 @@ export function Products({
   const costs = enServidor ? servidor.costos : costosLocales;
   // Una compra en $0 (stock de muestra o inicial) no es un costo
   // (SISTEMA-161): el costo se sigue cargando a mano.
-  const lastCosts = useMemo(
+  const compras = useMemo(
     () =>
       new Map(
         costs?.products
           .filter((item) => BigInt(item.unitCostMinor) > 0n)
-          .map((item) => [item.productId, item.unitCostMinor]),
+          .map((item) => [item.productId, item]),
       ),
     [costs],
   );
-  // Con compras, el Costo de arriba es el de la última y no se escribe: el de
-  // estas unidades se pone en la sección, ya con ése puesto (SISTEMA-205).
-  const pideCostoDelStock =
-    !canSeeCosts || Boolean(editingProduct && lastCosts.has(editingProduct.id));
+  // La última compra del producto abierto. El que se abrió con un código puede
+  // no estar en la página: se pregunta.
+  const idDeLaFicha = editingProduct?.id;
+  const [compraPedida, setCompraPedida] =
+    useState<InventoryCosts["products"][number]>();
+  const faltaSuCompra = Boolean(
+    canSeeCosts &&
+    idDeLaFicha &&
+    enServidor &&
+    !servidor.pagina?.items.some((p) => p.id === idDeLaFicha),
+  );
+  useEffect(() => {
+    if (!faltaSuCompra || !idDeLaFicha) return;
+    const pedido = new AbortController();
+    void costosDeProductos(
+      token,
+      organizationId,
+      branchId,
+      [idDeLaFicha],
+      pedido.signal,
+    )
+      .then((costos) => {
+        if (!pedido.signal.aborted)
+          setCompraPedida(
+            costos.products.find((item) => BigInt(item.unitCostMinor) > 0n),
+          );
+      })
+      .catch(() => undefined);
+    return () => pedido.abort();
+  }, [faltaSuCompra, idDeLaFicha, token, organizationId, branchId]);
+  const suCompra = idDeLaFicha
+    ? (compras.get(idDeLaFicha) ??
+      (compraPedida?.productId === idDeLaFicha ? compraPedida : undefined))
+    : undefined;
+  const costoDeHoy = costoVigente(editingProduct, suCompra);
+  const manualCost =
+    costoEscrito ??
+    (costoDeHoy ? centavosATexto(BigInt(costoDeHoy.minor)) : "");
+  // Con compras, el de estas unidades se pone en la sección, ya con el de
+  // arriba puesto (SISTEMA-205).
+  const pideCostoDelStock = !canSeeCosts || Boolean(suCompra);
+  const cambiarCosto = (valor: string) => {
+    const deAntes = importeACentavos(manualCost);
+    const nuevo = importeACentavos(valor);
+    setManualCost(valor);
+    // El de las unidades lo sigue, salvo que le hayan puesto otro.
+    setStockInicial((actual) =>
+      actual.costo === (deAntes === null ? "" : aTextoDeImporte(deAntes))
+        ? { ...actual, costo: nuevo === null ? "" : aTextoDeImporte(nuevo) }
+        : actual,
+    );
+  };
   const lotCosts = useMemo(
     () => new Map(costs?.lots.map((item) => [item.lotId, item.receipts])),
     [costs],
@@ -2735,6 +2862,9 @@ export function Products({
                 // con Vencimiento o búsqueda por lote, sólo los lotes filtrados.
                 const statusLots = filteringLots ? shownLots : lots;
                 const leading = leadingLot(statusLots);
+                const vale = canSeeCosts
+                  ? costoVigente(product, compras.get(product.id))
+                  : null;
                 const nextLot = leading?.expiresAt ? leading : undefined;
                 const status = productStockStatus(
                   product.active,
@@ -2853,18 +2983,11 @@ export function Products({
                       </DataTableCell>
                       {canSeeCosts && (
                         <DataTableCell align="right" numeric>
-                          {lastCosts.has(product.id) ? (
-                            money(lastCosts.get(product.id)!)
-                          ) : product.manualCostMinor ? (
-                            // Sin compras, el costo cargado a mano (SISTEMA-132).
-                            <>
-                              {money(product.manualCostMinor)}
-                              <span className="mt-0.5 block text-xs font-normal text-slate-500">
-                                A mano
-                              </span>
-                            </>
-                          ) : (
-                            "—"
+                          {vale ? money(vale.minor) : "—"}
+                          {vale?.origen === "A_MANO" && (
+                            <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                              A mano
+                            </span>
                           )}
                         </DataTableCell>
                       )}
@@ -3207,6 +3330,7 @@ export function Products({
                         className="peer sr-only"
                         onChange={(event) => {
                           const checked = event.target.checked;
+                          setMedicamentoAMano(true);
                           setMedicationMode(checked ? "medicine" : "other");
                           setIsMedication(checked);
                           if (!editingProduct && !saleUnitEdited.current)
@@ -3239,7 +3363,7 @@ export function Products({
                             ? "var(--color-marca-535)"
                             : "var(--color-slate-300)",
                         }}
-                        className="relative h-6 w-11 shrink-0 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:size-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-535 peer-checked:before:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 peer-focus-visible:ring-offset-2"
+                        className="relative h-6 w-11 shrink-0 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:size-4 before:rounded-full before:bg-blanco before:shadow-sm before:transition-transform peer-checked:bg-marca-535 peer-checked:before:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-teal-500 peer-focus-visible:ring-offset-2"
                       />
                     </label>
                   )}
@@ -3494,6 +3618,7 @@ export function Products({
                         searchInput={productSearchInput}
                         medicationMode={conBase ? medicationMode : "other"}
                         onKindConfirmed={(value) => {
+                          setMedicamentoAMano(true);
                           setMedicationMode(value ? "medicine" : "other");
                           setIsMedication(value);
                           if (!editingProduct && !saleUnitEdited.current)
@@ -4091,13 +4216,10 @@ export function Products({
                                   : BigInt(fractionResult)
                                 : importeACentavos(price)
                             }
-                            costoUltimaCompra={
-                              editingProduct
-                                ? (lastCosts.get(editingProduct.id) ?? null)
-                                : null
-                            }
-                            costoManual={manualCost}
-                            onCostoManual={setManualCost}
+                            costo={manualCost}
+                            onCosto={cambiarCosto}
+                            vigente={costoDeHoy}
+                            costoUltimaCompra={suCompra?.unitCostMinor ?? null}
                             onPrecio={cambiarPrecio}
                             margenEditable={!fractionEnabled}
                           />
@@ -4164,7 +4286,7 @@ export function Products({
                               />
                               <span
                                 aria-hidden="true"
-                                className="relative h-6 w-11 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:h-4 before:w-4 before:rounded-full before:bg-white before:shadow-sm before:transition-transform peer-checked:bg-marca-550 peer-checked:before:translate-x-5"
+                                className="relative h-6 w-11 rounded-full bg-slate-200 transition before:absolute before:left-1 before:top-1 before:h-4 before:w-4 before:rounded-full before:bg-blanco before:shadow-sm before:transition-transform peer-checked:bg-marca-550 peer-checked:before:translate-x-5"
                               />
                             </span>
                           </label>

@@ -136,7 +136,7 @@ export function OfertaEditor({
   inicial?: Partial<Pick<FormularioOferta, "name" | "porcentaje">>;
   products: CatalogProduct[];
   branches: { id: string; name: string }[];
-  /** Costo de la última recepción por producto (sólo con permiso de costos). */
+  /** Costo que vale hoy de cada producto (sólo con permiso de costos). */
   costos?: Map<string, number>;
   /** Módulo Catálogo online: habilita elegir dónde aplica la oferta. */
   catalogoHabilitado?: boolean;
@@ -369,9 +369,9 @@ export function OfertaEditor({
           else avanzar();
         }}
       >
-        <header className="tema-claro shrink-0 bg-gradient-to-r from-degrade-1 to-degrade-2 px-6 pb-4 pt-5 text-white">
+        <header className="tema-claro shrink-0 cabecera-de-marca bg-gradient-to-r from-degrade-1 to-degrade-2 px-6 pb-4 pt-5 text-white">
           <div className="flex items-start gap-3">
-            <span className="grid size-11 place-items-center rounded-2xl bg-white/15">
+            <span className="grid size-11 place-items-center rounded-2xl bg-blanco/15">
               <BadgePercent size={22} />
             </span>
             <div className="min-w-0">
@@ -388,7 +388,7 @@ export function OfertaEditor({
               aria-label="Cerrar ventana"
               disabled={busy}
               onClick={onClose}
-              className="ml-auto rounded-xl p-2 text-teal-50 hover:bg-white/15"
+              className="ml-auto rounded-xl p-2 text-teal-50 hover:bg-blanco/15"
             >
               <X size={20} />
             </button>
@@ -413,7 +413,7 @@ export function OfertaEditor({
                   className="min-w-0 text-left disabled:cursor-default"
                 >
                   <span
-                    className={`block h-1.5 rounded-full ${actual || hecho ? "bg-white" : "bg-white/25"}`}
+                    className={`block h-1.5 rounded-full ${actual || hecho ? "bg-blanco" : "bg-blanco/25"}`}
                   />
                   <span
                     className={`mt-1.5 flex items-center gap-1.5 text-xs whitespace-nowrap sm:truncate ${actual ? "font-semibold text-white" : hecho ? "text-teal-50" : "text-teal-100/70"}`}
@@ -551,7 +551,7 @@ export function OfertaEditor({
                         />
                         <span
                           aria-hidden
-                          className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-slate-300 transition after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:bg-teal-600 peer-checked:after:translate-x-5"
+                          className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-slate-300 transition after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-blanco after:shadow after:transition peer-checked:bg-teal-600 peer-checked:after:translate-x-5"
                         />
                         <span className="text-sm text-slate-700">
                           <span className="block font-semibold text-slate-900">
@@ -1850,7 +1850,7 @@ function VigenciaOferta({
           />
           <span
             aria-hidden
-            className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-slate-300 transition after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:bg-teal-600 peer-checked:after:translate-x-5"
+            className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-slate-300 transition after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-blanco after:shadow after:transition peer-checked:bg-teal-600 peer-checked:after:translate-x-5"
           />
           <span className="text-sm text-slate-700">
             <span className="block font-medium">Combinable</span>

@@ -133,7 +133,10 @@ export function TarjetaDeLaFarmacia({
         )}
       </div>
       <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5">
+        <div
+          data-matiz="violeta"
+          className="recuadro-matiz flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5"
+        >
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-marca-535">
             <Layers size={16} aria-hidden="true" />
           </span>
@@ -144,7 +147,10 @@ export function TarjetaDeLaFarmacia({
             </dd>
           </span>
         </div>
-        <div className="flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5">
+        <div
+          data-matiz="cielo"
+          className="recuadro-matiz flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5"
+        >
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-marca-535">
             <UsersRound size={16} aria-hidden="true" />
           </span>
@@ -162,7 +168,10 @@ export function TarjetaDeLaFarmacia({
             </dd>
           </span>
         </div>
-        <div className="flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5">
+        <div
+          data-matiz="ambar"
+          className="recuadro-matiz flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5"
+        >
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-marca-535">
             <Store size={16} aria-hidden="true" />
           </span>
@@ -180,7 +189,10 @@ export function TarjetaDeLaFarmacia({
             </dd>
           </span>
         </div>
-        <div className="flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5">
+        <div
+          data-matiz="esmeralda"
+          className="recuadro-matiz flex items-center gap-3 rounded-xl bg-marca-971 px-3 py-2.5"
+        >
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-marca-535">
             <ShieldCheck size={16} aria-hidden="true" />
           </span>
@@ -199,6 +211,7 @@ export function TarjetaDeLaFarmacia({
             return (
               <li
                 key={clave}
+                data-signo="bien"
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
                   activo
                     ? "border-marca-908 bg-marca-970 text-marca-535"

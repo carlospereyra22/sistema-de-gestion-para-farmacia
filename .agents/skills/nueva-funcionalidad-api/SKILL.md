@@ -16,6 +16,14 @@ description: Agregar o modificar endpoints, servicios o reglas de negocio en el 
 3. Para fiscal (ARCA/WSAA/WSFE) leer ademas `docs/FISCAL_BILLING.md` y
    `docs/PRODUCTION_FISCAL_CHECKLIST.md`. Nunca habilitar emision productiva ni tocar
    credenciales sin pedido explicito.
+4. **Una regla se escribe una sola vez.** Antes de escribir un calculo o una condicion,
+   buscar en `apps/api/src` si ya existe y usar esa. Si esta repetida o metida en un
+   servicio, sacarla a un archivo propio y que todos la llamen. El "ultimo costo" llego
+   a estar calculado de cuatro formas distintas (SISTEMA-222): Productos, Para revisar,
+   Ofertas y el asistente podian mostrar numeros distintos.
+5. **Vale para los cinco rubros** (farmacia, pañalera, comercio, veterinaria, optica)
+   salvo que el usuario diga otra cosa: nada de copiar la logica por rubro. Probarlo en
+   todos con `it.each` (ejemplo: `test/costo-editable.integration.spec.ts`).
 
 ## Patrones obligatorios
 

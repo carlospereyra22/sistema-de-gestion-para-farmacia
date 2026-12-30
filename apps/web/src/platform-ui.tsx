@@ -264,7 +264,7 @@ export function PlatformHero({
         <div className="flex min-w-0 items-center gap-4">
           <span
             aria-hidden="true"
-            className="tema-claro grid size-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-marca-571 to-marca-422 text-xl font-bold tracking-wide text-white shadow-[0_10px_24px_-12px_rgb(8_100_90_/_70%)] ring-4 ring-white"
+            className="tema-claro grid size-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-marca-571 to-marca-422 text-xl font-bold tracking-wide text-white shadow-[0_10px_24px_-12px_rgb(8_100_90_/_70%)] ring-4 ring-white dark:ring-blanco/15"
           >
             {monogram}
           </span>

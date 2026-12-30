@@ -74,11 +74,11 @@ export function LoginScreen({
 
   return (
     <main className="grid min-h-screen bg-fondo lg:grid-cols-[1.05fr_1fr]">
-      <section className="tema-claro relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-petroleo-558 via-petroleo-471 to-petroleo-333 px-6 py-6 text-white sm:px-10 lg:px-14 lg:py-12">
+      <section className="tema-claro relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-petroleo-558 via-petroleo-471 to-petroleo-333 dark:from-petroleo-452 dark:via-petroleo-333 dark:to-petroleo-268 px-6 py-6 text-white sm:px-10 lg:px-14 lg:py-12">
         {/* Textura: brillo difuso y cruz del logo como marca de agua. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute -left-32 -top-32 size-[28rem] rounded-full bg-white/10 blur-3xl"
+          className="pointer-events-none absolute -left-32 -top-32 size-[28rem] rounded-full bg-blanco/10 blur-3xl"
         />
         <svg
           aria-hidden
@@ -112,9 +112,9 @@ export function LoginScreen({
             {moments.map(({ icon: Icon, title, text }) => (
               <li
                 key={title}
-                className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-3 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.35)] ring-1 ring-inset ring-white/15 backdrop-blur-sm"
+                className="flex items-center gap-3 rounded-xl bg-blanco/10 px-4 py-3 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.35)] ring-1 ring-inset ring-blanco/15 backdrop-blur-sm"
               >
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-white/15">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-blanco/15">
                   <Icon size={17} aria-hidden />
                 </span>
                 <span className="min-w-0">
@@ -129,7 +129,7 @@ export function LoginScreen({
           {features.map((feature) => (
             <li
               key={feature}
-              className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-white/90 ring-1 ring-inset ring-white/15"
+              className="rounded-full bg-blanco/10 px-3 py-1.5 text-xs font-medium text-white/90 ring-1 ring-inset ring-blanco/15"
             >
               {feature}
             </li>

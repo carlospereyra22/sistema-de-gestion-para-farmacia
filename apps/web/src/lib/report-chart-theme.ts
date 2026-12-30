@@ -6,6 +6,7 @@ import {
   type Paleta,
 } from "@gestion/tema";
 
+import type { Matiz } from "./matices";
 import type { Tema } from "./tema";
 
 /**
@@ -61,12 +62,12 @@ export const reportInk = "#334155";
 
 /** Mismo orden que `reportPalette`: la serie principal es la más visible. */
 const paletaOscura = [
-  "#3fd0b8",
-  "#6cc4a6",
-  "#3c9e8e",
-  "#2d7d71",
-  "#2a5f59",
-  "#7d8ca0",
+  "#47c5b6",
+  "#30a093",
+  "#24857c",
+  "#1a6862",
+  "#1a4e4b",
+  "#717b87",
 ] as const;
 
 /** Color claro -> su par en modo oscuro (series, ejes, textos y tooltip). */
@@ -74,7 +75,7 @@ const coloresOscuros: Record<string, string> = {
   ...Object.fromEntries(
     reportPalette.map((color, indice) => [color, paletaOscura[indice]]),
   ),
-  [reportComparisonColor]: "#6d7c8f",
+  [reportComparisonColor]: "#8b95a2",
   "#1f6f6b": "#3fb3aa",
   "#2f55a4": "#6f93e0",
   "#c8641b": "#e8904e",
@@ -87,16 +88,178 @@ const coloresOscuros: Record<string, string> = {
   "#4b4fa8": "#8589dc",
   "#b23a48": "#e07482",
 
-  "#066b60": "#62e3cc",
-  "#8fd3c3": "#2a5f59",
-  "#334155": "#c3ccd7",
-  "#475569": "#a9b5c3",
-  "#64748b": "#8f9cad",
-  "#0f172a": "#e5eaf0",
-  "#dce7ef": "#2c3741",
-  "#edf2f7": "#222b33",
-  "#ffffff": "#1a2228",
+  "#066b60": "#6ad6c8",
+  "#8fd3c3": "#1a6862",
+  "#334155": "#c8d3e0",
+  "#475569": "#b5c0cd",
+  "#64748b": "#9ca6b3",
+  "#0f172a": "#e7eff9",
+  "#dce7ef": "#363f55",
+  "#edf2f7": "#252d41",
+  "#ffffff": "#171f31",
 };
+
+/** Tono y saturación de cada matiz en los gráficos (los de src/tema.css). */
+const TONO_DE_MATIZ: Record<Exclude<Matiz, "marca">, [number, number]> = {
+  cielo: [237, 0.13],
+  cian: [212, 0.11],
+  azul: [260, 0.14],
+  indigo: [277, 0.14],
+  violeta: [293, 0.14],
+  fucsia: [322, 0.14],
+  rosa: [14, 0.14],
+  naranja: [48, 0.13],
+  ambar: [76, 0.13],
+  esmeralda: [162, 0.13],
+};
+/** Las series de un matiz, con la luminosidad de `paletaOscura`. */
+export function seriesDeMatiz(matiz: Exclude<Matiz, "marca">): string[] {
+  const [h, c] = TONO_DE_MATIZ[matiz];
+  return [0.76, 0.67, 0.57, 0.47, 0.39].map((l) =>
+    oklchAHex(enGama({ l, c, h })),
+  );
+}
+
+/**
+ * En modo oscuro cada gráfico toma el matiz de su panel (SISTEMA-224): los
+ * tonos de marca pasan a los suyos, y un dato con `matiz` propio (un medio de
+ * pago), al de él. Los colores con significado no cambian.
+ */
+export function opcionConMatiz<T>(
+  opcion: T,
+  matiz: Matiz | undefined,
+  tema: Tema,
+): T {
+  if (tema === "claro") return opcion;
+  const series = matiz && matiz !== "marca" ? seriesDeMatiz(matiz) : null;
+  const mapa = new Map(
+    series?.map((color, indice) => [reportPalette[indice] as string, color]),
+  );
+  const cambiar = (valor: unknown): unknown => {
+    if (typeof valor === "string") return mapa.get(valor) ?? valor;
+    if (Array.isArray(valor)) return valor.map(cambiar);
+    if (
+      valor !== null &&
+      typeof valor === "object" &&
+      Object.getPrototypeOf(valor) === Object.prototype
+    ) {
+      const nuevo = Object.fromEntries(
+        Object.entries(valor).map(([clave, dato]) => [clave, cambiar(dato)]),
+      );
+      const propio = nuevo.matiz as Matiz | undefined;
+      if (!propio || !(propio in TONO_DE_MATIZ)) return nuevo;
+      const [claro, lleno] = seriesDeMatiz(propio as Exclude<Matiz, "marca">);
+      return {
+        ...nuevo,
+        itemStyle: { color: lleno },
+        emphasis: { itemStyle: { color: claro } },
+      };
+    }
+    return valor;
+  };
+  const cambiada = cambiar(opcion) as T;
+  // Sin colores propios, las series usan la paleta del tema: va la del matiz.
+  if (
+    series &&
+    cambiada &&
+    typeof cambiada === "object" &&
+    !("color" in cambiada)
+  )
+    return { ...cambiada, color: [...series, paletaOscura[5]] };
+  return cambiada;
+}
+
+type Barra = { type?: unknown; itemStyle?: { color?: unknown } };
+type Area = { areaStyle?: Record<string, unknown>; lineStyle?: object };
+
+/** Un color de más hondo a más claro, en el sentido en que crece la barra. */
+function degrade(color: string, acostada: boolean) {
+  const c = hexAOklch(color);
+  const hondo = oklchAHex(enGama({ ...c, l: c.l * 0.68 }));
+  return {
+    type: "linear",
+    x: 0,
+    y: acostada ? 0 : 1,
+    x2: acostada ? 1 : 0,
+    y2: 0,
+    colorStops: [
+      { offset: 0, color: hondo },
+      { offset: 1, color },
+    ],
+  };
+}
+const esHex = (valor: unknown): valor is string =>
+  typeof valor === "string" && /^#[0-9a-f]{6}$/i.test(valor);
+
+/**
+ * Terminación de los gráficos en modo oscuro (SISTEMA-224): barras y áreas con
+ * profundidad en lugar de colores planos. Va al final, con los colores ya
+ * definitivos.
+ */
+export function conProfundidad<T>(opcion: T, tema: Tema): T {
+  if (tema === "claro" || !opcion || typeof opcion !== "object") return opcion;
+  const { series, yAxis, color } = opcion as {
+    series?: unknown;
+    yAxis?: { type?: unknown };
+    color?: unknown;
+  };
+  if (!Array.isArray(series)) return opcion;
+  const acostada = !Array.isArray(yAxis) && yAxis?.type === "category";
+  const colores = Array.isArray(color) ? color : paletaOscura;
+  const pintar = <P extends Barra>(pieza: P): P =>
+    esHex(pieza.itemStyle?.color)
+      ? {
+          ...pieza,
+          itemStyle: {
+            ...pieza.itemStyle,
+            color: degrade(pieza.itemStyle.color, acostada),
+          },
+        }
+      : pieza;
+  return {
+    ...opcion,
+    series: series.map((serie: Barra & Area & { data?: unknown }, indice) => {
+      if (serie.type === "bar")
+        return {
+          ...pintar(serie),
+          ...(Array.isArray(serie.data)
+            ? {
+                data: serie.data.map((dato: unknown) =>
+                  dato && typeof dato === "object" && !Array.isArray(dato)
+                    ? pintar(dato as Barra)
+                    : dato,
+                ),
+              }
+            : {}),
+        };
+      const linea = serie.itemStyle?.color ?? colores[indice];
+      if (serie.type !== "line" || !serie.areaStyle || !esHex(linea))
+        return serie;
+      return {
+        ...serie,
+        lineStyle: { width: 2.5, ...serie.lineStyle },
+        areaStyle: {
+          ...serie.areaStyle,
+          opacity: 0.38,
+          color: {
+            type: "linear",
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: linea },
+              { offset: 1, color: `${linea}00` },
+            ],
+          },
+        },
+      };
+    }),
+  };
+}
+
+/** El globito flota sobre la tarjeta: en oscuro va un paso más claro que ella. */
+const GLOBITO_OSCURO = "#232c42";
 
 /**
  * La letra del sistema, escrita entera: ECharts mide los textos en un canvas, y
@@ -136,9 +299,11 @@ export function colorDeGrafico(color: string, tema: Tema) {
 }
 
 export const reportChartTheme = temaDeGrafico((color) => color);
-export const reportChartThemeOscuro = temaDeGrafico((color) =>
-  colorDeGrafico(color, "oscuro"),
-);
+const oscuro = temaDeGrafico((color) => colorDeGrafico(color, "oscuro"));
+export const reportChartThemeOscuro = {
+  ...oscuro,
+  tooltip: { ...oscuro.tooltip, backgroundColor: GLOBITO_OSCURO },
+};
 
 /**
  * Copia de la opción con los colores conocidos pasados al tema. Sólo recorre
@@ -177,7 +342,7 @@ export function coloresConPaleta(
   const paraTema = (hex: string) => {
     if (tema === "claro") return hex;
     const c = hexAOklch(hex);
-    return oklchAHex(enGama({ ...c, l: Math.max(c.l, 0.72) }));
+    return oklchAHex(enGama({ ...c, l: Math.max(c.l, 0.66) }));
   };
   const mapa: Record<string, string> = {};
   for (const hex of reportPalette.slice(0, -1)) {

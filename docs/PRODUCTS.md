@@ -10,6 +10,8 @@ Genérico (29/11/2026, SISTEMA-127): con Es medicamento prendido, el switch "Gen
 
 Sin lote y Sin vencimiento (22/12/2026, SISTEMA-183): si no es medicamento, a la derecha de Marca aparecen estos dos switches, uno abajo del otro. Son independientes y arrancan apagados. Cada uno evita que se pida ese dato al recibir mercadería. Ver `BUSINESS_RULES.md`.
 
+Costo (28/12/2026, SISTEMA-222): el campo se puede escribir siempre. Abajo dice de dónde sale: «Última compra», «A mano» (con el de la última compra al lado, si hay) o, vacío, a cuál vuelve. Ver «Costo editable» en `BUSINESS_RULES.md`. Código: `producto-costo-iva.tsx` y `lib/costo-producto.ts`.
+
 Stock inicial (22/12/2026, SISTEMA-183): sección plegable debajo de Precio y venta, cerrada por defecto y sólo en Nuevo producto. Pide cantidad, proveedor y lo que el producto lleve (lote, vencimiento); usa el Costo del formulario, y quien no ve costos lo carga ahí. El botón pasa a «Guardar con N unidades». No aparece al crear desde Compras (la compra ya carga esas unidades), ni sin permiso de Inventario. «Crear proveedor», al lado del campo Proveedor, abre el alta sin salir del producto y lo deja elegido (SISTEMA-211; con permiso para administrar proveedores). Código: `product-stock-inicial.tsx` y `lib/stock-inicial.ts`.
 
 Cargar stock al editar (26/12/2026, SISTEMA-205): si al crear el producto se olvidó el stock, la misma sección aparece al editarlo en Productos, cerrada y con el nombre «Cargar stock», mientras no tenga unidades en la sucursal. No aparece en un producto archivado, ni al asociar un envase importado, ni en el editor que se abre desde Listas de precios. Si ya tuvo compras, el costo se pone en la sección y viene con el de la última. Primero se guardan los cambios y después entran las unidades; si eso último falla, el aviso lo dice y se puede reintentar.
@@ -313,6 +315,45 @@ El medicamento se identifica por sus códigos; si no, por nombre y presentación
 principio activo del padrón manda sobre el cargado en el producto. Cada fila marca si
 la farmacia ya tiene el producto (precio de "Precio general" y stock de la sucursal).
 Precio por unidad: "comp. x 20" → 20; "a. x 25 x 2 ml" → 25 ampollas; jarabes y cremas no se cuentan. Hasta 30 por grupo.
+
+### Medicamentos cargados sólo por el nombre (SISTEMA-221, 28/12/2026)
+
+Lo que se crea desde una factura sin coincidir con la base («DICLOFENAC 100 MG X 15 CAPS- VENT 3») quedaba como
+producto común, sin prospecto ni equivalencias. Ahora se lee del nombre (`medicamento-por-nombre.ts`):
+
+- **Al crearlo**, si nadie dijo qué es, entra como medicamento con droga, dosis, forma, categoría Medicamentos e IVA
+  de medicamento. Lo decide el servidor, así que vale en los tres caminos de Compras (varios juntos, a mano con precio y
+  «Nuevo producto»), aunque se guarde rápido o sin conexión: la ficha manda si es medicamento sólo cuando se eligió. Si
+  ya viene marcado y falta la droga, se completa.
+- **En la ficha**, al cargarlo a mano o al editarlo (`GET catalog/medicine-references/por-nombre`), se marca y se
+  completa lo vacío. No se guarda hasta tocar Guardar. Si alguien lo desmarcó antes, no se lo vuelve a marcar.
+- **Prospecto y equivalencias** usan la droga del nombre si el producto no la tiene.
+
+Se lee de dos maneras, en este orden:
+
+1. **Por la droga** (`medicamento-por-nombre.ts`): empieza por una droga de la base y trae la dosis con su unidad.
+2. **Contra la base** (`medicamento-de-la-base.ts`): por la marca («TAFIROL 500 X 30 COMP»), sin la unidad («ENALAPRIL
+   10 X 30»), sin la dosis («LORATADINA JARABE»), con la droga cortada («LEVOTIROX 100»), muy cortada si la dosis lo confirma
+   («AMOXI 500», «DICLO 100 MG»), con dos drogas, con el laboratorio o la forma adelante, o con el laboratorio cortado
+   al final («-SAVA»). Todo lo que coincide tiene que ser la misma droga, y no puede sobrar ninguna palabra
+   que no sea el laboratorio o la presentación.
+
+La base también trae leches, cosméticos, suplementos y accesorios: sólo cuenta lo que por su condición de venta y su
+acción terapéutica es un remedio. Un nombre solo, sin dosis, cantidad ni forma, no alcanza. Una marca con receta que la
+base trae sin droga, o una variante de una marca que es toda de remedios («ACTRON PLUS 600»), se marca como medicamento
+con la droga vacía. Al editar, el IVA guardado no cambia. En un comercio sin
+Medicamentos no hace nada.
+
+**Ajustes de SISTEMA-222.** Las listas de lo que no es remedio se comparaban por pedazos de palabra y dejaban afuera
+remedios: «glucemia» sacaba a todos los hipoglucemiantes (metformina, insulinas), «fibra» al ciprofibrato, «glicerina» a
+la nitroglicerina. Al sumar una palabra ahí, buscar qué acciones y drogas de la base la contienen. Además, en «MAGNUS 50
+COMP X 20» el 50 es la dosis y el 20 la cantidad, y «ROSUVASTATINA CALCIO» es la sal.
+
+**Cómo medirlo:** contra todo lo de venta con receta de la base, sin filtrarlo con las mismas reglas que se prueban (la
+primera medición lo hacía y no vio los antidiabéticos). El 28/12/2026, de 34.237 nombres escritos de cuatro formas
+reconoció el 97 %; de lo que falta, más de la mitad son leches, nutrición, suplementos y cremas con receta, que no se
+marcan a propósito. No encontró ninguna droga cambiada por otra, y no marcó ninguno de los 1.018 productos comunes de test y
+producción.
 
 ### Medicamentos cargados a mano (SISTEMA-128)
 

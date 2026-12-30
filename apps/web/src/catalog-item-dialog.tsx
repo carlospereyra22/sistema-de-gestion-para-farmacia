@@ -131,7 +131,7 @@ export function CatalogItemDialog({
           </button>
           <button
             disabled={busy || (!deleting && value.trim().length < 2)}
-            className={`rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 ${deleting ? "bg-rose-600 hover:bg-rose-700" : "bg-marca-550 hover:bg-marca-482"}`}
+            className={`rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 ${deleting ? "bg-rose-600 hover:bg-rose-700" : "bg-teal-700 hover:bg-teal-800"}`}
           >
             {busy ? "Guardando…" : deleting ? "Eliminar" : "Guardar cambios"}
           </button>

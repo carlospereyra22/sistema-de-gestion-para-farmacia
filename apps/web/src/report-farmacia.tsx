@@ -129,6 +129,7 @@ export function PanelCanales({
     <ReportPanel
       animar={animar}
       title="Canales de venta"
+      matiz="indigo"
       icon={<Store size={16} aria-hidden />}
       hint="Lo facturado en el mostrador, por pedidos de la tienda online y por entregas de preventa."
     >
@@ -218,6 +219,7 @@ export function PanelReceta({
     <ReportPanel
       animar={animar}
       title="Bajo receta y venta libre"
+      matiz="fucsia"
       icon={<Pill size={16} aria-hidden />}
       hint="Según el producto: «Requiere receta» en la ficha. Venta neta de devoluciones; un ticket con los dos tipos cuenta en ambos."
     >
@@ -292,6 +294,7 @@ export function PanelPromociones({
     <ReportPanel
       animar={animar}
       title="Ofertas y puntos"
+      matiz="naranja"
       icon={<Tag size={16} aria-hidden />}
       hint="Cuánto se descontó con cada oferta sobre el precio de lista y cuánto con puntos canjeados."
     >
@@ -376,6 +379,7 @@ export function PanelMargenPorReceta({
     <ReportPanel
       animar={animar}
       title="Margen bajo receta y venta libre"
+      matiz="esmeralda"
       icon={<Pill size={16} aria-hidden />}
       hint="Ganancia estimada con el costo del lote de cada renglón vendido."
     >
@@ -439,6 +443,7 @@ export function PanelImpactoDeDescuentos({
     <ReportPanel
       animar={animar}
       title="¿Cuánto margen se va en descuentos?"
+      matiz="naranja"
       icon={<Percent size={16} aria-hidden />}
       hint="Sobre lo facturado con costo de lote, sin restar devoluciones: lo que se habría ganado a precio de lista y lo que se descontó."
     >
@@ -486,6 +491,7 @@ export function PanelJuntos({
     <ReportPanel
       animar={animar}
       title="Productos que se llevan juntos"
+      matiz="azul"
       icon={<ShoppingBasket size={16} aria-hidden />}
       hint="Pares que aparecen en el mismo ticket al menos 2 veces: sirven para ubicarlos cerca, armar combos y sugerir al vender."
     >
@@ -540,6 +546,7 @@ export function PanelPerdidas({
     <ReportPanel
       animar={animar}
       title="Pérdida por vencimientos y mermas"
+      matiz="rosa"
       icon={<CalendarX size={16} aria-hidden />}
       hint="Vencidos: lotes que vencieron en el período con las unidades que les quedaban ese día, al costo del lote. Mermas: ajustes manuales de stock."
     >
@@ -674,6 +681,7 @@ export function PanelRiesgoDeVencimiento({
     <ReportPanel
       animar={animar}
       title="Riesgo de vencimiento"
+      matiz="rosa"
       icon={<Hourglass size={16} aria-hidden />}
       hint={`Lotes que vencen en los próximos ${data.days} días y que, al ritmo de venta de los últimos 30 días, no se alcanzan a vender. Conviene ponerlos en oferta, moverlos o devolverlos.`}
     >
@@ -746,6 +754,7 @@ export function PanelCostosPorLaboratorio({
     <ReportPanel
       animar={animar}
       title={t("Aumento de costos por laboratorio")}
+      matiz="naranja"
       icon={<TrendingUp size={16} aria-hidden />}
       hint="Último costo de cada producto comprado en el período contra el último costo anterior, ponderado por lo comprado. «De más» es lo que se pagó por la diferencia."
     >
@@ -797,6 +806,7 @@ export function PanelPuntos({
     <ReportPanel
       animar={animar}
       title="Programa de puntos"
+      matiz="violeta"
       icon={<Gift size={16} aria-hidden />}
       hint="Lo sumado, canjeado y vencido en el período, y el saldo que tienen hoy los clientes (de toda la empresa: el saldo de cada cliente es uno solo)."
     >
@@ -892,6 +902,7 @@ export function PanelUsoDelCredito({
     <ReportPanel
       animar={animar}
       title="Uso del crédito"
+      matiz="ambar"
       icon={<CreditCard size={16} aria-hidden />}
       hint="Clientes con cuenta corriente de toda la empresa. Frenado: tiene deuda vencida y no tiene «Permitir seguir comprando con deuda vencida»; no puede comprar a cuenta hasta pagar."
     >

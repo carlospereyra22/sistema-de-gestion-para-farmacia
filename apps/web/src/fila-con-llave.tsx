@@ -40,7 +40,7 @@ export function FilaConLlave({
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-teal-600 ${valor ? "bg-teal-600" : "bg-slate-300 group-hover:bg-slate-400"}`}
       >
         <span
-          className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow-sm transition-transform ${valor ? "translate-x-5" : ""}`}
+          className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-blanco shadow-sm transition-transform ${valor ? "translate-x-5" : ""}`}
         />
       </span>
     </button>

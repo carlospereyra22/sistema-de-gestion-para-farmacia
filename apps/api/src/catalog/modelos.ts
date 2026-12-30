@@ -82,6 +82,13 @@ export function problemaDeCombinaciones(
   return undefined;
 }
 
+/** Eliminado en todas las sucursales abiertas: no se ve en ninguna pantalla. */
+export const estaEliminado = (
+  eliminadoEn: readonly string[],
+  sucursales: readonly string[],
+) =>
+  eliminadoEn.length > 0 && sucursales.every((id) => eliminadoEn.includes(id));
+
 /** Resumen del alta: el mismo id con otros datos no es un reintento. */
 export const huellaDeModelo = (datos: unknown) =>
   createHash("sha256").update(JSON.stringify(datos)).digest("hex");

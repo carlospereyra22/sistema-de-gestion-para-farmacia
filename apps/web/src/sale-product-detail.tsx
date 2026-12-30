@@ -227,7 +227,7 @@ export function SaleProductDetail({
               className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] bg-teal-700 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
               <Plus size={16} /> Agregar
-              <kbd className="@max-[31rem]/detalle:hidden rounded border border-white/60 px-1 text-[10px] font-medium">
+              <kbd className="@max-[31rem]/detalle:hidden rounded border border-blanco/60 px-1 text-[10px] font-medium">
                 Enter
               </kbd>
             </button>
@@ -283,7 +283,7 @@ export function SaleProductDetail({
               .filter(Boolean)
               .join(" · ")}
             {enVenta > 0 && (
-              <span className="font-semibold text-teal-700">
+              <span data-signo="bien" className="font-semibold text-teal-700">
                 {" "}
                 · {enVenta} en la venta
               </span>
@@ -346,7 +346,7 @@ export function SaleProductDetail({
           className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-[0.65rem] bg-teal-700 px-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
           <Plus size={16} /> Agregar
-          <kbd className="@max-[31rem]/detalle:hidden rounded border border-white/60 px-1 text-[10px] font-medium">
+          <kbd className="@max-[31rem]/detalle:hidden rounded border border-blanco/60 px-1 text-[10px] font-medium">
             Enter
           </kbd>
         </button>

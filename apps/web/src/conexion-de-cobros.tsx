@@ -446,7 +446,7 @@ function CobrarEnLaTienda({
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-60 ${catalogo ? "bg-teal-600" : "bg-slate-300"}`}
       >
         <span
-          className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${catalogo ? "left-[22px]" : "left-0.5"}`}
+          className={`absolute top-0.5 size-5 rounded-full bg-blanco shadow transition-all ${catalogo ? "left-[22px]" : "left-0.5"}`}
         />
       </button>
     </div>

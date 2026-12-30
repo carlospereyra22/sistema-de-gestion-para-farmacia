@@ -71,7 +71,7 @@ export function ProductSaveErrorDialog({
         <button
           type="button"
           onClick={onClose}
-          className="w-full rounded-xl bg-marca-550 px-4 py-3 text-sm font-semibold text-white hover:bg-marca-482 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+          className="w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
         >
           Volver al formulario
         </button>

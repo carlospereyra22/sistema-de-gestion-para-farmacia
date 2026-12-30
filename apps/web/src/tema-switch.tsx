@@ -30,7 +30,7 @@ export function TemaSwitch({
         }`}
       >
         <span
-          className={`absolute left-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${
+          className={`absolute left-0.5 size-4 rounded-full bg-blanco shadow-sm transition-transform ${
             oscuro ? "translate-x-4" : "translate-x-0"
           }`}
         />

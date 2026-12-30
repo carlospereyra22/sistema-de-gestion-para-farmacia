@@ -1,3 +1,4 @@
+import type { Matiz } from "../lib/matices";
 import { useEnPantalla } from "../lib/en-pantalla";
 import { useMemoriaDePantallas } from "../lib/memoria-de-pantallas";
 import { useRecordado } from "../lib/recordado";
@@ -135,6 +136,14 @@ const FILTROS_CIERRES: FiltrosCierres = {
   hasta: "",
   buscar: "",
   pagina: 1,
+};
+
+/** Cada tipo de cuenta con su color (modo oscuro). */
+const MATIZ_DE_CUENTA: Partial<Record<TipoCuenta, Matiz>> = {
+  CAJA: "ambar",
+  BANCO: "azul",
+  BILLETERA: "cielo",
+  TARJETAS: "violeta",
 };
 
 export function IconoCuenta({
@@ -692,7 +701,10 @@ function TarjetaCuenta({
 }) {
   const negativo = BigInt(cuenta.saldoMinor) < 0n;
   return (
-    <article className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <article
+      data-matiz={MATIZ_DE_CUENTA[cuenta.tipo]}
+      className="tarjeta-matiz flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+    >
       <header className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-marca-970 text-marca-535">
           <IconoCuenta tipo={cuenta.tipo} />
@@ -766,7 +778,10 @@ function TarjetaCuenta({
       </p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {cuenta.rol && (
-          <span className="rounded-full bg-marca-970 px-2 py-0.5 text-xs font-medium text-marca-535">
+          <span
+            data-signo="neutro"
+            className="rounded-full bg-marca-970 px-2 py-0.5 text-xs font-medium text-marca-535"
+          >
             Recibe {NOMBRE_ROL[cuenta.rol]?.toLowerCase()}
           </span>
         )}

@@ -57,6 +57,8 @@ import { recibirStockEnTx } from "../inventory/recibir-stock";
 import { KIND_INVENTARIO } from "../inventory/inventario-sin-conexion";
 import { unaSolaVezConClave } from "../common/offline/registro-sin-conexion";
 import { abrirCajasEnTx } from "../inventory/stock-split";
+import { costosVigentes } from "../inventory/costo-vigente";
+import { seguirCostoDelAviso } from "./precios-para-revisar";
 import {
   huellaAperturaNueva,
   precioDeOrigen,
@@ -64,6 +66,7 @@ import {
   unidadesDelEnvase,
   type AbrirEnPresentacionNueva,
 } from "./abrir-en-presentacion-nueva";
+import { ClavesDrogaService } from "./claves-droga.service";
 import {
   rangoDeParte,
   versionDe,
@@ -140,6 +143,7 @@ const CATALOG_PRODUCT_FIELDS = {
   aumentoPrecioMinor: true,
   aumentoPvpMinor: true,
   manualCostMinor: true,
+  manualCostAt: true,
   vatRate: true,
   externalReferenceUpdatedAt: true,
   externalReferenceCheckedAt: true,
@@ -173,7 +177,112 @@ const CATEGORIA_CON_USO = {
 
 @Injectable()
 export class CatalogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly claves: ClavesDrogaService = new ClavesDrogaService(
+      prisma,
+    ),
+  ) {}
+
+  /** La droga, la dosis y la forma que dice un nombre, o null (SISTEMA-221). */
+  leerNombre(nombre: string) {
+    return this.claves.leerNombre(nombre);
+  }
+
+  /**
+   * Lo mismo, para completar la ficha mientras se carga o se edita. Si alguien
+   * ya dijo que ese producto no es un medicamento, no se lo contradice.
+   */
+  async medicamentoPorNombre(
+    actorId: string,
+    organizationId: string,
+    nombre: string,
+    productoId?: string,
+  ) {
+    await this.assert(actorId, organizationId, "CATALOG_MANAGE");
+    const leido = await this.leerNombre(nombre);
+    if (!leido || !(await this.vendeMedicamentos(this.prisma, organizationId)))
+      return null;
+    const desmarcado =
+      productoId &&
+      (await this.prisma.auditLog.findFirst({
+        where: {
+          organizationId,
+          entityType: "PRODUCT",
+          entityId: productoId,
+          action: "PRODUCT_CLASSIFICATION_UPDATED",
+          AND: [
+            { before: { path: ["isMedication"], equals: true } },
+            { after: { path: ["isMedication"], equals: false } },
+          ],
+        },
+        select: { id: true },
+      }));
+    return desmarcado ? null : leido;
+  }
+
+  private async vendeMedicamentos(
+    db: Pick<Prisma.TransactionClient, "organization">,
+    organizationId: string,
+  ) {
+    return !(await moduloApagado(db, organizationId, "MEDICAMENTOS"));
+  }
+
+  /**
+   * Un alta que no dice si es medicamento (la que sale de una factura) y cuyo
+   * nombre sí lo dice entra como tal, con la droga, la dosis y la forma. Así
+   * tiene prospecto y equivalencias desde el primer día (SISTEMA-221). Si ya
+   * dice que es un medicamento y falta la droga, se completa.
+   */
+  async completarPorNombre<
+    T extends {
+      name: string;
+      isMedication?: boolean;
+      externalReferenceSource?: string;
+      prescriptionRequired?: boolean;
+      categoryId?: string;
+      activeIngredient?: string;
+      concentration?: string;
+      pharmaceuticalForm?: string;
+    },
+  >(
+    db: Pick<Prisma.TransactionClient, "organization" | "category">,
+    organizationId: string,
+    input: T,
+  ): Promise<T> {
+    if (
+      input.isMedication === false ||
+      input.externalReferenceSource ||
+      input.activeIngredient?.trim()
+    )
+      return input;
+    const leido = await this.leerNombre(input.name);
+    if (!leido || !(await this.vendeMedicamentos(db, organizationId)))
+      return input;
+    const categoria =
+      input.categoryId || input.isMedication
+        ? undefined
+        : await db.category.findFirst({
+            where: {
+              organizationId,
+              active: true,
+              OR: ["Medicamentos", "Medicamento"].map((name) => ({
+                name: { equals: name, mode: "insensitive" as const },
+              })),
+            },
+            select: { id: true },
+          });
+    return {
+      ...input,
+      isMedication: true,
+      categoryId: input.categoryId ?? categoria?.id,
+      activeIngredient:
+        input.activeIngredient || leido.activeIngredient || undefined,
+      concentration: input.concentration || leido.concentration || undefined,
+      pharmaceuticalForm:
+        input.pharmaceuticalForm || leido.pharmaceuticalForm || undefined,
+    };
+  }
 
   /** Ver e imprimir el código interno antes de guardar: no escribe nada. */
   async proponerCodigoInterno(
@@ -1103,6 +1212,9 @@ export class CatalogService {
         manualCostMinor: verCostos
           ? (product.manualCostMinor?.toString() ?? null)
           : null,
+        manualCostAt: verCostos
+          ? (product.manualCostAt?.toISOString() ?? null)
+          : null,
         externalReferencePriceMinor:
           product.externalReferencePriceMinor?.toString() ?? null,
         prices:
@@ -1966,6 +2078,15 @@ export class CatalogService {
       primaryCode(tx, productId),
       generalPrice(tx, organizationId, productId),
     ]);
+    const costoAntes =
+      input.manualCostMinor === undefined
+        ? undefined
+        : (
+            await costosVigentes(tx, {
+              organizationId,
+              productIds: [productId],
+            })
+          ).get(productId);
     const isMedication =
       input.isMedication ??
       beforeProduct.isMedication ??
@@ -2107,6 +2228,12 @@ export class CatalogService {
                 input.manualCostMinor === null
                   ? null
                   : BigInt(input.manualCostMinor),
+              // Desde cuándo vale: una compra posterior lo reemplaza. Sin
+              // conexión, la hora en que se escribió (SISTEMA-222).
+              manualCostAt:
+                input.manualCostMinor === null
+                  ? null
+                  : new Date(marca.occurredAt ?? Date.now()),
             }
           : {}),
         ...(input.description !== undefined
@@ -2371,6 +2498,17 @@ export class CatalogService {
       },
       foto: imageContent !== undefined,
     });
+    if ("manualCostMinor" in cambios.after) {
+      // El que valía antes puede ser el de una compra (SISTEMA-222).
+      cambios.before.costoVigenteMinor =
+        costoAntes?.costoMinor.toString() ?? null;
+      if (updatedProduct.manualCostMinor !== null)
+        await seguirCostoDelAviso(tx, {
+          organizationId,
+          productId,
+          costoMinor: updatedProduct.manualCostMinor,
+        });
+    }
     if (cambios.cambio)
       await tx.auditLog.create({
         data: {
@@ -2900,6 +3038,7 @@ export class CatalogService {
         "Este producto ya se guardó. Cerrá el formulario y buscalo en Productos.",
       );
     }
+    input = await this.completarPorNombre(this.prisma, organizationId, input);
     const preparado = await this.prepararAlta(
       this.prisma,
       organizationId,

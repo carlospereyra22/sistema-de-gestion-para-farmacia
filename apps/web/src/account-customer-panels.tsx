@@ -228,7 +228,7 @@ export function AccountCustomerList({
         {pageItems.length > 0 && (
           <div
             aria-hidden="true"
-            className={`hidden shrink-0 items-center gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs font-medium uppercase tracking-wide text-slate-500 ${rowColumns}`}
+            className={`titulos-de-lista hidden shrink-0 items-center gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-xs font-medium uppercase tracking-wide text-slate-500 ${rowColumns}`}
           >
             <span>Cliente</span>
             <span>CUIT / DNI y teléfono</span>
@@ -298,6 +298,7 @@ export function AccountCustomerList({
                 </span>
                 <span className="hidden min-w-0 md:block">
                   <span
+                    data-signo="bien"
                     className={`block truncate text-sm ${account.creditEnabled ? "text-teal-700" : "text-slate-400"}`}
                   >
                     {credit}
@@ -470,6 +471,7 @@ export function AccountCustomerProfile({
                 {account.name}
               </h2>
               <span
+                data-signo="bien"
                 className={`mt-1 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${account.creditEnabled ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-500"}`}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-current" />

@@ -76,7 +76,8 @@ const TONOS = {
   },
   amber: {
     icono: "bg-amber-50 text-amber-700",
-    boton: "bg-amber-600 hover:bg-amber-700",
+    boton:
+      "bg-amber-600 hover:bg-amber-700 dark:bg-amber-700 dark:hover:bg-amber-800",
   },
   rose: {
     icono: "bg-rose-50 text-rose-700",

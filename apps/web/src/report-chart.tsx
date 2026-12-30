@@ -18,12 +18,15 @@ import { SVGRenderer } from "echarts/renderers";
 import type { EChartsCoreOption, ECElementEvent } from "echarts/core";
 import {
   adaptarOpcionAlTema,
+  conProfundidad,
+  opcionConMatiz,
   opcionConPaleta,
   reportChartTheme,
   reportChartThemeOscuro,
 } from "./lib/report-chart-theme";
 import { paletaActiva } from "./lib/paleta-activa";
 import { useTema } from "./use-tema";
+import type { Matiz } from "./lib/matices";
 import {
   ajusteDeTamano,
   MOVIMIENTO,
@@ -70,6 +73,7 @@ export default function ReportChart({
   onSelect,
   animacion,
   animarEntrada = false,
+  matiz,
 }: {
   option: EChartsCoreOption;
   /** Descripcion accesible del grafico. */
@@ -78,6 +82,8 @@ export default function ReportChart({
   onSelect?: (event: ECElementEvent) => void;
   animacion?: TipoAnimacionGrafico;
   animarEntrada?: boolean;
+  /** Color de las series en modo oscuro; sin él, el de la empresa. */
+  matiz?: Matiz;
 }): ReactElement {
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<echarts.ECharts | null>(null);
@@ -156,8 +162,13 @@ export default function ReportChart({
     // Con la paleta de la farmacia (SISTEMA-124), sus colores; después, el tema.
     const paleta = paletaActiva();
     const opcion = conEtiquetasQueEntran(
-      adaptarOpcionAlTema(
-        paleta ? opcionConPaleta(option, paleta, tema) : option,
+      conProfundidad(
+        adaptarOpcionAlTema(
+          paleta
+            ? opcionConPaleta(opcionConMatiz(option, matiz, tema), paleta, tema)
+            : opcionConMatiz(option, matiz, tema),
+          tema,
+        ),
         tema,
       ),
       instance.getWidth(),
@@ -167,7 +178,7 @@ export default function ReportChart({
       { notMerge: true },
     );
     dibujado.current = true;
-  }, [option, animacion, tema]);
+  }, [option, animacion, matiz, tema]);
 
   useEffect(() => {
     const instance = chart.current;

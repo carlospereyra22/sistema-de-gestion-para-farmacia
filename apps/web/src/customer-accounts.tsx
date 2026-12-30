@@ -929,6 +929,7 @@ export function CustomerAccounts({
                         </div>
                       </div>
                       <div
+                        data-signo="bien"
                         className={`flex items-center justify-between gap-4 rounded-lg border px-3 py-2.5 ${enabled ? "border-teal-100 bg-teal-50/60" : "border-slate-200 bg-slate-50/60"}`}
                       >
                         <div className="flex items-center gap-3">
@@ -953,7 +954,7 @@ export function CustomerAccounts({
                           className={`relative h-7 w-12 shrink-0 rounded-full border-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 disabled:opacity-50 ${enabled ? "bg-teal-600" : "bg-slate-300"}`}
                         >
                           <span
-                            className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${enabled ? "left-6" : "left-1"}`}
+                            className={`absolute top-1 h-5 w-5 rounded-full bg-blanco shadow-sm transition-all ${enabled ? "left-6" : "left-1"}`}
                           />
                         </button>
                       </div>
@@ -1000,7 +1001,7 @@ export function CustomerAccounts({
                           className={`relative h-7 w-12 shrink-0 rounded-full border-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 disabled:opacity-50 ${allowOverdue ? "bg-teal-600" : "bg-slate-300"}`}
                         >
                           <span
-                            className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${allowOverdue ? "left-6" : "left-1"}`}
+                            className={`absolute top-1 h-5 w-5 rounded-full bg-blanco shadow-sm transition-all ${allowOverdue ? "left-6" : "left-1"}`}
                           />
                         </button>
                       </div>
@@ -1196,7 +1197,10 @@ export function CustomerAccounts({
                                     ? money(movement.amountMinor)
                                     : "—"}
                                 </td>
-                                <td className="px-3 py-2 text-right text-teal-700">
+                                <td
+                                  data-signo="bien"
+                                  className="px-3 py-2 text-right text-teal-700"
+                                >
                                   {movement.type === "CREDIT"
                                     ? money(movement.amountMinor)
                                     : "—"}

@@ -1,5 +1,6 @@
 import type { ReportSeriesPoint } from "@gestion/contracts";
 import { reportComparisonColor, reportPalette } from "./report-chart-theme";
+import type { Matiz } from "./matices";
 import { formatMoneyMinor } from "./report-format";
 
 export const paymentLabels: Record<string, string> = {
@@ -87,7 +88,12 @@ export function trendOption(
  * desde su largo anterior, sin mezclar un producto con la cantidad de otro.
  */
 export function rankingOption(
-  items: readonly { name: string; value: number; share?: number | null }[],
+  items: readonly {
+    name: string;
+    value: number;
+    share?: number | null;
+    matiz?: Matiz;
+  }[],
   format: "money" | "units" | "percent",
 ) {
   const rows = [...items].reverse();
@@ -147,6 +153,7 @@ export function rankingOption(
           name: row.name,
           value: row.value,
           share: row.share,
+          ...(row.matiz ? { matiz: row.matiz } : {}),
         })),
       },
     ],

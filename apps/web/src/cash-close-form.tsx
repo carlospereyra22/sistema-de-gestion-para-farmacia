@@ -155,6 +155,7 @@ export function CashCloseForm({
           <span>Diferencia</span>
           <div
             aria-live="polite"
+            data-signo="bien"
             className={`mt-1 flex min-h-10 items-center rounded-lg px-3 py-2 text-xs break-words ${difference === null ? "bg-slate-50 text-slate-500" : difference === 0 ? "bg-teal-50 text-teal-700" : "bg-amber-50 text-amber-800"}`}
           >
             {difference === null
@@ -270,6 +271,7 @@ export function CashCloseForm({
             </p>
           )}
           <div
+            data-signo="bien"
             className={`mt-3 rounded-xl border p-4 ${confirmation.minor === confirmation.expected ? "border-teal-100 bg-teal-50 text-teal-800" : "border-amber-100 bg-amber-50 text-amber-800"}`}
           >
             <p className="text-xs">
