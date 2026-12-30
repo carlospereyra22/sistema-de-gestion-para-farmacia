@@ -9,7 +9,7 @@ import {
 } from "./platform-audit";
 
 const NO_SON_REGISTROS =
-  /_REQUIRED$|_CREDENTIAL$|_(IA_CATALOGO|IA_GESTION|MERCADO_PAGO)$|^FISCAL_(PROVIDER|LINK)$/;
+  /_REQUIRED$|_CREDENTIAL$|_(IA_CATALOGO|IA_GESTION|MERCADO_PAGO|MODO|PAYWAY)$|^FISCAL_(PROVIDER|LINK)$/;
 
 describe("auditoría de plataforma", () => {
   it("traduce las acciones conocidas", () => {
@@ -40,6 +40,8 @@ describe("auditoría de plataforma", () => {
       "PLATFORM_IA_CATALOGO_ENABLED",
       "PLATFORM_IA_GESTION_DISABLED",
       "PLATFORM_MERCADO_PAGO_ENABLED",
+      "PLATFORM_MODO_ENABLED",
+      "PLATFORM_PAYWAY_DISABLED",
       "FISCAL_EMPRESA_PASOS",
       "FISCAL_EMPRESA_APROBADA",
       "FISCAL_EMPRESA_CORRECCION_PEDIDA",
